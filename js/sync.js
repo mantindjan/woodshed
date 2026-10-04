@@ -24,6 +24,7 @@ import { upgradeEvent, upgradePath, settingKey, settingValue } from './migrate.j
 const REPO_KEY = 'woodshed.syncRepo';
 const TOKEN_KEY = 'woodshed.syncToken';
 const STATE_KEY = 'woodshed.syncState';
+const BACKOFF_KEY = 'woodshed.syncBackoff';   // ms timestamp: no sync before it (GitHub said slow down)
 // Settings that travel in settings.json: everything but the sync credentials.
 const SETTINGS = ['woodshed.calib', 'woodshed.mode', 'woodshed.pick', 'woodshed.length',
                   'woodshed.exercise', 'woodshed.custom',
@@ -85,6 +86,28 @@ export const syncState = loadState;
 // --- GitHub REST API ---
 class SyncError extends Error {}
 
+// GitHub's "slow down" (rate limits: ~80 writes a minute, 500 an hour,
+// 5,000 requests an hour; real play peaked at 32 commits an hour, 5 a
+// minute — data repo, 2026-10-04). It answers 403 or 429 — the 403 was read
+// as a token problem — with `retry-after` (seconds), or
+// `x-ratelimit-remaining: 0` and `x-ratelimit-reset` (epoch seconds), or a
+// "rate limit" message. Returns when to try again (ms), or null if it's
+// another error. Nothing is lost while waiting: events stay on the phone.
+const SLOW_DEFAULT_MS = 5 * 60000;
+async function slowDownUntil(res) {
+  if (res.status !== 403 && res.status !== 429) return null;
+  const retry = Number(res.headers.get('retry-after'));
+  const remaining = res.headers.get('x-ratelimit-remaining');
+  const reset = Number(res.headers.get('x-ratelimit-reset'));
+  let text = '';
+  try { text = (await res.clone().json()).message || ''; } catch { /* no JSON body */ }
+  if (retry > 0) return Date.now() + retry * 1000;
+  if (remaining === '0' && reset > 0) return reset * 1000;
+  return /rate limit/i.test(text) ? Date.now() + SLOW_DEFAULT_MS : null;
+}
+const slowMessage = until =>
+  `GitHub says slow down — will sync after ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+
 const b64encode = text => {
   const bytes = new TextEncoder().encode(text);
   let bin = '';
@@ -111,6 +134,8 @@ async function gh(method, path, body) {
   } catch {
     throw new SyncError('Offline — will sync next time.');
   }
+  const until = await slowDownUntil(res);
+  if (until) { ls(BACKOFF_KEY, String(until)); throw new SyncError(slowMessage(until)); }
   if (res.status === 401) throw new SyncError('Token rejected — make a new one on GitHub and paste it here.');
   if (res.status === 403) throw new SyncError('Token can’t use that repo — it needs Contents: read and write.');
   if (res.status === 404 && path === '') throw new SyncError('Repo not found — check the name, and that the token covers it.');
@@ -153,6 +178,9 @@ let running = null;
 // message}. Concurrent calls share one run. Does nothing if not set up.
 export function sync() {
   if (!isConfigured()) return Promise.resolve({ ok: false, off: true, message: 'Not set up.' });
+  // Asked to slow down: no request at all until then (kept across reloads).
+  const until = Number(ls(BACKOFF_KEY));
+  if (until > Date.now()) return Promise.resolve({ ok: false, message: slowMessage(until) });
   if (!running) running = run().finally(() => { running = null; });
   return running;
 }
