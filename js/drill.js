@@ -2,14 +2,17 @@
 // blows the note on the horn; a right answer sounds the chord and the note.
 //
 // One mode (boss, 2026-09-30 — its learn mode only differed after a miss,
-// and the question is the same test): the first note decides; a miss
-// floats the right note away in red, then it moves on. What's learning
+// and the question is the same test): the first note decides the score.
+// A miss doesn't move on (boss, 2026-11-29: "you stay on the stuff until
+// the note is right"): the question stays up, the answer isn't shown, and
+// the next question comes only once the right note is played. What's learning
 // and what's practice is the level: one degree alone, or several MIXED —
 // switching between degrees is the harder skill (interleaved practice), so
 // a mixed level never asks the same degree twice in a row.
 //
-// Every question is saved as a raw event (events.js, docs/data.md) the
-// moment it's answered, so quitting mid-round loses nothing.
+// Every question is saved as a raw event (events.js, docs/data.md) once
+// the right note is played — after a miss its notes include the hunt — or
+// at Stop if it was missed and never put right, so quitting loses nothing.
 
 import { NOTES, DEG_SEMI, degreeLabel, pc, writtenPc, concertPc } from './music.js';
 import { chordHTML } from './notation.js';
@@ -25,7 +28,6 @@ import { points, comboMult } from './scoring.js';
 // reward with the right answer instead.
 const CHORD_SECONDS = 0.9;     // reward chord length
 const PAUSE_RIGHT_MS = 1000;   // after a right answer, before the next question (boss: 1 s)
-const PAUSE_WRONG_MS = 1200;   // a miss: the right note floats away, then next
 const FLOAT_GAP_PX = 6;        // floating note starts this far above the disc
 // v2 adds `exercise`; v3 `mixed` (the level asks more than one degree —
 // docs/data.md) and every event is 'practice' (no learn mode).
@@ -132,6 +134,7 @@ function ask() {
   s.shownAt = performance.now();   // for note timings
   s.shownT = Date.now();           // wall clock, stored in the event
   s.notes = [];
+  s.missed = false;   // set by a wrong first note; the question stays until put right
   s.accepting = true;
 }
 
@@ -141,8 +144,18 @@ export function drillNote(midi) {
   const ms = Math.round(performance.now() - s.shownAt);
   s.notes.push([midi, ms]);
   const played = writtenPc(midi, s.calib);
-  if (played === s.q.target) {
-    // Right: brass burst from the disc, and the reaction time (D2).
+  if (played === s.q.target && s.missed) {
+    // Put right after a miss: the chord and the note as a reward, no points
+    // and no reaction time (the first note already scored it), then next.
+    flash('good');
+    burst(false);
+    floatNote(NOTES[s.q.target]);
+    playChord(concertPc(s.q.root, s.calib), s.q.quality, CHORD_SECONDS);
+    playPing(concertPc(s.q.target, s.calib));
+    label('got it', `${(ms / 1000).toFixed(2)} s · no points after a miss`, false);
+    finish(false, PAUSE_RIGHT_MS);
+  } else if (played === s.q.target) {
+    // Right first time: brass burst from the disc, and the reaction time (D2).
     s.times.push(ms);
     flash('good');
     burst(false);
@@ -158,16 +171,19 @@ export function drillNote(midi) {
     label(`${(ms / 1000).toFixed(2)} s`, `${speedLabel(ms)} · +${gained}`, false);
     finish(true, PAUSE_RIGHT_MS);
   } else {
-    // Wrong: red shaking burst and the chord shakes. The wrong note itself
-    // isn't shown — only what the right one was.
-    s.streak = 0;          // a miss breaks the combo
-    showScore();
+    // Wrong: red shaking burst and the chord shakes, on every wrong note.
+    // Neither the wrong note nor the right one is shown — the player finds
+    // it on the horn. Only the first miss breaks the combo; the question
+    // stays up and keeps listening.
+    if (!s.missed) {
+      s.missed = true;
+      s.streak = 0;
+      showScore();
+    }
     flash('bad');
     burst(true);
     shake();
-    // It moves on: the right note floats up out of the disc, in red.
-    floatNote(NOTES[s.q.target], true);
-    finish(false, PAUSE_WRONG_MS);
+    label('try again', 'find the note', true);
   }
 }
 
@@ -209,13 +225,12 @@ function burst(bad) {
 // fades — like floating score numbers in a game. Each gets its own sway
 // (amplitude, speed, direction) so no two rise the same way. Kept low and
 // soft, and done within the 1 s pause before the next question.
-// bad: a practice miss — the right note, in red.
-function floatNote(text, bad = false) {
+function floatNote(text) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const drill = $('.drill').getBoundingClientRect();
   const disc = $('#degree').getBoundingClientRect();
   const el = document.createElement('div');
-  el.className = bad ? 'float-note bad' : 'float-note';
+  el.className = 'float-note';
   el.textContent = text;
   $('.drill').append(el);
   // Start just above the disc's top edge, not its centre: light text over
@@ -316,6 +331,12 @@ function endRound() {
 // saved; a summary is shown if at least one was answered.
 export function stopRound() {
   if (!s) return;
+  // A question missed and not yet put right is still an answer (the first
+  // note decided it): save it rather than lose the miss.
+  if (s.accepting && s.missed) {
+    finish(false, 0);
+    clearTimeout(s.timer);   // finish queues the next question; Stop wins
+  }
   recordStars();
   const result = s.answered ? summary() : null;
   const { onEnd } = s;
