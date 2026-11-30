@@ -97,23 +97,26 @@ function showScaleIdle() {
     `${PATTERNS[ex.pattern].rootOnly && st.mode === 'learn' ? ' Stuck? Tap Hint to see the chord spelled out.' : ''}</div>`;
 }
 
-// Free's read, per key played: the figures, then the slips worth knowing.
-function freeRecapHTML(r) {
-  const what = k => (SCALES[r.scale].chord ? `${NOTES[k]}${QUALITY_TEXT[SCALES[r.scale].chord]}` : NOTES[k]);
+// Free's read of one key: the figures, then the slips worth knowing. Shown
+// in the recap after Stop and in the countdown when a key's done (free.js).
+function freeTakeHTML(t, scale) {
+  const what = k => (SCALES[scale].chord ? `${NOTES[k]}${QUALITY_TEXT[SCALES[scale].chord]}` : NOTES[k]);
   const fig = (label, v) => (v === null ? '' : `<span class="k">${label} <b>${v}%</b></span>`);
-  // The last four keys fit the stage; more are counted.
+  const lines = [
+    ...t.lean,
+    ...t.wrongs.map(w => (w.meant === null ? `${NOTES[w.played]} — not in ${what(t.key)} ×${w.n}`
+      : `${NOTES[w.played]} instead of ${NOTES[w.meant]} — the ${w.deg} of ${what(t.key)} ×${w.n}`)),
+    ...(t.breaks.length ? [`the pattern breaks at ${t.breaks.map(b => `${b.move}${b.n > 1 ? ` ×${b.n}` : ''}`).join(' · ')}`] : []),
+  ];
+  return `<div class="free-take"><div class="keys"><span class="k"><b>${what(t.key)}</b> ${t.notes} notes</span>` +
+    fig('in key', t.inKey) + fig('on the pattern', t.onPattern) + fig('in time', t.inTime) + '</div>' +
+    (lines.length ? `<div class="how">${lines.join('<br>')}</div>` : '') + '</div>';
+}
+
+// Free's recap after Stop: the last four keys fit the stage; more are counted.
+function freeRecapHTML(r) {
   const more = r.takes.length - 4;
-  const takes = r.takes.slice(-4).map(t => {
-    const lines = [
-      ...t.lean,
-      ...t.wrongs.map(w => (w.meant === null ? `${NOTES[w.played]} — not in ${what(t.key)} ×${w.n}`
-        : `${NOTES[w.played]} instead of ${NOTES[w.meant]} — the ${w.deg} of ${what(t.key)} ×${w.n}`)),
-      ...(t.breaks.length ? [`the pattern breaks at ${t.breaks.map(b => `${b.move}${b.n > 1 ? ` ×${b.n}` : ''}`).join(' · ')}`] : []),
-    ];
-    return `<div class="free-take"><div class="keys"><span class="k"><b>${what(t.key)}</b> ${t.notes} notes</span>` +
-      fig('in key', t.inKey) + fig('on the pattern', t.onPattern) + fig('in time', t.inTime) + '</div>' +
-      (lines.length ? `<div class="how">${lines.join('<br>')}</div>` : '') + '</div>';
-  }).join('');
+  const takes = r.takes.slice(-4).map(t => freeTakeHTML(t, r.scale)).join('');
   return `<div class="label">Free · ${r.bpm} bpm${more > 0 ? ` · the last 4 of ${r.takes.length} keys` : ''}</div>${takes}` +
     '<div class="go">Nothing here is rated. Learn or Practice when it sits.</div>';
 }
@@ -327,7 +330,8 @@ async function start() {
   const onEnd = recap => { scaleRecap = recap; hooks.showRunning(false); loadTempo(); hooks.runSync(); };
   if (st.mode === 'free') {
     startFree({ game: st.game, exercise: currentScaleExercise(), pick: st.pick, model, bpm: fixedBpm,
-                calib: st.calib, calibOffset: st.calibOffset, latency: st.latency }, onEnd);
+                calib: st.calib, calibOffset: st.calibOffset, latency: st.latency,
+                takeHTML: t => freeTakeHTML(t, currentScaleExercise().scale) }, onEnd);
     return;
   }
   startScales({ game: st.game, exercise: currentScaleExercise(), mode: st.mode, pick: st.pick, model, latency: st.latency,

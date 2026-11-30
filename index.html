@@ -351,8 +351,14 @@
   #scaleIdle .free-step { color: #ffe2a8; }
   #scaleIdle .free-jump { color: #e8933a; }
   #scaleIdle .free-wrong { color: #d65a5a; }
-  #scaleIdle .free-take { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  #scaleIdle .free-take .how { font-size: 12px; color: var(--dim); }
+  #scaleIdle .free-take, #scaleMsg .free-take { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  #scaleIdle .free-take .how, #scaleMsg .free-take .how { font-size: 12px; color: var(--dim); }
+  /* Free: a key's read with the next-key countdown, on a panel so the
+     discs behind don't muddle it. */
+  #scaleMsg.read { left: 18%; right: 18%; padding: 10px 14px; border-radius: 10px; font-size: 14px;
+                   background: rgba(16,14,10,.92); border: 1px solid rgba(217,164,65,.35); }
+  #scaleMsg.read .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+  #scaleMsg.read small { display: block; margin-top: 6px; }
   #scaleMsg b { color: #ffe2a8; }
   .scale-info { text-align: right; font-variant-numeric: tabular-nums; }
   /* The run's key, big and always there; the pattern beside it. */

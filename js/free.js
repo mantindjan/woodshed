@@ -19,7 +19,11 @@
 //
 // Stop gives the read per key (readTake): in key, on the pattern, in time
 // (and rushing/dragging by direction), the wrong notes with what was
-// meant, where the pattern breaks. Each key's take is logged as one event
+// meant, where the pattern breaks. Once something's been played, a
+// silence of SILENCE_MS puts that key's read up with a countdown, then
+// moves on to the next key by itself (boss, 2026-11-30: "you have to
+// manually stop it to move to the next key"); a note during the countdown
+// cancels it and the key carries on. Each key's take is logged as one event
 // (mode 'free', no `expected`): every rating, tempo and key-weight reader
 // keys off `expected`, so a take moves none of them — it's a warm-up.
 
@@ -36,6 +40,8 @@ const PHRASE_GAP_BEATS = 2;    // after this much silence the next note starts a
 const HISTORY_BEATS = 7;       // the timeline shows this many beats behind the now line
 const ROWS = 11;               // scale notes in view; the view follows the playing
 const LADDER_W = 64;           // the reference ladder's width (px)
+const SILENCE_MS = 5000;       // this long without a note after playing = done with the key (boss: "5 or 6 seconds")
+const COUNTDOWN_MS = 5000;     // the key's read stays up this long, then the next key (boss: "a 5-second countdown")
 
 const $ = sel => document.querySelector(sel);
 
@@ -154,7 +160,8 @@ export const freePaused = () => !!s?.paused;
 
 // opts: {game, exercise: {id, scale, pattern, keys}, pick, model (the weak-
 // key model: it draws the key, a take never feeds it), bpm, calib,
-// calibOffset, latency}. onEnd(recap) on Stop.
+// calibOffset, latency, takeHTML (a key's read as HTML, lanes-ui — shown
+// in the countdown)}. onEnd(recap) on Stop.
 export function startFree(opts, onEnd) {
   initAudio();
   requestPersistence();
@@ -177,6 +184,7 @@ function startGrid(t0) {
 }
 
 function newTake(key) {
+  s.auto = null;      // the done-with-the-key countdown: {until, shown}, while it runs
   const notes = scaleNotes(s.scale, key);
   s.take = { key, notes, moves: patternMoves(s.scale, s.pattern, key), played: [], raw: [], wall: Date.now(), t0: s.t0 };
   // The view starts a few notes above the lowest root.
@@ -234,7 +242,24 @@ export function freeNote(midi) {
   const x = judge({ scale: s.scale, key: tk.key, notes: tk.notes, moves: tk.moves, t0: s.t0, step: s.step }, prev, w, t);
   x.at = arrived;
   tk.played.push(x);
+  s.auto = null;      // playing again: not done with this key after all
   message('');
+}
+
+// A silence after playing: the key's read and a countdown; at its end the
+// next key. Checked every frame, never while paused (frame doesn't call it).
+function autoNext(now) {
+  const last = s.take.played[s.take.played.length - 1];
+  if (!s.auto) {
+    if (!last || now - last.at < SILENCE_MS) return;
+    s.auto = { until: now + COUNTDOWN_MS, shown: null };
+  }
+  const left = Math.ceil((s.auto.until - now) / 1000);
+  if (left <= 0) { message(''); freeNextKey(); return; }
+  if (left === s.auto.shown) return;    // redraw once a second
+  s.auto.shown = left;
+  const read = readTake(s.take, s.scale, s.pattern, s.take.key, s.step);
+  message(`${s.takeHTML(read)}<small>next key in <b>${left}</b> · play on to stay on this one</small>`, 'read');
 }
 
 export function freeNextKey() {
@@ -258,6 +283,7 @@ export function resumeFree() {
   const now = performance.now();
   const gap = now - s.paused.at;
   for (const x of s.take.played) { x.t += gap; x.at += gap; }
+  if (s.auto) s.auto.until += gap;    // the countdown carries on where it was
   s.take.t0 += gap;
   if (s.bpm !== s.paused.bpm) startGrid(now + 60000 / s.bpm);
   else { s.t0 += gap; }
@@ -313,9 +339,11 @@ function topBar() {
   $('#scaleNext').hidden = !s || s.keys.length < 2;
   for (const id of ['#scaleOwn', '#scaleHint', '#scaleNudge', '#scaleLoop']) $(id).hidden = true;
 }
-function message(html) {
+// cls: 'read' — a key's read during the countdown, on a panel over the lane.
+function message(html, cls) {
   const el = $('#scaleMsg');
-  el.classList.remove('tally');
+  el.classList.remove('tally', 'read');
+  if (cls) el.classList.add(cls);
   el.innerHTML = html;
   el.hidden = !html;
 }
@@ -341,6 +369,8 @@ function frame() {
       if (tb >= now - 20) click(audioTimeAt(tb), s.nextBeat % 4 === 0);
       s.nextBeat++;
     }
+    autoNext(now);
+    if (!s) return;
   }
   draw(now);
   raf = requestAnimationFrame(frame);
