@@ -308,26 +308,40 @@ function render() {
   $('#scaleExKeys').textContent = PATTERNS[sx.pattern].chip;
   // Tempo: on Auto the strip shows roughly where the session starts (each
   // key has its own) and can't be dragged; on Fixed it's the remembered tempo.
-  // Free always plays the fixed tempo (auto is the other modes' staircase).
-  const fixed = !tempoAuto || st.mode === 'free';
+  // Free and Listen always play the fixed tempo (auto is the other modes' staircase).
+  const fixed = !tempoAuto || fixedOnly();
   if (fixed) tempo.set(fixedBpm, false);
   else tempo.set(autoStartTempo(), false);
   // Fixed: open between runs and while paused (tempoLive); the toggle is
   // set after, as setEnabled locks every button in the block.
   tempo.setEnabled(fixed && (!running() || paused()));
-  $('#tempoMode').textContent = st.mode === 'free' ? 'fixed' : tempoAuto ? 'auto' : 'fixed';
-  $('#tempoMode').classList.toggle('active', tempoAuto && st.mode !== 'free');
-  $('#tempoMode').disabled = running() || st.mode === 'free';
+  $('#tempoMode').textContent = fixedOnly() ? 'fixed' : tempoAuto ? 'auto' : 'fixed';
+  $('#tempoMode').classList.toggle('active', tempoAuto && !fixedOnly());
+  $('#tempoMode').disabled = running() || fixedOnly();
   if (isLane(st.game)) showScaleIdle();
 }
 const canStart = () => currentScaleExercise().keys.length > 0;
+// Sessions that only play the fixed tempo — Free, and Listen (the button
+// beside Start) — the Auto staircase needs judged runs.
+let listening = false;
+const fixedOnly = () => st.mode === 'free' || listening;
 
-async function start() {
+// listen: the Listen button — the app plays the exercise (scales.js mode
+// 'listen'), whatever the Free/Learn/Practice setting.
+async function start({ listen = false } = {}) {
   // The weak-key model continues from the cached summary (A8): no history read.
   const model = createKeyModel((await getSummary()).keys || []);
   scaleRecap = null;
   $('#scaleIdle').hidden = true;
-  const onEnd = recap => { scaleRecap = recap; hooks.showRunning(false); loadTempo(); hooks.runSync(); };
+  listening = listen;
+  const onEnd = recap => { scaleRecap = recap; listening = false; hooks.showRunning(false); loadTempo(); hooks.runSync(); };
+  if (listen) {
+    startScales({ game: st.game, exercise: currentScaleExercise(), mode: 'listen', pick: st.pick, model, latency: st.latency,
+                  tempoAuto: false, tempo: tempoModel, bpm: fixedBpm, misses, calib: st.calib, calibOffset: st.calibOffset },
+                onEnd);
+    render();                         // the tempo control shows the fixed tempo, locked until paused
+    return;
+  }
   if (st.mode === 'free') {
     startFree({ game: st.game, exercise: currentScaleExercise(), pick: st.pick, model, bpm: fixedBpm,
                 calib: st.calib, calibOffset: st.calibOffset, latency: st.latency,
@@ -368,7 +382,7 @@ export const lanesUI = {
   // The tempo control: idle or paused, on Fixed or in Free (Auto has the
   // stage's ‹ ›); the Auto | Fixed toggle only between sessions, never in Free.
   tempoLive: on => {
-    tempo.setEnabled(on && (!tempoAuto || st.mode === 'free'));
-    $('#tempoMode').disabled = !on || running() || st.mode === 'free';
+    tempo.setEnabled(on && (!tempoAuto || fixedOnly()));
+    $('#tempoMode').disabled = !on || running() || fixedOnly();
   },
 };

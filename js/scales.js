@@ -48,9 +48,17 @@
 // (additive halo, ring, sparks), bigger and brighter the closer to the beat.
 // The count-in is four dots filling, not numbers: numbers collided with the
 // degree discs (boss, 2026-09-25).
+//
+// Listen (boss, 2026-12-07: "want to be able to hear it … don't play, just
+// hear … listen to any exercise and just play over it at any tempo"): the
+// app plays the run itself on the Rhodes — count-in, the whole pattern from
+// the default start, the practice lane scrolling with each disc lighting as
+// it sounds — and loops the same key until Next key. Fixed tempo; nothing
+// is judged or logged (the horn is ignored: he hears what's wrong). The
+// line is rendered once per key and tempo (audio.js renderLine).
 
 import { SCALES, SAX_RANGE, NOTES, QUALITY_TEXT, pc, noteName, inMiddle } from './music.js';
-import { initAudio, click, audioTimeAt, stopAll } from './audio.js';
+import { initAudio, click, audioTimeAt, stopAll, renderLine, playLine } from './audio.js';
 import { addEvent, requestPersistence } from './events.js';
 import { pickScaleKey, PATTERNS } from './scalelevels.js';
 import { tempoKey, runOutcome, CLEAN_RUNS, rungUp, rungDown } from './scaletempo.js';
@@ -134,10 +142,11 @@ let wakeLock = null;
 export const scalesRunning = () => s !== null;
 
 // opts: {game ('scales' | 'arpeggios' — the same engine), exercise: {id,
-// scale, pattern, keys}, mode: 'learn'|'practice',
+// scale, pattern, keys}, mode: 'learn'|'practice'|'listen',
 // pick: 'weak'|'random', model (the weak-key model, from the cached
-// summary), tempoAuto (practice on Auto tempo), tempo (the staircase model),
-// bpm (the first run's), misses, calib, calibOffset, latency (ms)}. onEnd(recap)
+// summary), tempoAuto (practice on Auto tempo; never in listen), tempo (the staircase model),
+// bpm (the first run's), misses, calib, calibOffset, latency (ms)}; mode may
+// also be 'listen' (above). onEnd(recap)
 // when stopped.
 export function startScales(opts, onEnd) {
   initAudio();
@@ -185,7 +194,7 @@ export function setScalesBpm(v) {
 // Learn: skip to another key now (a fresh draw). A run in progress is
 // dropped unlogged — half a run is no evidence either way.
 export function nextKey() {
-  if (!s || s.mode !== 'learn') return;
+  if (!s || (s.mode !== 'learn' && s.mode !== 'listen')) return;
   s.loop = null;
   s.sel = null;
   s.timers.forEach(clearTimeout);
@@ -272,12 +281,15 @@ function nextRun() {
   s.run = { key: k, phase: 'waiting', notes: [], expected: [], misses: 0, hint: null,
             // A tempo the player set for this key (stage nudges) — its run is marked `tempoSet`.
             manual: !!s.tempoAuto && s.tempo.manual(tempoKey(s.scale, s.pattern, k)) };
-  $('#scaleNext').hidden = s.mode !== 'learn' || s.keys.length < 2;
+  $('#scaleNext').hidden = (s.mode !== 'learn' && s.mode !== 'listen') || s.keys.length < 2;
   showHint(false);                    // every new run starts without the answer
   topBar();
   const start = suggestStart(s.scale, k, s.pattern);
   s.run.hint = start === null ? null : { start };
-  if (start === null) waitForNote();
+  // Listen: straight into the count-in from the default start, nothing
+  // announced (nothing to get ready for); no default fits → blow one.
+  if (s.mode === 'listen' && start !== null) startRun(start, performance.now(), null);
+  else if (start === null) waitForNote();
   else announce();
 }
 
@@ -345,7 +357,8 @@ function topBar() {
   const r = s?.run;
   $('#scaleKey').textContent = r ? what(r.key) : '';
   // Beside it the pattern — or, with the hint on (arpeggios), the chord spelled out.
-  $('#scalePattern').textContent = !r ? '' : s.showHint && SCALES[s.scale].chord ? spelled(r.key) : PATTERNS[s.pattern].chip.toLowerCase();
+  $('#scalePattern').textContent = !r ? '' : s.showHint && SCALES[s.scale].chord ? spelled(r.key)
+    : `${s.mode === 'listen' ? 'listen · ' : ''}${PATTERNS[s.pattern].chip.toLowerCase()}`;
   $('#scalePattern').classList.toggle('hinted', !!(r && s.showHint));
   // Tempo big on the right (boss: "make sure the tempo is printed on
   // screen"); ↑/↓ when Auto just moved it, "auto" while it's in charge.
@@ -359,7 +372,7 @@ function topBar() {
     $('#scaleNudge [data-sn="-1"]').textContent = `‹ ${rungDown(at)}`;
     $('#scaleNudge [data-sn="1"]').textContent = `${rungUp(at)} ›`;
   }
-  $('#scaleInfo').textContent = r ? `· misses ${r.misses}${s.mode === 'practice' ? `/${s.misses}` : ''}` : '';
+  $('#scaleInfo').textContent = r && s.mode !== 'listen' ? `· misses ${r.misses}${s.mode === 'practice' ? `/${s.misses}` : ''}` : '';
 }
 
 function message(html) {
@@ -377,6 +390,7 @@ export function scaleNote(midi) {
   const w = midi - s.calibOffset;
   // The start note only starts the clock: nothing to judge, so no correction.
   if (r.phase === 'waiting') { r.startBy = 'player'; return startRun(w, arrived, midi); }
+  if (s.mode === 'listen') return;    // playing over it: nothing judged
   if (r.phase !== 'running' && r.phase !== 'countin') return;
   r.notes.push([midi, Math.round(arrived - r.t0)]);   // raw, as received
   if (r.phase !== 'running') return;
@@ -458,8 +472,31 @@ function launch(r, idx, notes, now, midi) {
   r.clicks = beats;
   r.phase = 'countin';
   message('');
+  if (s.mode === 'listen') hearLine(r, run);
   s.timers.push(setTimeout(() => { if (s?.run === r) r.phase = 'running'; },
                            beat * (COUNT_IN + 1) - r.window - 1));
+}
+
+// Listen: the run's line, heard with its first note on the first eighth
+// after the count-in. Rendered once per key, start and tempo and kept for
+// the loop's next passes; a render still running when the run is dropped
+// (pause, next key, stop) plays nothing.
+function hearLine(r, run) {
+  const sig = `${r.key}|${run[0]}|${s.bpm}`;
+  if (s.line?.sig !== sig) s.line = { sig, buf: renderLine(run.map(w => w + s.calibOffset), r.step / 1000) };
+  s.line.buf.then(buf => { if (s?.run === r && underway(r) && !s.paused) playLine(buf, audioTimeAt(r.expected[0].t)); });
+}
+
+// Listen, every frame: each note lights as it sounds (its moment passed);
+// after the last one's slot the same run again, straight into the count-in.
+function listenOn(r, now) {
+  for (const e of r.expected) {
+    if (e.status === 'pending' && now >= e.t) { e.status = 'heard'; e.off = 0; e.hitAt = now; }
+  }
+  if (now >= r.expected[r.expected.length - 1].t + r.step) {
+    r.phase = 'summary';
+    restartRun();
+  }
 }
 
 // A miss. Practice counts it toward a restart; learn just carries on. A
@@ -481,6 +518,7 @@ function miss(e) {
 function expire(now) {
   const r = s.run;
   if (r.phase !== 'running') return;
+  if (s.mode === 'listen') return listenOn(r, now);
   for (const e of r.expected) {
     if (e.status === 'pending' && now - s.latency > e.t + r.window) {
       e.status = e.wrongAt ? 'wrong' : 'miss';
@@ -760,7 +798,8 @@ function frame() {
 // Position along the run in note slots at time `t` (note 0 due = 0).
 const slotAt = (r, t) => (t - r.expected[0].t) / r.step;
 
-const COLORS = { pending: '#d9a441', hit: '#ffe2a8', wrong: '#d65a5a', miss: '#6a3434' };
+// heard: Listen — a note the app has played, lit like a hit.
+const COLORS = { pending: '#d9a441', hit: '#ffe2a8', heard: '#ffe2a8', wrong: '#d65a5a', miss: '#6a3434' };
 
 // A hit's bloom at (x, y): additive halo that swells then settles to a
 // soft glow, a ring flying out, and sparks for hits near the beat. `acc`
@@ -860,7 +899,7 @@ function draw(r) {
     const rad = root ? 22 : 19;
     const fade = x < nowX - 10 ? Math.max(0, 1 - (nowX - x) / (nowX + 30)) : 1;
     g.globalAlpha = fade;
-    if (e.status === 'hit') bloom(g, x, y, rad, accuracy(r, e), now - e.hitAt);
+    if (e.status === 'hit' || e.status === 'heard') bloom(g, x, y, rad, accuracy(r, e), now - e.hitAt);
     if (e.status === 'pending' && d > -0.5 && d < 1.5) {
       // The next note to play warms up as it reaches the line.
       g.save();

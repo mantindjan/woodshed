@@ -265,27 +265,59 @@ export async function playPreview(rootConcertPc, quality, midis, beat) {
   if (!ctx) return;
   const id = ++previewId;
   const seconds = midis.length * beat + 0.4;
+  const buf = await prerender(seconds, () => {
+    rhodesChord(rootConcertPc, quality, 0.02, seconds, 0.55);
+    midis.forEach((m, i) => bell(m, 0.05 + i * beat, beat * 0.92));
+  });
+  if (id !== previewId) return;       // tapped again meanwhile: the newer one plays
+  stopAll();
+  playBuffer(buf, ctx.currentTime + 0.01);
+}
+
+// Render `seconds` (plus 1.6 s of tail) of whatever `build` schedules from
+// time 0 — the voice functions build into the module's ctx/room/master, so
+// they're pointed at an OfflineAudioContext with the same graph meanwhile.
+async function prerender(seconds, build) {
   const live = { ctx, out, master, room, verb, bassBus, kitBus, compBus, voices };
   const off = new OfflineAudioContext(2, Math.ceil((seconds + 1.6) * live.ctx.sampleRate), live.ctx.sampleRate);
   try {
-    ctx = off;                        // the voice functions build into the module's ctx/room/master
+    ctx = off;
     voices = new Set();
     buildGraph();
-    rhodesChord(rootConcertPc, quality, 0.02, seconds, 0.55);
-    midis.forEach((m, i) => bell(m, 0.05 + i * beat, beat * 0.92));
+    build();
   } finally {
     ({ ctx, out, master, room, verb, bassBus, kitBus, compBus, voices } = live);
   }
-  const buf = await off.startRendering();
-  if (id !== previewId) return;       // tapped again meanwhile: the newer one plays
-  stopAll();
+  return off.startRendering();
+}
+
+// Play a rendered buffer from audio time `when`. Already past (the render
+// took longer than the time ahead): it starts now, that far in, so it
+// stays in time with the clicks. Stopped by stopAll like every voice.
+function playBuffer(buf, when) {
+  const late = Math.max(0, ctx.currentTime + 0.005 - when);
   const src = ctx.createBufferSource();
   const g = ctx.createGain();
   src.buffer = buf;
   src.connect(g);
   g.connect(ctx.destination);         // already through the mix and its limiter
-  src.start(ctx.currentTime + 0.01);
+  src.start(when + late, late);
   track(src, g);
+}
+
+// Listen (scales.js): a run's line on the Rhodes, one note every `step`
+// seconds (MIDI numbers, concert), each held 0.9 of its slot. Rendered
+// once — Promise<AudioBuffer> for playLine — and replayed on every loop
+// pass. Pre-rendered for the same reason as the card preview (live FM
+// lines crackled on the phone).
+export function renderLine(midis, step) {
+  if (!ctx) return Promise.resolve(null);
+  return prerender(midis.length * step + 0.4,
+                   () => midis.forEach((m, i) => rhodesNote(m, i * step, step * 0.9, 0.85, 0)));
+}
+// Play a rendered line with its first note at audio time `when`.
+export function playLine(buf, when) {
+  if (ctx && buf) playBuffer(buf, when);
 }
 
 // One held bell note: the ping's sine and quiet octave, 5 ms in, settling

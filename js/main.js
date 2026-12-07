@@ -35,6 +35,7 @@ const hintEl = $('#hint');
 const calibBtn = $('#calibrate');
 const connectBtn = $('#connect');
 const startBtn = $('#start');
+const listenBtn = $('#listen');       // lane games: the app plays the exercise (lanes-ui start({listen}))
 const stopBtn = $('#stop');
 let calibrating = false;
 
@@ -94,6 +95,8 @@ function showSettings() {
   if (st.game === 'cells') cellsUI.render();
   if (st.game === 'guides') guidesUI.render();
   startBtn.disabled = !ui().canStart();
+  listenBtn.hidden = !isLane(st.game) || startBtn.hidden;   // startBtn is hidden while a game runs
+  listenBtn.disabled = startBtn.disabled;
   showHint();
 }
 
@@ -154,6 +157,7 @@ function onStatus({ state, names, error }) {
 function showRunning(running) {
   $('#idle').hidden = running;
   startBtn.hidden = running;
+  listenBtn.hidden = running || !isLane(st.game);
   // The lane games and cells get play/pause · restart · stop (#scaleCtl
   // serves them all); the degree drill a Stop.
   const ctl = st.game !== 'degrees';
@@ -168,9 +172,11 @@ function showRunning(running) {
   ui().tempoLive?.(!running);
 }
 
-startBtn.addEventListener('click', () => {
+// Start, or Listen (lane games): opts go to the panel's start.
+function begin(opts) {
   // Every game judges in written pitch, which needs calibration first; the
-  // lane games also need the octave (a middle-C calibration).
+  // lane games also need the octave (a middle-C calibration). Listen too:
+  // the line is played at the horn's pitch.
   if (st.calib === null || (isLane(st.game) && st.calibOffset === null)) {
     showTab('horn');
     setCalibrating(true);
@@ -179,8 +185,10 @@ startBtn.addEventListener('click', () => {
   }
   if (calibrating) setCalibrating(false);
   showRunning(true);
-  ui().start();
-});
+  ui().start(opts);
+}
+startBtn.addEventListener('click', () => begin());
+listenBtn.addEventListener('click', () => begin({ listen: true }));
 // The play/pause button shows what a tap does: pause while playing, play
 // (resume) while paused.
 const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';

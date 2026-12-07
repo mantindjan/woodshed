@@ -394,6 +394,10 @@
   #start, #stop { font-size: 17px; font-weight: 600; padding: 11px; border: none;
                   background: var(--brass); color: #1a1206; }
   #stop { background: #3a2222; color: #ff9b9b; }
+  .startrow { display: flex; gap: 8px; }
+  .startrow #start { flex: 1; }
+  #listen { font-size: 15px; font-weight: 600; padding: 11px 16px; color: #ffe2a8; background: #2a2418; border-color: rgba(217,164,65,.45); }
+  #listen[hidden] { display: none; }
   #scaleCtl { display: flex; gap: 8px; }
   #scaleCtl[hidden] { display: none; }
   #scaleCtl button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 9px; border: none; }
@@ -731,7 +735,8 @@
           <button data-length="0">∞</button>
         </div>
       </div>
-      <button id="start">Start</button>
+      <!-- Listen (lane games): the app plays the exercise itself (scales.js). -->
+      <div class="startrow"><button id="start">Start</button><button id="listen" hidden>Listen</button></div>
       <button id="stop" hidden>Stop</button>
       <!-- Scales while running: play/pause (one button, it flips), restart
            the run, stop. Drawn icons, not emoji glyphs (Android swaps those). -->
