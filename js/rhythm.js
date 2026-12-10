@@ -8,6 +8,7 @@
 // grid, WRITTEN names like everything on screen; played concert).
 //   Free    — every note lands as a mark where it was played: on a slot
 //             (within the window) or off the grid. Stop gives the read.
+//             Slots tapped on are a guide only (lit, logged, not judged).
 //   Pattern — the slots tapped on are the targets: a note on one is a
 //             HIT, a target with nothing is a MISS, anything else (an
 //             untapped slot, off the grid, a second note on a hit target)
@@ -282,7 +283,7 @@ function closeBar(r) {
     round: s.session,
     game: 'rhythm',
     ...bar,
-    targets: s.mode === 'pattern' ? [...s.targets].sort((a, b) => a - b) : undefined,
+    targets: [...s.targets].sort((a, b) => a - b),   // Pattern's targets; Free's guide (not judged)
     feel: s.feel,
     swing: s.swing,                         // where the "&" fell, as a share of the beat (0.5 = straight)
     bpm: s.bpm,

@@ -1,6 +1,7 @@
 // The Rhythm game's panel: Play settings (8ths | 16ths, Free | Pattern,
-// Straight | Swing, tempo), the stage's bar (tap slots for the pattern)
-// and the bass picker under each beat, the read after Stop, and Stats.
+// Straight | Swing, tempo), the stage's bar (tap slots for the pattern —
+// Pattern's targets, Free's guide), Random (a pattern of N notes), the bass
+// picker under each beat, the read after Stop, and Stats.
 // The runner is rhythm.js; docs/rhythm.md.
 
 import { $, $$, load, save, loadJSON, st, hooks } from './app.js';
@@ -17,20 +18,24 @@ const FEEL_KEY = 'woodshed.rhythmFeel';       // 'straight' | 'swing' (8ths only
 const PATTERN_KEY = 'woodshed.rhythmPattern'; // {8: [slot], 16: [slot]} — the targets, one pattern per grid
 const BASS_KEY = 'woodshed.rhythmBass';       // [written pc | null] ×4, one per beat
 const BPM_KEY = 'woodshed.rhythmBpm';
-export const RHYTHM_KEYS = [GRID_KEY, MODE_KEY, FEEL_KEY, PATTERN_KEY, BASS_KEY, BPM_KEY];
+const COUNT_KEY = 'woodshed.rhythmCount';     // {8: n, 16: n} — Random's number of notes, per grid
+export const RHYTHM_KEYS = [GRID_KEY, MODE_KEY, FEEL_KEY, PATTERN_KEY, BASS_KEY, BPM_KEY, COUNT_KEY];
 
 const STATS_DAYS = 14;
 
 let grid = load(GRID_KEY) === '16' ? 16 : 8;
 let mode = load(MODE_KEY) === 'pattern' ? 'pattern' : 'free';
 let feel = load(FEEL_KEY) === 'swing' ? 'swing' : 'straight';
-// Defaults: the four beats as targets; the bass on C (written) on every
-// beat — "a simple bass sound on 1 2 3 4" (boss), a note per beat to change.
+// Defaults: the four beats as targets; no bass — a note on a beat only
+// when the player picks one (boss, 2026-12-10; was C on every beat).
 const patterns = loadJSON(PATTERN_KEY, { 8: [0, 2, 4, 6], 16: [0, 4, 8, 12] });
 const bass = (() => {
   const b = loadJSON(BASS_KEY, null);
-  return Array.isArray(b) && b.length === 4 ? b : [0, 0, 0, 0];
+  return Array.isArray(b) && b.length === 4 ? b : [null, null, null, null];
 })();
+// Random's note count: 1 to every slot but one (7 on 8ths, 15 on 16ths).
+const counts = loadJSON(COUNT_KEY, { 8: 3, 16: 6 });
+const countOf = g => Math.min(g - 1, Math.max(1, Number(counts[g]) || 1));
 let read = null;              // the last session's read, shown on the stage until a setting changes
 
 const tempo = mountTempo($('#rhyTempo'), { min: 30, value: Math.max(30, Number(load(BPM_KEY)) || 80),
@@ -48,26 +53,28 @@ function render() {
   });
   if (rhythmRunning()) return;
   drawBar();
+  drawTools();
   const msg = $('#rhyMsg');
   msg.hidden = false;
   msg.innerHTML = read ? readHTML(read) + '<small>Start for another go.</small>'
     : mode === 'pattern'
       ? `Tap the slots to play on — <b>${targets().length}</b> lit. Hit each, nothing else; any note counts.` +
         '<small>Start: a bar of clicks, then the bar loops until Stop.</small>'
-      : 'The click runs; play any rhythm — each note lands where you played it.' +
+      : (targets().length ? `<b>${targets().length}</b> lit as a guide — play them or anything else; ` : 'Tap slots to light a guide, or play any rhythm; ') +
+        'each note lands where you played it.' +
         '<small>Start: a bar of clicks, then it loops until Stop for the read.</small>';
 }
 const canStart = () => mode === 'free' || targets().length > 0;
 
-// The bar: a cell per slot (lit = a target), the lane for the playhead
-// and the marks, and a bass picker under each beat.
+// The bar: a cell per slot (lit = Pattern's target, Free's guide), the
+// lane for the playhead and the marks, and a bass picker under each beat.
 function drawBar() {
   const labels = slotLabels(grid);
   const per = perBeat(grid);
-  const lit = new Set(mode === 'pattern' ? targets() : []);
+  const lit = new Set(targets());
   const barEl = $('#rhyGrid');
   barEl.style.gridTemplateColumns = `repeat(${labels.length}, 1fr)`;
-  barEl.classList.toggle('editable', mode === 'pattern');
+  barEl.classList.add('editable');
   barEl.innerHTML = labels.map((l, i) =>
     `<button data-slot="${i}" class="${i % per === 0 ? 'beat' : ''}${lit.has(i) ? ' target' : ''}">${l}</button>`).join('');
   const opts = v => `<option value="">–</option>` +
@@ -76,16 +83,46 @@ function drawBar() {
     bass.map((v, b) => `<select data-bass="${b}" aria-label="Bass on beat ${b + 1}">${opts(v)}</select>`).join('');
 }
 
-$('#rhyGrid').addEventListener('click', e => {
-  const b = e.target.closest('[data-slot]');
-  if (!b || mode !== 'pattern' || rhythmRunning()) return;
-  const i = Number(b.dataset.slot);
-  const set = new Set(targets());
-  if (set.has(i)) set.delete(i); else set.add(i);
-  patterns[grid] = [...set].sort((a, c) => a - c);
+// Random + its note count (idle only: the pattern can't change mid-run).
+function drawTools() {
+  const el = $('#rhyTools');
+  el.hidden = false;
+  el.innerHTML = `<button data-rhy-random>Random</button>` +
+    `<button data-rhy-n="-1" aria-label="Fewer notes">−</button><b>${countOf(grid)}</b>` +
+    `<button data-rhy-n="1" aria-label="More notes">+</button><span>notes</span>`;
+}
+const setPattern = slots => {
+  patterns[grid] = [...slots].sort((a, c) => a - c);
   save(PATTERN_KEY, JSON.stringify(patterns));
   read = null;
   hooks.showSettings();
+};
+$('#rhyTools').addEventListener('click', e => {
+  if (rhythmRunning()) return;
+  const n = e.target.closest('[data-rhy-n]');
+  if (n) {
+    counts[grid] = Math.min(grid - 1, Math.max(1, countOf(grid) + Number(n.dataset.rhyN)));
+    save(COUNT_KEY, JSON.stringify(counts));
+    drawTools();
+    return;
+  }
+  if (!e.target.closest('[data-rhy-random]')) return;
+  // N distinct slots, uniformly (a partial Fisher–Yates over the bar).
+  const slots = [...Array(grid).keys()];
+  for (let k = 0; k < countOf(grid); k++) {
+    const j = k + Math.floor(Math.random() * (grid - k));
+    [slots[k], slots[j]] = [slots[j], slots[k]];
+  }
+  setPattern(slots.slice(0, countOf(grid)));
+});
+
+$('#rhyGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]');
+  if (!b || rhythmRunning()) return;
+  const i = Number(b.dataset.slot);
+  const set = new Set(targets());
+  if (set.has(i)) set.delete(i); else set.add(i);
+  setPattern(set);
 });
 // The bass can change any time; a running bar picks it up on the next beat.
 $('#rhyBass').addEventListener('change', e => {
@@ -104,6 +141,7 @@ async function start() {
   await loadTrio().catch(() => {});
   read = null;
   $('#rhyMsg').hidden = true;
+  $('#rhyTools').hidden = true;
   startRhythm({ mode, grid, feel: grid === 16 ? 'straight' : feel, targets: [...targets()], bass,
                 bpm: tempo.get(), calib: st.calib, latency: st.latency },
               r => { read = r; hooks.showRunning(false); hooks.showSettings(); hooks.runSync(); });

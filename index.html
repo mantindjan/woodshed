@@ -228,6 +228,10 @@
              background: var(--brass); box-shadow: 0 0 12px rgba(217,164,65,.8); }
   #rhyMarks i { position: absolute; top: 9px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; }
   /* Four pickers, each under its beat (the grid's columns are a beat's slots). */
+  #rhyTools { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
+  #rhyTools[hidden] { visibility: hidden; display: flex; }
+  #rhyTools button { padding: 3px 10px; font-size: 14px; }
+  #rhyTools b { min-width: 20px; text-align: center; color: #ffe2a8; font-size: 15px; }
   #rhyBass { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; align-items: center; }
   #rhyBass .label { grid-column: 1 / -1; margin: 0; }
   #rhyBass select { font-size: 15px; padding: 4px; background: #181818; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
@@ -661,6 +665,7 @@
       <div id="rhyStage">
         <div id="rhyGrid"></div>
         <div id="rhyLane"><div id="rhyMarks"></div><div id="rhyHead"></div></div>
+        <div id="rhyTools" hidden></div>
         <div id="rhyBass"></div>
         <div id="rhyMsg" hidden></div>
       </div>
