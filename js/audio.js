@@ -315,6 +315,13 @@ export function renderLine(midis, step) {
   return prerender(midis.length * step + 0.4,
                    () => midis.forEach((m, i) => rhodesNote(m, i * step, step * 0.9, 0.85, 0)));
 }
+// Rhythm's Hear it: one pitch at the given times (seconds from 0), each
+// held `dur` s. Rendered like a line, for the same reason.
+export function renderHits(midi, times, dur) {
+  if (!ctx) return Promise.resolve(null);
+  return prerender((times.at(-1) ?? 0) + dur + 0.4,
+                   () => times.forEach(t => rhodesNote(midi, t, dur, 0.85, 0)));
+}
 // Play a rendered line with its first note at audio time `when`.
 export function playLine(buf, when) {
   if (ctx && buf) playBuffer(buf, when);

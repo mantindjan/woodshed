@@ -32,7 +32,7 @@
 // (game 'rhythm', docs/rhythm.md). A bar cut short by Pause or Stop is
 // dropped — half a bar says little.
 
-import { initAudio, click, bassNote, kitHit, audioTimeAt, stopAll, swingAt } from './audio.js';
+import { initAudio, click, bassNote, renderHits, playLine, audioTimeAt, stopAll, swingAt } from './audio.js';
 import { addEvent, requestPersistence } from './events.js';
 
 const SCHEMA_VERSION = 1;
@@ -46,7 +46,9 @@ const BASS_LOW = 36;           // bass notes sit in C2–B2 (concert MIDI 36–4
 const BASS_LEN = 0.85;         // of a beat
 const MARK_LIFE = 1.25;        // bars a played mark stays on screen, fading
 const HEAR_BARS = 3;           // Hear it plays the pattern this many times (boss: "3 times by default", 2026-12-11)
-const HEAR_VEL = 0.9;          // the snare's level for the pattern
+const HEAR_MIDI = 79;          // concert G5 on the Rhodes: a NOTE, high above the bass and click — not a drum,
+                               // which got mixed up with a beat (boss, 2026-12-11; the first cut was a snare)
+const HEAR_LEN = 0.9;          // of a slot: each note short enough to keep the rhythm crisp
 
 const $ = sel => document.querySelector(sel);
 
@@ -406,11 +408,12 @@ function message(html) {
   el.hidden = !html;
 }
 // --- Hear it (boss, 2026-12-11): the app plays the lit pattern ---
-// A bar of count-in clicks, then the pattern HEAR_BARS times on the snare
-// (a different sound from the click, so the rhythm stands out), with the
-// click on the beats and the bass picked, the feel's swing; the playhead
-// sweeps and each lit cell flashes as it sounds. Nothing judged or logged.
-// Everything is scheduled at once (a few bars); Stop cuts it.
+// A bar of count-in clicks, then the pattern HEAR_BARS times as a high
+// Rhodes note (HEAR_MIDI), with the click on the beats and the bass picked,
+// the feel's swing; the playhead sweeps and each lit cell flashes as it
+// sounds. Nothing judged or logged. The clicks and bass are scheduled at
+// once (a few bars); the notes are pre-rendered (live FM crackled on the
+// phone, docs/sound.md) during the count-in. Stop cuts it.
 let hear = null;
 let hearRaf = 0;
 export const hearing = () => hear !== null;
@@ -432,10 +435,12 @@ export function hearPattern({ grid, feel, targets, bass, bpm, calib }, onEnd) {
       bassNote(BASS_LOW + ((pcW + calib) % 12), audioTimeAt(tb), (beat * BASS_LEN) / 1000);
     }
   }
-  for (let b = 0; b < HEAR_BARS; b++) {
-    for (const i of targets) kitHit('snare', audioTimeAt(t0 + b * barMs + times[i]), HEAR_VEL);
-  }
-  hear = { times, barMs, beat, countStart, t0, end: t0 + HEAR_BARS * barMs, lit: new Set(targets), flashed: '', onEnd };
+  const at = [];               // seconds after bar 0's start
+  for (let b = 0; b < HEAR_BARS; b++) for (const i of [...targets].sort((x, y) => x - y)) at.push((b * barMs + times[i]) / 1000);
+  const run = Symbol();        // a Stop + Hear again before the render ends must not play the old one
+  renderHits(HEAR_MIDI, at, (beat / perBeat(grid) / 1000) * HEAR_LEN)
+    .then(buf => { if (hear?.run === run) playLine(buf, audioTimeAt(t0)); });
+  hear = { run, times, barMs, beat, countStart, t0, end: t0 + HEAR_BARS * barMs, lit: new Set(targets), flashed: '', onEnd };
   hearRaf = requestAnimationFrame(hearFrame);
 }
 
@@ -453,7 +458,7 @@ function hearFrame() {
   if (!counting) {
     const at = times.findIndex((t, j) => p >= t && p < (j + 1 < times.length ? times[j + 1] : barMs));
     cells().forEach((el, j) => el.classList.toggle('now', j === at));
-    // Flash a lit cell once per bar as its snare sounds.
+    // Flash a lit cell once per bar as its note sounds.
     const key = `${Math.floor((now - t0) / barMs)}:${at}`;
     if (hear.lit.has(at) && hear.flashed !== key) { hear.flashed = key; flashSlot(at, 'hit'); }
   }

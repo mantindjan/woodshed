@@ -146,7 +146,7 @@ $$('[data-rhy-grid]').forEach(b => b.addEventListener('click', () => { grid = Nu
 $$('[data-rhy-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.rhyMode; save(MODE_KEY, mode); read = null; hooks.showSettings(); }));
 $$('[data-rhy-feel]').forEach(b => b.addEventListener('click', () => { feel = b.dataset.rhyFeel; save(FEEL_KEY, feel); read = null; hooks.showSettings(); }));
 
-// The bass + kit samples, once; without them only the click sounds.
+// The bass samples, once; without them only the click (and Hear it's notes) sound.
 async function hearSamples() {
   initAudio();
   await loadTrio().catch(() => {});
