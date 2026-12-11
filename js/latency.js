@@ -27,8 +27,9 @@ let m = null;               // measuring state, else null
 
 export const measuring = () => m !== null;
 
-// onProgress(taken, TAKES) after each click is answered or passes;
-// onDone({latency, spread, n} | {error}) at the end.
+// onProgress(n, TAKES) as the n-th measured click sounds (its light comes on
+// with it); onDone({latency, spread, n} | {error}) once the last click's
+// answer window has closed.
 export function startLatency({ onProgress, onDone }) {
   initAudio();
   const beat = 60000 / BPM;
@@ -40,12 +41,11 @@ export function startLatency({ onProgress, onDone }) {
     if (b >= COUNT_IN) clicks.push(t);
   }
   m = { clicks, offsets: new Array(TAKES).fill(null), onProgress, onDone, timers: [] };
-  // After each measured click's window closes, report progress; after the
-  // last, finish.
-  clicks.forEach((t, i) => m.timers.push(setTimeout(() => {
-    onProgress(i + 1, TAKES);
-    if (i === TAKES - 1) finish();
-  }, t + ACCEPT_MS - performance.now())));
+  // Each light on its click — `t` is when the click is HEARD (audioTimeAt).
+  // It used to wait for the click's window to close (+ACCEPT_MS), which
+  // looked like the lights lagged the clicks (boss, 2026-12-11).
+  clicks.forEach((t, i) => m.timers.push(setTimeout(() => onProgress(i + 1, TAKES), t - performance.now())));
+  m.timers.push(setTimeout(finish, clicks[TAKES - 1] + ACCEPT_MS - performance.now()));
 }
 
 export function stopLatency() {

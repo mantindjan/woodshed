@@ -10,7 +10,7 @@ import { mountTempo } from './tempo.js';
 import { allEvents } from './events.js';
 import { initAudio, loadTrio } from './audio.js';
 import { startRhythm, stopRhythm, rhythmNote, rhythmRunning, rhythmPaused, pauseRhythm, resumeRhythm, restartRhythm,
-         setRhythmBpm, slotLabels, perBeat, readBars, readHTML } from './rhythm.js';
+         setRhythmBpm, slotLabels, perBeat, readBars, readHTML, hearPattern, hearing, stopHear } from './rhythm.js';
 
 const GRID_KEY = 'woodshed.rhythmGrid';       // '8' | '16'
 const MODE_KEY = 'woodshed.rhythmMode';       // 'free' | 'pattern' (its own: st.mode is the lane games')
@@ -52,6 +52,7 @@ function render() {
     b.disabled = grid === 16 || rhythmRunning();      // 16ths are straight
   });
   if (rhythmRunning()) return;
+  stopHear();                 // a setting changed: Hear it would play a stale pattern
   drawBar();
   drawTools();
   const msg = $('#rhyMsg');
@@ -83,11 +84,12 @@ function drawBar() {
     bass.map((v, b) => `<select data-bass="${b}" aria-label="Bass on beat ${b + 1}">${opts(v)}</select>`).join('');
 }
 
-// Random + its note count (idle only: the pattern can't change mid-run).
+// Hear it, Random + its note count (idle only: the pattern can't change mid-run).
 function drawTools() {
   const el = $('#rhyTools');
   el.hidden = false;
-  el.innerHTML = `<button data-rhy-random>Random</button>` +
+  el.innerHTML = `<button data-rhy-hear${targets().length ? '' : ' disabled'}>${hearing() ? '■ Stop' : '▶ Hear it'}</button>` +
+    `<button data-rhy-random>Random</button>` +
     `<button data-rhy-n="-1" aria-label="Fewer notes">−</button><b>${countOf(grid)}</b>` +
     `<button data-rhy-n="1" aria-label="More notes">+</button><span>notes</span>`;
 }
@@ -99,6 +101,15 @@ const setPattern = slots => {
 };
 $('#rhyTools').addEventListener('click', e => {
   if (rhythmRunning()) return;
+  if (e.target.closest('[data-rhy-hear]')) {
+    if (hearing()) { stopHear(); return; }
+    hearSamples().then(() => {
+      hearPattern({ grid, feel: grid === 16 ? 'straight' : feel, targets: [...targets()], bass, bpm: tempo.get(), calib: st.calib },
+                  () => drawTools());
+      drawTools();
+    });
+    return;
+  }
   const n = e.target.closest('[data-rhy-n]');
   if (n) {
     counts[grid] = Math.min(grid - 1, Math.max(1, countOf(grid) + Number(n.dataset.rhyN)));
@@ -135,10 +146,15 @@ $$('[data-rhy-grid]').forEach(b => b.addEventListener('click', () => { grid = Nu
 $$('[data-rhy-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.rhyMode; save(MODE_KEY, mode); read = null; hooks.showSettings(); }));
 $$('[data-rhy-feel]').forEach(b => b.addEventListener('click', () => { feel = b.dataset.rhyFeel; save(FEEL_KEY, feel); read = null; hooks.showSettings(); }));
 
-async function start() {
-  // The bass samples, once; without them the bar runs with the click alone.
+// The bass + kit samples, once; without them only the click sounds.
+async function hearSamples() {
   initAudio();
   await loadTrio().catch(() => {});
+}
+
+async function start() {
+  stopHear();
+  await hearSamples();
   read = null;
   $('#rhyMsg').hidden = true;
   $('#rhyTools').hidden = true;
