@@ -1,12 +1,16 @@
 // Cells runner (I1; the Pattern game until 2026-09-27, see migrate.js):
-// play a 4-note cell from memory over chords going by. The stage shows no
-// notes ahead (boss, 2026-09-26: "we want the player
-// to remember, to feel the cell"): chord symbols scroll toward a fixed
+// play a 4-note cell from memory over chords going by. In practice the
+// stage shows no notes ahead (boss, 2026-09-26: "we want the player
+// to remember, to feel the cell"; learn shows them — below): chord symbols scroll toward a fixed
 // now line along a staff: a line a beat (a note a beat), stronger where
 // each cell starts, thickest where the chord changes; after a clicked count-in a jazz trio plays the
 // changes — walking bass, drums, Rhodes comping (trio.js, audio.js).
 // Played notes leave marks behind the line — gold right, red wrong.
 // The cell itself, heights included, is always shown at the top.
+// LEARN (boss, 2026-12-12): the notes ahead ARE shown — each disc with its
+// written note name, placed higher or lower by the cell's shape (relative,
+// not a real staff) — so the fingers learn where the notes are. Practice
+// stays blind: the discs flat and nameless, "no guide, you just do it".
 //
 // A ROUND = the exercise's keys in order (celllib.js EXERCISES; a fresh
 // shuffle each round for 'random'), the cell `reps` times on each chord,
@@ -27,7 +31,7 @@
 // round (≥ 95 %) ticks it, nothing moves on by itself (2026-09-28). Practice: the 4 notes, another path, once per chord. `s.cell` is
 // the cell (logged as is), `s.play` what's played.
 
-import { pc, degreeLabel } from './music.js';
+import { pc, degreeLabel, NOTES } from './music.js';
 import { chordHTML } from './notation.js';
 import { initAudio, stopAll } from './audio.js';
 import { bandParts, scheduleBand } from './band.js';
@@ -356,6 +360,10 @@ function frame() {
 }
 
 const COLORS = { hit: '#ffe2a8', wrong: '#d65a5a', miss: '#6a3434' };
+// Learn's discs: bigger, named, at their height. The cell's span maps onto
+// LEARN_SPAN px (centre to centre), at most LEARN_PX a semitone — a small
+// cell isn't stretched, a wide one squeezes to stay on the staff.
+const LEARN_R = 14, LEARN_SPAN = 92, LEARN_PX = 7;
 
 function draw() {
   const c = canvas();
@@ -399,16 +407,28 @@ function draw() {
     g.lineWidth = change ? 3 : cellStart ? 1.5 : 1;
     g.beginPath(); g.moveTo(bx, cy - half); g.lineTo(bx, cy + half); g.stroke();
   }
+  // Learn: each note's height from the cell's shape, centred on the staff.
+  const learn = s.mode === 'learn';
+  const semis = s.play.notes.map(n => noteSemis(s.play.quality, n));
+  const lo = Math.min(...semis), hi = Math.max(...semis);
+  const px = Math.min(LEARN_PX, LEARN_SPAN / Math.max(1, hi - lo));
+  const y = e => (learn ? cy + ((lo + hi) / 2 - e.semis) * px : cy);
+  const rad = learn ? LEARN_R : 9;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = "700 13px 'WSymbols', system-ui, sans-serif";   // the bundled ♭ ♯ (a subset: letters fall through to system-ui)
   for (const e of r.expected) {
     const ex = x(e.t);
     if (ex < -20 || ex > W + 20) continue;
+    const ey = y(e);
     // Slot tick: where a note falls (a beat each).
     g.strokeStyle = 'rgba(217,164,65,.35)';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(ex, cy - 11); g.lineTo(ex, cy + 11); g.stroke();
-    g.beginPath(); g.arc(ex, cy, 9, 0, Math.PI * 2);
+    g.beginPath(); g.arc(ex, ey, rad, 0, Math.PI * 2);
     if (e.status === 'pending') {
-      g.strokeStyle = 'rgba(255,226,168,.45)'; g.lineWidth = 1.5; g.stroke();
+      if (learn) { g.fillStyle = '#141414'; g.fill(); }   // the staff lines don't cut through the name
+      g.strokeStyle = learn ? 'rgba(255,226,168,.75)' : 'rgba(255,226,168,.45)'; g.lineWidth = 1.5; g.stroke();
     } else {
       g.fillStyle = COLORS[e.status]; g.fill();
       if (e.status === 'hit') {
@@ -417,10 +437,14 @@ function draw() {
         if (age < 500) {
           g.save(); g.globalCompositeOperation = 'lighter';
           g.fillStyle = `rgba(255,214,130,${0.5 * (1 - age / 500)})`;
-          g.beginPath(); g.arc(ex, cy, 9 + 16 * (age / 500), 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.arc(ex, ey, rad + 16 * (age / 500), 0, Math.PI * 2); g.fill();
           g.restore();
         }
       }
+    }
+    if (learn) {
+      g.fillStyle = e.status === 'hit' ? '#1a1206' : e.status === 'pending' ? '#ffe2a8' : '#fff';
+      g.fillText(NOTES[e.pc], ex, ey + 1);
     }
   }
   // The now line: taller, thicker, bright and glowing, so it stands apart
