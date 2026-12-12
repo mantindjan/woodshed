@@ -43,14 +43,23 @@ export const GAMES = ['degrees', 'scales', 'cells', 'arpeggios', 'guides', 'rhyt
 // there (the easier side) — st.mode is one setting for every game.
 export const cellMode = () => (st.mode === 'practice' ? 'practice' : 'learn');
 
+const modeOf = v => (['free', 'learn'].includes(v) ? v : 'practice');
+const pickOf = v => (v === 'random' ? 'random' : 'weak');
 export const st = {
   game: GAMES.includes(load(GAME_KEY)) ? load(GAME_KEY) : 'degrees',
-  mode: ['free', 'learn'].includes(load(MODE_KEY)) ? load(MODE_KEY) : 'practice',
-  pick: load(PICK_KEY) === 'random' ? 'random' : 'weak',
+  mode: modeOf(load(MODE_KEY)),
+  pick: pickOf(load(PICK_KEY)),
   calib: load(CALIB_KEY) === null ? null : Number(load(CALIB_KEY)),
   calibOffset: load(OFFSET_KEY) === null ? null : Number(load(OFFSET_KEY)),
   latency: Number(load(LATENCY_KEY)) || 0,
 };
+
+// The shared settings again from storage (the program, program.js, writes
+// a saved setup there and lands on it).
+export function rereadShared() {
+  st.mode = modeOf(load(MODE_KEY));
+  st.pick = pickOf(load(PICK_KEY));
+}
 
 // Filled in by main.js at startup.
 export const hooks = {

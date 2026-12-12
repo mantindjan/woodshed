@@ -17,16 +17,23 @@ const CELL_SEL_KEY = 'woodshed.cellSel';    // the selected cell's id
 const CELL_EX_KEY = 'woodshed.cellEx';      // practice path
 const CELL_BPM_KEY = 'woodshed.cellBpm';    // a tempo of its own (notes per minute), set by the player
 const CELL_BACK_KEY = 'woodshed.cellBacking';   // 'band' | 'root' | 'click'
-let cellId = load(CELL_SEL_KEY);
-let cellExercise = PRACTICE_EXERCISES.includes(load(CELL_EX_KEY)) ? load(CELL_EX_KEY) : PRACTICE_EXERCISES[0];
 const CELL_STAGE_KEY = 'woodshed.cellStage';  // learn: ×4 / ×2 / ×1 on each chord — the player's pick
-let cellStage = [0, 1, 2].includes(Number(load(CELL_STAGE_KEY))) ? Number(load(CELL_STAGE_KEY)) : 0;
-// Backing (boss, 2026-09-26): the trio, drums + the root only (no fifth: it
-// lies on ø and ° chords), or the click alone. The band by default.
-let backing = ['band', 'root', 'click'].includes(load(CELL_BACK_KEY)) ? load(CELL_BACK_KEY) : 'band';
+let cellId, cellExercise, cellStage, backing;
+// From storage: at startup, and again when the program (program.js) lands
+// on a saved setup.
+function readSettings() {
+  cellId = load(CELL_SEL_KEY);
+  cellExercise = PRACTICE_EXERCISES.includes(load(CELL_EX_KEY)) ? load(CELL_EX_KEY) : PRACTICE_EXERCISES[0];
+  cellStage = [0, 1, 2].includes(Number(load(CELL_STAGE_KEY))) ? Number(load(CELL_STAGE_KEY)) : 0;
+  // Backing (boss, 2026-09-26): the trio, drums + the root only (no fifth: it
+  // lies on ø and ° chords), or the click alone. The band by default.
+  backing = ['band', 'root', 'click'].includes(load(CELL_BACK_KEY)) ? load(CELL_BACK_KEY) : 'band';
+}
+readSettings();
+const cellBpm = () => Math.max(60, Number(load(CELL_BPM_KEY)) || 60);
 let progressById = new Map();                  // cell id → cellProgress()
 const currentCell = () => { const lib = loadLibrary(); return lib.find(p => p.id === cellId) || lib[0] || null; };
-const cellTempo = mountTempo($('#cellTempo'), { min: 60, value: Math.max(60, Number(load(CELL_BPM_KEY)) || 60),
+const cellTempo = mountTempo($('#cellTempo'), { min: 60, value: cellBpm(),
                                           note: 'a note a beat', onChange: v => { save(CELL_BPM_KEY, String(v)); setCellsBpm(v); } });
 
 async function loadCellProgress() {
@@ -283,4 +290,5 @@ export const cellsUI = {
   running: cellsRunning, note: cellNote, stop: stopCells,
   paused: cellsPaused, pause: pauseCells, resume: resumeCells, restart: restartCells,
   tempoLive: on => cellTempo.setEnabled(on),
+  reload: () => { readSettings(); cellTempo.set(cellBpm(), false); },
 };

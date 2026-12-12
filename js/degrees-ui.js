@@ -19,10 +19,16 @@ const CUSTOM_KEY = 'woodshed.custom';
 // Question-count choices; 0 = endless (until Stop).
 const LENGTHS = [10, 20, 50, 100, 0];
 
-let length = LENGTHS.includes(Number(load(LENGTH_KEY) ?? 20)) ? Number(load(LENGTH_KEY) ?? 20) : 20;
-// Default to the first rung of the ladder, not the everything-mix.
-let exerciseId = load(EXERCISE_KEY) || LEVELS[0].id;
-let custom = loadJSON(CUSTOM_KEY, { qualities: ['maj7'], degrees: ['3', '7'] });
+let length, exerciseId, custom;
+// From storage: at startup, and again when the program (program.js) lands
+// on a saved setup.
+function readSettings() {
+  length = LENGTHS.includes(Number(load(LENGTH_KEY) ?? 20)) ? Number(load(LENGTH_KEY) ?? 20) : 20;
+  // Default to the first rung of the ladder, not the everything-mix.
+  exerciseId = load(EXERCISE_KEY) || LEVELS[0].id;
+  custom = loadJSON(CUSTOM_KEY, { qualities: ['maj7'], degrees: ['3', '7'] });
+}
+readSettings();
 
 // "△: 3 7 · 7: 3 7": which degrees on which qualities (the colon keeps a
 // dominant "7" apart from the degree 7).
@@ -186,6 +192,6 @@ function onSync(res) {
 }
 
 export const degreesUI = {
-  render, canStart, start, showLevels, showStats, onSync,
+  render, canStart, start, showLevels, showStats, onSync, reload: readSettings,
   running: isRunning, note: drillNote, stop: stopRound,
 };

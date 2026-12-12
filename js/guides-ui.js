@@ -32,10 +32,17 @@ const NAMES_KEY = 'woodshed.guideNames';    // 'on' | 'off': note names under th
 const BPM_KEY = 'woodshed.guideBpm';        // quarter notes (4/4)
 
 const PATHS = ['cycle4', ...PRACTICE_EXERCISES];
-let path = PATHS.includes(load(PATH_KEY)) ? load(PATH_KEY) : 'cycle4';
-let backing = ['band', 'root', 'click'].includes(load(BACK_KEY)) ? load(BACK_KEY) : 'band';
-let names = load(NAMES_KEY) !== 'off';
-const tempo = mountTempo($('#guideTempo'), { min: 40, value: Math.max(40, Number(load(BPM_KEY)) || 100),
+let path, backing, names;
+// From storage: at startup, and again when the program (program.js) lands
+// on a saved setup. The exercise picked is read from storage as it's used.
+function readSettings() {
+  path = PATHS.includes(load(PATH_KEY)) ? load(PATH_KEY) : 'cycle4';
+  backing = ['band', 'root', 'click'].includes(load(BACK_KEY)) ? load(BACK_KEY) : 'band';
+  names = load(NAMES_KEY) !== 'off';
+}
+readSettings();
+const guideBpm = () => Math.max(40, Number(load(BPM_KEY)) || 100);
+const tempo = mountTempo($('#guideTempo'), { min: 40, value: guideBpm(),
                                              onChange: v => { save(BPM_KEY, String(v)); setGuidesBpm(v); } });
 
 // A target's tones as shown: "3/♭9".
@@ -298,4 +305,5 @@ export const guidesUI = {
   running: guidesRunning, note: guideNote, stop: stopGuides,
   paused: guidesPaused, pause: pauseGuides, resume: resumeGuides, restart: restartGuides,
   tempoLive: on => tempo.setEnabled(on),
+  reload: () => { readSettings(); tempo.set(guideBpm(), false); },
 };

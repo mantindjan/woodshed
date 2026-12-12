@@ -23,22 +23,29 @@ export const RHYTHM_KEYS = [GRID_KEY, MODE_KEY, FEEL_KEY, PATTERN_KEY, BASS_KEY,
 
 const STATS_DAYS = 14;
 
-let grid = load(GRID_KEY) === '16' ? 16 : 8;
-let mode = load(MODE_KEY) === 'pattern' ? 'pattern' : 'free';
-let feel = load(FEEL_KEY) === 'swing' ? 'swing' : 'straight';
+let grid, mode, feel;
 // Defaults: the four beats as targets; no bass — a note on a beat only
 // when the player picks one (boss, 2026-12-10; was C on every beat).
-const patterns = loadJSON(PATTERN_KEY, { 8: [0, 2, 4, 6], 16: [0, 4, 8, 12] });
-const bass = (() => {
+let patterns, bass;
+let read = null;              // the last session's read, shown on the stage until a setting changes
+// From storage: at startup, and again when the program (program.js) lands
+// on a saved setup.
+function readSettings() {
+  grid = load(GRID_KEY) === '16' ? 16 : 8;
+  mode = load(MODE_KEY) === 'pattern' ? 'pattern' : 'free';
+  feel = load(FEEL_KEY) === 'swing' ? 'swing' : 'straight';
+  patterns = loadJSON(PATTERN_KEY, { 8: [0, 2, 4, 6], 16: [0, 4, 8, 12] });
   const b = loadJSON(BASS_KEY, null);
-  return Array.isArray(b) && b.length === 4 ? b : [null, null, null, null];
-})();
+  bass = Array.isArray(b) && b.length === 4 ? b : [null, null, null, null];
+  read = null;
+}
+readSettings();
 // Random's note count: 1 to every slot but one (7 on 8ths, 15 on 16ths).
 const counts = loadJSON(COUNT_KEY, { 8: 3, 16: 6 });
 const countOf = g => Math.min(g - 1, Math.max(1, Number(counts[g]) || 1));
-let read = null;              // the last session's read, shown on the stage until a setting changes
 
-const tempo = mountTempo($('#rhyTempo'), { min: 30, value: Math.max(30, Number(load(BPM_KEY)) || 80),
+const rhythmBpm = () => Math.max(30, Number(load(BPM_KEY)) || 80);
+const tempo = mountTempo($('#rhyTempo'), { min: 30, value: rhythmBpm(),
                                            onChange: v => { save(BPM_KEY, String(v)); setRhythmBpm(v); } });
 
 const targets = () => patterns[grid] || [];
@@ -189,4 +196,5 @@ export const rhythmUI = {
   running: rhythmRunning, note: rhythmNote, stop: stopRhythm,
   paused: rhythmPaused, pause: pauseRhythm, resume: resumeRhythm, restart: restartRhythm,
   tempoLive: on => tempo.setEnabled(on),
+  reload: () => { readSettings(); tempo.set(rhythmBpm(), false); },
 };

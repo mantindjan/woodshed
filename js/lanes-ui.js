@@ -34,8 +34,8 @@ const LANE_KEYS = {
   arpeggios: ['woodshed.arpExercise', 'woodshed.arpCustom', { scale: 'arp-7', pattern: 'arp', keys: [0] }],
 };
 // Each starts on its first rung (major linear up; the △ arpeggio).
-const laneEx = Object.fromEntries(LANE_GAMES.map(g => [g, load(LANE_KEYS[g][0]) || levelsOf(g)[0].id]));
-const laneCustom = Object.fromEntries(LANE_GAMES.map(g => [g, loadJSON(LANE_KEYS[g][1], LANE_KEYS[g][2])]));
+const laneEx = {};
+const laneCustom = {};
 const currentScaleExercise = () => resolveScaleExercise(laneEx[laneGame()], laneCustom[laneGame()], laneGame());
 // Which level the range map shows (a level id) and how ('range' | 'degrees');
 // starts on the current exercise's level, then follows the picker.
@@ -45,7 +45,7 @@ let mapView = 'range';
 // learn should climb too), one staircase per key. The staircases live in
 // the cached summary; kept here too so the panes can show tempos without
 // waiting.
-let tempoAuto = load(TEMPO_AUTO_KEY) !== 'fixed';
+let tempoAuto;
 let tempoModel = createTempoModel();
 let scaleRecap = null;             // the last session's recap, shown until something changes
 // What the Play strip shows on Auto: the middle of the exercise's keys'
@@ -137,11 +137,24 @@ function recapHTML(r, ex, exName) {
     `<div class="keys">${keys}</div>${level}` +
     `<div class="go">${r.tempoAuto ? 'Tempos per key: first run → where it plays next. ★ = new clean best.' : 'Notes hit per key.'}</div>`;
 }
-let misses = [1, 2, 3, 5].includes(Number(load(MISSES_KEY))) ? Number(load(MISSES_KEY)) : 3;
+let misses;
 
 $$('[data-misses]').forEach(b => b.addEventListener('click', () => { misses = Number(b.dataset.misses); save(MISSES_KEY, String(misses)); hooks.showSettings(); }));
 // B3: tempo control, remembered (the Fixed tempo).
-let fixedBpm = Math.max(60, Number(load(BPM_KEY)) || 80);
+let fixedBpm;
+// From storage: at startup, and again when the program (program.js) lands
+// on a saved setup (the tempo strip is set without saving back).
+function readSettings() {
+  for (const g of LANE_GAMES) {
+    laneEx[g] = load(LANE_KEYS[g][0]) || levelsOf(g)[0].id;
+    laneCustom[g] = loadJSON(LANE_KEYS[g][1], LANE_KEYS[g][2]);
+  }
+  tempoAuto = load(TEMPO_AUTO_KEY) !== 'fixed';
+  misses = [1, 2, 3, 5].includes(Number(load(MISSES_KEY))) ? Number(load(MISSES_KEY)) : 3;
+  fixedBpm = Math.max(60, Number(load(BPM_KEY)) || 80);
+  scaleRecap = null;
+}
+readSettings();
 // Min 60, as auto tempo's floor (boss: "the minimal tempo should be 60").
 const tempo = mountTempo($('#tempo'), { min: 60, value: fixedBpm,
                                         onChange: v => { fixedBpm = v; save(BPM_KEY, String(v)); setScalesBpm(v); setFreeBpm(v); if (isLane(st.game)) showScaleIdle(); } });
@@ -375,6 +388,7 @@ const either = (free, scales) => (...a) => (freeRunning() ? free(...a) : scales(
 
 export const lanesUI = {
   render, canStart, start, onEnter, onSync, clearRecap,
+  reload: () => { readSettings(); tempo.set(fixedBpm, false); },
   showLevels: showScaleLevels, showStats: showScaleStats,
   running, paused,
   note: either(freeNote, scaleNote), stop: either(stopFree, stopScales),

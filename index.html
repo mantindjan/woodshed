@@ -39,6 +39,36 @@
                   10px max(var(--pad), env(safe-area-inset-left)); }
   .stage { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* The program (program.js): one row of chips over the stage, scrolling
+     sideways when it outgrows it. */
+  #program { display: flex; gap: 5px; flex: none; padding-bottom: 4px; }
+  #program .prog-chips { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  #program .prog-chips::-webkit-scrollbar { display: none; }
+  #program button { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px;
+                    font-size: 12px; border-radius: 13px; max-width: 190px; white-space: nowrap; }
+  #program button span { overflow: hidden; text-overflow: ellipsis; }
+  #program button b { color: #ffe2a8; }
+  #program button.active { border-color: var(--brass); background: rgba(217,164,65,.2); }
+  #program button i { font-style: normal; font-size: 15px; padding: 0 2px; color: var(--dim); }
+  #program #progAdd, #program #progEdit, #program #progLog { color: var(--dim); font-size: 14px; max-width: none; }
+  #program #progLog.active { color: #ffe2a8; border-color: var(--brass); }
+  /* The practice log (log.js): over the stage, under the program strip. */
+  #log { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); overflow-y: auto; }
+  #log[hidden] { display: none; }
+  #log .loghead { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 6px; }
+  #log .loghead h2 { margin: 0; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  #log .dim { color: var(--dim); font-size: 12px; }
+  .logrow { display: grid; grid-template-columns: 1fr 58px 92px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .logrow .what { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .logrow .what b { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logrow .what span { font-size: 11px; color: var(--dim); }
+  .logrow .how { text-align: right; font: 800 16px system-ui, sans-serif; display: flex; flex-direction: column; }
+  .logrow .how small { font: 400 11px system-ui, sans-serif; color: var(--dim); }
+  .logrow .how.good { color: #ffe2a8; } .logrow .how.mid { color: #e8b35a; } .logrow .how.low { color: #d65a5a; }
+  .logrow .mark { font-size: 12px; padding: 5px 4px; color: var(--dim); }
+  .logrow .mark.m-0 { color: #e8b35a; border-color: #8a6a2a; }
+  .logrow .mark.m-1 { color: #ffe2a8; border-color: var(--brass); background: rgba(217,164,65,.15); }
+  .logrow .mark.m-2 { color: #9fd49f; border-color: #4f7f4f; }
   .view[hidden] { display: none; }
   .view h2 { margin: 2px 0 8px; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em;
              text-transform: uppercase; color: var(--dim); }
@@ -581,6 +611,8 @@
 <div id="rotate"><b>⟳</b>Turn your phone sideways.</div>
 <main>
   <section class="stage">
+    <nav id="program" aria-label="Program"></nav>
+    <div id="log" hidden></div>
     <!-- Play: the question. -->
     <div class="view" id="view-play" data-view="play" data-for="degrees">
       <div class="stage-top">

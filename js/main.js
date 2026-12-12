@@ -21,6 +21,8 @@ import { lanesUI, isLane } from './lanes-ui.js';
 import { cellsUI } from './cells-ui.js';
 import { guidesUI } from './guides-ui.js';
 import { rhythmUI } from './rhythm-ui.js';
+import { initProgram } from './program.js';
+import { toggleLog } from './log.js';
 
 // Each game's panel: render() draws its Play settings; canStart(); start();
 // showLevels(), showStats(); note(midi) while it runs; running(), stop();
@@ -48,6 +50,7 @@ let calibrating = false;
 const forGame = el => !el.dataset.for || el.dataset.for.split(' ').includes(st.game);
 let currentTab = 'play';
 function showTab(tab) {
+  toggleLog(false);             // the practice log covers the stage: any tab closes it
   currentTab = tab;
   $$('button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   $$('.pane').forEach(p => { p.hidden = !(p.dataset.pane === tab && forGame(p)); });
@@ -157,6 +160,7 @@ function onStatus({ state, names, error }) {
 // Idle vs running: during a round only the run controls work, and the tabs
 // are locked on Play.
 function showRunning(running) {
+  if (running) toggleLog(false);
   $('#idle').hidden = running;
   startBtn.hidden = running;
   listenBtn.hidden = running || !isLane(st.game);
@@ -166,7 +170,7 @@ function showRunning(running) {
   stopBtn.hidden = !running || ctl;
   $('#scaleCtl').hidden = !running || !ctl;
   if (ctl) showPlayPause();
-  $$('.pane[data-pane="play"] button, button[data-tab], button[data-game]').forEach(b => {
+  $$('.pane[data-pane="play"] button, button[data-tab], button[data-game], #program button').forEach(b => {
     if (b !== stopBtn && !b.closest('#scaleCtl')) b.disabled = running;
   });
   // The tempo control (drag strip included) is locked while a run plays;
@@ -216,11 +220,15 @@ $('#scaleStop').addEventListener('click', () => ui().stop());
 stopBtn.addEventListener('click', () => { if (ui().running()) ui().stop(); });
 
 // --- Game switch and the shared settings ---
-$$('button[data-game]').forEach(b => b.addEventListener('click', () => {
-  st.game = b.dataset.game; save(GAME_KEY, st.game); showSettings();
+// Switch to a game, on `tab` (a game button keeps the tab, ⚙ aside; the
+// program lands on Play).
+function enterGame(game, tab) {
+  st.game = game; save(GAME_KEY, st.game); showSettings();
   ui().onEnter?.();
-  showTab(currentTab === 'horn' ? 'play' : currentTab);
-}));
+  showTab(tab);
+}
+$$('button[data-game]').forEach(b => b.addEventListener('click', () => enterGame(b.dataset.game, currentTab === 'horn' ? 'play' : currentTab)));
+initProgram({ ui: UI, enter: game => { lanesUI.clearRecap(); enterGame(game, 'play'); } });
 $$('[data-smode], [data-cell-mode]').forEach(b => b.addEventListener('click', () => {
   st.mode = b.dataset.smode || b.dataset.cellMode; save(MODE_KEY, st.mode); lanesUI.clearRecap(); showSettings();
 }));
