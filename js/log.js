@@ -11,16 +11,26 @@
 // 30, and how its LAST session went (the latest round/session of it): the
 // share right or hit, and its tempo. Rows newest first.
 //
+// Two views (boss, 2026-12-12: "really crammed"): PROGRAM — just the
+// exercises on the program strip (program.js), in its order and numbers,
+// "not played yet" where nothing matches — and EVERYTHING, every row
+// newest first. Program is the default once there's a program; the pick
+// is remembered on this device (`woodshed.logView`).
+//
 // Marks: tap to cycle — learning → solid → moving on → none.
 // `woodshed.logMarks` = {rowKey: mark}, carried by sync and the backup.
 
-import { $, save, loadJSON } from './app.js';
+import { $, load, save, loadJSON } from './app.js';
 import { allEvents } from './events.js';
 import { LEVELS } from './levels.js';
-import { SCALE_LEVELS, runPattern } from './scalelevels.js';
+import { SCALE_LEVELS, runPattern, scaleExercise } from './scalelevels.js';
+import { loadLibrary as cellLibrary } from './celllib.js';
+import { PRESETS } from './guidelib.js';
 import { degreeLabel } from './music.js';
 
 const MARKS_KEY = 'woodshed.logMarks';
+const VIEW_KEY = 'woodshed.logView';      // 'program' | 'all' — this device only
+const PROGRAM_KEY = 'woodshed.program';   // program.js's list, read here (no import: program.js imports this)
 export const MARKS = ['learning', 'solid', 'moving on'];
 const WINDOW_DAYS = 180;          // what the phone keeps (sync.js WINDOW_DAYS)
 const RECENT_DAYS = 30;
@@ -90,6 +100,26 @@ export function buildLog(events, now = Date.now()) {
     .sort((a, b) => b.last - a.last);
 }
 
+// The row a program item's setup plays into (the same keys as rowOf);
+// unset keys read as their game's default, as the panels do.
+export function programRowKey({ game, setup: s }) {
+  switch (game) {
+    case 'degrees': return `degrees:${s['woodshed.exercise'] || LEVELS[0].id}`;
+    case 'scales': case 'arpeggios': {
+      const [exK, cuK] = game === 'scales' ? ['woodshed.scaleExercise', 'woodshed.scaleCustom'] : ['woodshed.arpExercise', 'woodshed.arpCustom'];
+      let custom = null;
+      try { custom = JSON.parse(s[cuK]); } catch { /* unset */ }
+      const id = s[exK] === 'custom' && !custom ? null : s[exK];
+      const l = scaleExercise(id, custom, game);
+      return `${game}:${l.scale}-${l.pattern}`;
+    }
+    case 'cells': return `cells:${s['woodshed.cellSel'] || cellLibrary()[0]?.id}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
+    case 'guides': return `guides:${s['woodshed.guideSel'] || PRESETS[0].id}`;
+    case 'rhythm': return `rhythm:${s['woodshed.rhythmGrid'] === '16' ? 16 : 8}:${s['woodshed.rhythmMode'] === 'pattern' ? 'pattern' : 'free'}`;
+    default: return null;
+  }
+}
+
 export const ago = (t, now = Date.now()) => {
   const d = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`;
@@ -97,18 +127,42 @@ export const ago = (t, now = Date.now()) => {
 
 const marks = () => loadJSON(MARKS_KEY, {});
 
-function rowHTML(r, m) {
+// A row: `r` from buildLog, or for a program item never played {key, game,
+// name} alone; `num` = its chip's number in the program view.
+function rowHTML(r, m, num) {
   const s = r.session;
-  const pct = s.of ? Math.round((100 * s.good) / s.of) : null;
+  const pct = s?.of ? Math.round((100 * s.good) / s.of) : null;
   const tone = pct === null ? '' : pct >= 90 ? 'good' : pct >= 70 ? 'mid' : 'low';
+  const when = !r.last ? 'not played yet'
+    : `${ago(r.last)}${r.recentDays ? ` · ${r.recentDays} day${r.recentDays === 1 ? '' : 's'} in the last ${RECENT_DAYS}` : ''}`;
   return `<div class="logrow">` +
-    `<div class="what"><b>${esc(r.name)}</b><span>${GAME_NAME[r.game]} · ${ago(r.last)}` +
-    `${r.recentDays ? ` · ${r.recentDays} day${r.recentDays === 1 ? '' : 's'} in the last ${RECENT_DAYS}` : ''}</span></div>` +
-    `<div class="how ${tone}">${pct === null ? '' : `${pct}%`}${s.bpm ? `<small>${s.bpm} bpm</small>` : ''}</div>` +
-    `<button class="mark${m ? ` m-${MARKS.indexOf(m)}` : ''}" data-log-mark="${esc(r.key)}">${m || 'mark'}</button></div>`;
+    `<div class="what"><b>${num ? `<i>${num}</i>` : ''}${esc(r.name)}</b><span>${GAME_NAME[r.game]} · ${when}</span></div>` +
+    `<div class="how ${tone}">${pct === null ? '' : `${pct}%`}${s?.bpm ? `<small>${s.bpm} bpm</small>` : ''}</div>` +
+    (r.key ? `<button class="mark${m ? ` m-${MARKS.indexOf(m)}` : ''}" data-log-mark="${esc(r.key)}">${m || 'mark'}</button>` : '<span></span>') +
+    '</div>';
 }
 
 let open = false;
+let rows = [];                // read once per opening; the toggle redraws from it
+
+function draw() {
+  const program = loadJSON(PROGRAM_KEY, []);
+  const view = program.length && load(VIEW_KEY) !== 'all' ? 'program' : 'all';
+  const m = marks();
+  const byKey = new Map(rows.map(r => [r.key, r]));
+  const body = view === 'program'
+    ? program.map((it, i) => {
+      const key = programRowKey(it);
+      const r = byKey.get(key);
+      // The chip's words name it (they say the mode and tempo it was saved at).
+      return rowHTML({ ...(r || {}), key, game: it.game, name: it.label }, m[key], i + 1);
+    }).join('')
+    : rows.length ? rows.map(r => rowHTML(r, m[r.key])).join('') : '<p class="dim">Nothing played yet.</p>';
+  $('#log').innerHTML = `<div class="loghead"><h2>Practice log</h2>` +
+    (program.length ? `<div class="seg logview"><button data-log-view="program" class="${view === 'program' ? 'active' : ''}">Program</button>` +
+      `<button data-log-view="all" class="${view === 'all' ? 'active' : ''}">Everything</button></div>` : '') +
+    `<span class="dim">last session of each · your mark</span></div>${body}`;
+}
 export const logOpen = () => open;
 
 // Show or hide the log over the stage.
@@ -119,15 +173,15 @@ export async function toggleLog(show = !open) {
   $('#progLog')?.classList.toggle('active', open);
   if (!open) return;
   el.innerHTML = '<p class="dim">Reading your history…</p>';
-  const rows = buildLog(await allEvents(Date.now() - WINDOW_DAYS * DAY));
+  rows = buildLog(await allEvents(Date.now() - WINDOW_DAYS * DAY));
   if (!open) return;
-  const m = marks();
-  el.innerHTML = `<div class="loghead"><h2>Practice log</h2><span class="dim">last session of each · your mark on the right</span></div>` +
-    (rows.length ? rows.map(r => rowHTML(r, m[r.key])).join('') : '<p class="dim">Nothing played yet.</p>');
+  draw();
 }
 
 // A mark tapped: the next one round the cycle (none after the last).
 $('#log').addEventListener('click', e => {
+  const v = e.target.closest('[data-log-view]');
+  if (v) { save(VIEW_KEY, v.dataset.logView); draw(); return; }
   const b = e.target.closest('[data-log-mark]');
   if (!b) return;
   const all = marks();
