@@ -1,0 +1,72 @@
+// Approach (boss, 2026-12-13): land a chord tone from a half step away.
+// Each chord gets one bar: the APPROACH note a quarter on the beat before
+// the chord (beat 4 of the bar before — the first one in the count-in), the
+// TARGET on beat 1 held as a dotted half, as on his sheet ("HS below
+// approach", round the cycle). The cells runner plays it (cells.js: a LINE
+// with a pickup), with Cells' learn and practice: learn shows the two notes
+// ahead named and at their height, round the cycle of 4ths ×4/×2/×1;
+// practice is blind, the other paths, ×1.
+//
+// The kinds, each over the chords it suits (his list):
+//   root from below — every quality
+//   3rd from above  — △ and dominant   (3rd from below — minor and ø)
+//   5th from below  — every quality
+//   7th from below  — dominant and minor
+// Judged like a cell: the right pitch classes, the target a half step from
+// the approach (heights relative, any octave).
+
+import { DEG_SEMI, QUALITY_ORDER } from './music.js';
+import { createRating, timedScore } from './rating.js';
+import { STAGES, SOLID, runRate } from './celllib.js';
+
+export const APPROACH_V = 1;      // the approach events' schema
+export const TYPES = [
+  { id: 'root-below', name: 'Root from below', deg: '1', dir: -1, qualities: QUALITY_ORDER },
+  { id: '3-above', name: '3rd from above', deg: '3', dir: 1, qualities: ['maj7', '7'] },
+  { id: '3-below', name: '3rd from below', deg: '3', dir: -1, qualities: ['m7', 'm7b5'] },
+  { id: '5-below', name: '5th from below', deg: '5', dir: -1, qualities: QUALITY_ORDER },
+  { id: '7-below', name: '7th from below', deg: '7', dir: -1, qualities: ['7', 'm7'] },
+];
+export const typeOf = id => TYPES.find(t => t.id === id) || TYPES[0];
+// A quality the kind allows, or its first.
+export const qualityFor = (type, q) => (type.qualities.includes(q) ? q : type.qualities[0]);
+
+const BAR = 4;
+// The line over one chord (cells.js): the approach on the beat before it,
+// the target on its beat 1 for 3 beats.
+export function approachLine(type, quality) {
+  const target = type.deg === '1' ? 0 : DEG_SEMI[quality][type.deg];
+  return { quality, beats: BAR, notes: [
+    { at: -1, semis: target + type.dir, deg: 'a', kind: 'approach' },
+    { at: 0, semis: target, deg: type.deg, kind: 'target', dur: BAR - 1 },
+  ] };
+}
+
+// Progress, as cells: a learn stage ticked by a solid round at it, a
+// practice path by a solid round on it. For one kind × quality.
+export function approachProgress(events, typeId, quality) {
+  const solid = new Set(), done = new Set();
+  for (const e of events) {
+    if (e.game !== 'approach' || e.approach !== typeId || e.quality !== quality || !e.expected?.length) continue;
+    if (runRate(e) < SOLID) continue;
+    if (e.mode === 'learn' && STAGES.includes(e.reps)) solid.add(STAGES.indexOf(e.reps));
+    else if (e.mode !== 'learn') done.add(e.exercise);
+  }
+  return { solid, done };
+}
+
+// Stats: key × (approach, target), from PRACTICE rounds (learn is the
+// easier version), rated as every game (rating.js). Keys "<rootPc>|<j>",
+// "all|<j>" (j 0 approach, 1 target), "level".
+export function approachGrid(events, typeId, quality) {
+  const rating = createRating();
+  for (const e of events) {
+    if (e.game !== 'approach' || e.approach !== typeId || e.quality !== quality || e.mode !== 'practice' || !e.expected) continue;
+    e.expected.forEach(([root, deg, , , status, off]) => {
+      const hit = status === 'hit';
+      const j = deg === 'a' ? 0 : 1;
+      for (const k of [`${root}|${j}`, `all|${j}`, 'level']) rating.add(k, e.t, timedScore(hit, off), hit ? off : null);
+    });
+  }
+  return rating;
+}

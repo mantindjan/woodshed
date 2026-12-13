@@ -3,7 +3,7 @@
 // the run controls, and ⚙ (latency, sync, backup). Each game's own panel —
 // its Play settings, Levels and Stats — is a module of its own, all with
 // the same shape (UI below): degrees-ui.js, lanes-ui.js (scales and
-// arpeggios), cells-ui.js, guides-ui.js, rhythm-ui.js, transcribe-ui.js (not a
+// arpeggios), cells-ui.js, approach-ui.js (on Cells' runner), guides-ui.js, rhythm-ui.js, transcribe-ui.js (not a
 // game: the line played, written out). Shared settings and helpers: app.js.
 //
 // Pitch spaces: see music.js. Calibration stores the MIDI pitch class the
@@ -23,6 +23,7 @@ import { cellsUI } from './cells-ui.js';
 import { guidesUI } from './guides-ui.js';
 import { rhythmUI } from './rhythm-ui.js';
 import { transcribeUI } from './transcribe-ui.js';
+import { approachUI } from './approach-ui.js';
 import { initProgram } from './program.js';
 import { toggleLog } from './log.js';
 
@@ -31,7 +32,7 @@ import { toggleLog } from './log.js';
 // the lane games and cells also paused(), pause(), resume(), restart();
 // optional onEnter() when switched to, onSync(res) after new data arrives,
 // release(midi) when the horn lets a note go (Transcribe: note lengths).
-const UI = { degrees: degreesUI, scales: lanesUI, arpeggios: lanesUI, cells: cellsUI, guides: guidesUI, rhythm: rhythmUI,
+const UI = { degrees: degreesUI, scales: lanesUI, arpeggios: lanesUI, cells: cellsUI, approach: approachUI, guides: guidesUI, rhythm: rhythmUI,
              transcribe: transcribeUI };
 // Games that need the OCTAVE (a middle-C calibration), not just the pitch class.
 const needsOctave = game => isLane(game) || game === 'transcribe';
@@ -103,6 +104,7 @@ function showSettings() {
   degreesUI.render();
   lanesUI.render();
   if (st.game === 'cells') cellsUI.render();
+  if (st.game === 'approach') approachUI.render();
   if (st.game === 'guides') guidesUI.render();
   if (st.game === 'rhythm') rhythmUI.render();
   if (st.game === 'transcribe') transcribeUI.render();

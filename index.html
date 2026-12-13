@@ -228,19 +228,32 @@
   .seg.game button { font-weight: 600; padding: 4px 0; display: flex; align-items: center; justify-content: center; }
   .seg.game .gicon { height: 24px; }
   /* Seven buttons: "3 5 7" is text, wider than the icons — a bigger share so it
-     doesn't spill into its neighbour (2026-12-10, Rhythm made six; Transcribe seven, 2026-12-13). */
+     doesn't spill into its neighbour (2026-12-10, Rhythm made six; Transcribe seven, Approach eight, 2026-12-13). */
   .seg.game button { min-width: 0; }
   .seg.game button[data-game="degrees"] { flex: 1.5; }
   .seg.game svg.gicon { width: 24px; }
   /* Five games share the switch: "3 5 7" tighter so it isn't squashed. */
   .seg.game .rb { font: 21px/24px 'RealBook', Georgia, serif; letter-spacing: 0; white-space: nowrap; }
+  /* Eight buttons (Approach, 2026-12-13): the icons a touch smaller, "3 5 7" tighter, so nothing touches. */
+  .seg.game { gap: 0; }
+  .seg.game svg.gicon { width: 21px; height: 21px; }
+  .seg.game .rb { font-size: 18px; letter-spacing: -1px; }
   .gear { flex: none; padding: 4px 11px; font-size: 16px; color: var(--dim); }
   .gear.active { border-color: var(--brass); color: var(--brass); }
-  .g-degrees, .g-scales, .g-cells, .g-guides, .g-rhythm, .g-transcribe { display: none; flex-direction: column; gap: 9px; }
-  .g-degrees > *, .g-scales > *, .g-cells > *, .g-guides > *, .g-rhythm > *, .g-transcribe > * { flex-shrink: 0; }
+  .g-degrees, .g-scales, .g-cells, .g-approach, .g-guides, .g-rhythm, .g-transcribe { display: none; flex-direction: column; gap: 9px; }
+  .g-degrees > *, .g-scales > *, .g-cells > *, .g-approach > *, .g-guides > *, .g-rhythm > *, .g-transcribe > * { flex-shrink: 0; }
   body[data-game="degrees"] .g-degrees, body[data-game="scales"] .g-scales, body[data-game="arpeggios"] .g-scales,
   body[data-game="cells"] .g-cells, body[data-game="guides"] .g-guides, body[data-game="rhythm"] .g-rhythm,
-  body[data-game="transcribe"] .g-transcribe { display: flex; }
+  body[data-game="transcribe"] .g-transcribe, body[data-game="approach"] .g-approach { display: flex; }
+
+  /* Approach (approachlib.js): Cells' stage; on top the kind, and "½ below → 3". */
+  .aptop { margin-left: 12px; font: 700 17px system-ui, sans-serif; color: var(--dim); }
+  .aptop b { color: #ffe2a8; font-size: 20px; }
+  .aptop i { font-style: normal; color: #ffe2a8; }
+  #apTypes, #apQualities { display: flex; flex-wrap: wrap; gap: 4px; }
+  #apTypes button, #apQualities button { padding: 4px 8px; font-size: 13px; }
+  #apTypes button.active, #apQualities button.active { border-color: var(--brass); color: #ffe2a8; background: rgba(217,164,65,.16); }
+  #view-ap-levels .dim { color: var(--dim); font-size: 14px; }
 
   /* Transcribe (transcribe.js, staff.js): the take written on a staff that
      scrolls when it runs past the stage; the count-down over it. */
@@ -675,7 +688,8 @@
       </div>
     </div>
     <!-- Cells: the cell on top, chords scrolling along a staff. -->
-    <div class="view" id="view-cells" data-view="play" data-for="cells" hidden>
+    <!-- Approach (approach-ui.js) plays on this stage too. -->
+    <div class="view" id="view-cells" data-view="play" data-for="cells approach" hidden>
       <div class="stage-top">
         <span id="cellTitle"></span><span></span><span id="cellInfo" class="scale-info"></span>
       </div>
@@ -720,6 +734,13 @@
         <div id="rhyBass"></div>
         <div id="rhyMsg" hidden></div>
       </div>
+    </div>
+    <div class="view" id="view-ap-levels" data-view="levels" data-for="approach" hidden>
+      <p class="dim">Pick the approach and the chord on Play — learn ticks ×4 ×2 ×1 as each goes solid, practice ticks the paths.</p>
+    </div>
+    <div class="view" id="view-ap-stats" data-view="stats" data-for="approach" hidden>
+      <h2 id="apStatTitle"></h2>
+      <div id="apGrid"></div>
     </div>
     <!-- Transcribe: the take, written as it's played. -->
     <div class="view" id="view-transcribe" data-view="play" data-for="transcribe" hidden>
@@ -794,6 +815,11 @@
           <path d="M4 19L9.5 9.5L14.5 14L20 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-opacity=".55"/>
           <circle cx="4" cy="19" r="2.9" fill="currentColor"/><circle cx="9.5" cy="9.5" r="2.9" fill="currentColor"/>
           <circle cx="14.5" cy="14" r="2.9" fill="currentColor"/><circle cx="20" cy="4.5" r="2.9" fill="currentColor"/></svg></button>
+        <!-- Approach: a small note stepping up into a ringed target. -->
+        <button data-game="approach" aria-label="Approach" title="Approach"><svg class="gicon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="4.5" cy="18" r="2.6" fill="currentColor"/>
+          <path d="M7.5 15.5L12.5 11.5M12.5 11.5h-3.6M12.5 11.5v3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="17.5" cy="7.5" r="4.4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
         <button data-game="scales" aria-label="Scales" title="Scales"><svg class="gicon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M7 2v20M17 2v20M7 6h10M7 11h10M7 16h10M7 21h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
         <!-- Arpeggios: the notation sign for an arpeggiated chord, a wavy line. -->
@@ -863,6 +889,16 @@
         <div class="seg"><button data-rhy-mode="free">Free</button><button data-rhy-mode="pattern">Pattern</button></div>
         <div class="seg"><button data-rhy-feel="straight">Straight</button><button data-rhy-feel="swing">Swing</button></div>
         <div id="rhyTempo"></div>
+      </div>
+      <div class="g-approach">
+        <div id="apTypes"></div>
+        <div id="apQualities"></div>
+        <div class="seg"><button data-cell-mode="learn">Learn</button><button data-cell-mode="practice">Practice</button></div>
+        <div class="chips" id="apStages"><span class="label">Each chord</span>
+          <button data-ap-stage="0">×4</button><button data-ap-stage="1">×2</button><button data-ap-stage="2">×1</button></div>
+        <div class="chips" id="apExercises"></div>
+        <div class="seg"><button data-ap-back="click">Click</button><button data-ap-back="root">Root</button><button data-ap-back="band">Band</button></div>
+        <div id="apTempo"></div>
       </div>
       <div class="g-transcribe">
         <div class="seg"><button data-tr-bars="2">2 bars</button><button data-tr-bars="4">4 bars</button><button data-tr-bars="8">8 bars</button></div>

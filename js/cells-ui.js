@@ -8,7 +8,7 @@ import { mountTempo } from './tempo.js';
 import { allEvents } from './events.js';
 import { initAudio, loadTrio, playPreview } from './audio.js';
 import { squareStyle, ratingText, paneFigures } from './rating.js';
-import { startCells, stopCells, cellNote, cellsRunning, cellHTML, esc,
+import { startCells, stopCells, cellNote, cellsRunning, cellHTML, cellLine, esc, CELLS_V,
          pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm } from './cells.js';
 import { loadLibrary, saveCell, deleteCell, cellProgress, nearestOct, autoName, degreesText,
          CELL_DEGREES, EXERCISES, PRACTICE_EXERCISES, STAGES, CELL_NOTES, playedNotes, cellGrid, runRate, SOLID, noteSemis } from './celllib.js';
@@ -274,7 +274,12 @@ async function start() {
   // If they can't load, the run goes on with the count-in and no band.
   initAudio();
   await loadTrio().catch(() => {});
-  startCells({ cell: p, mode: cellMode(), exercise: cellMode() === 'learn' ? 'cycle4' : cellExercise, stage: cellStage,
+  const play = { ...p, notes: playedNotes(p, cellMode()) };     // learn: a b c d c b
+  startCells({ game: 'cells', line: cellLine(play), top: `<b>${esc(p.name)}</b>${cellHTML(play, -1, p.notes.length)}`,
+               // the cell — a snapshot: history outlives edits; `cellBeats` = beats per chord pass, a note a
+               // beat: 6 in learn (a b c d c b), 4 else (v1 runs: 4, a cell per bar)
+               log: { v: CELLS_V, cellId: p.id, cell: { name: p.name, quality: p.quality, notes: p.notes }, cellBeats: play.notes.length },
+               mode: cellMode(), exercise: cellMode() === 'learn' ? 'cycle4' : cellExercise, stage: cellStage,
                bpm: cellTempo.get(), backing: backing, calib: st.calib, calibOffset: st.calibOffset, latency: st.latency },
              () => { hooks.showRunning(false); hooks.showSettings(); loadCellProgress(); hooks.runSync(); });
 }

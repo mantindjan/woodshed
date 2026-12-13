@@ -6,7 +6,7 @@
 //
 // One ROW per exercise, as each game defines one: Degrees a level, Scales
 // and Arpeggios a scale × pattern (Free takes left out — never judged),
-// Cells a cell in learn or practice, Guide tones an exercise, Rhythm a grid
+// Cells a cell in learn or practice, Approach a kind × quality × mode, Guide tones an exercise, Rhythm a grid
 // × mode. Each row: when it was last played, on how many days of the last
 // 30, and how its LAST session went (the latest round/session of it): the
 // share right or hit, and its tempo. Rows newest first.
@@ -26,7 +26,8 @@ import { LEVELS } from './levels.js';
 import { SCALE_LEVELS, runPattern, scaleExercise } from './scalelevels.js';
 import { loadLibrary as cellLibrary } from './celllib.js';
 import { PRESETS } from './guidelib.js';
-import { degreeLabel } from './music.js';
+import { typeOf, qualityFor } from './approachlib.js';
+import { degreeLabel, QUALITY_NAME } from './music.js';
 
 const MARKS_KEY = 'woodshed.logMarks';
 const VIEW_KEY = 'woodshed.logView';      // 'program' | 'all' — this device only
@@ -35,7 +36,7 @@ export const MARKS = ['learning', 'solid', 'moving on'];
 const WINDOW_DAYS = 180;          // what the phone keeps (sync.js WINDOW_DAYS)
 const RECENT_DAYS = 30;
 const DAY = 864e5;
-const GAME_NAME = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arpeggios', cells: 'Cells', guides: 'Guide tones', rhythm: 'Rhythm', transcribe: 'Transcribe' };
+const GAME_NAME = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arpeggios', cells: 'Cells', guides: 'Guide tones', rhythm: 'Rhythm', transcribe: 'Transcribe', approach: 'Approach' };
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const degText = d => (Array.isArray(d) ? d.map(degreeLabel).join(' ') : d || '');
@@ -55,6 +56,8 @@ function rowOf(e) {
     }
     case 'cells':
       return { key: `cells:${e.cellId}:${e.mode}`, name: `${e.cell?.name || 'A cell'} · ${e.mode}` };
+    case 'approach':
+      return { key: `approach:${e.approach}:${e.quality}:${e.mode}`, name: `${typeOf(e.approach).name} · ${QUALITY_NAME[e.quality]} · ${e.mode}` };
     case 'guides':
       return { key: `guides:${e.guideId}`, name: e.guide?.name || 'An exercise' };
     case 'rhythm':
@@ -73,7 +76,7 @@ function tally(evs) {
     if (e.game === 'degrees') { of++; if (e.ok) good++; continue; }
     if (e.bpm) bpm = Math.max(bpm ?? 0, e.bpm);
     const rows = e.game === 'guides' ? (e.targets || []).map(t => t[5])
-      : e.game === 'cells' ? (e.expected || []).map(x => x[4])
+      : e.game === 'cells' || e.game === 'approach' ? (e.expected || []).map(x => x[4])
       : e.game === 'rhythm' ? (e.mode === 'pattern' ? (e.expected || []).map(x => x[1]) : (e.played || []).map(x => (x[2] === 'on' ? 'hit' : 'off')))
       : (e.expected || []).map(x => x[3]);
     of += rows.length;
@@ -115,6 +118,10 @@ export function programRowKey({ game, setup: s }) {
     }
     case 'cells': return `cells:${s['woodshed.cellSel'] || cellLibrary()[0]?.id}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
     case 'guides': return `guides:${s['woodshed.guideSel'] || PRESETS[0].id}`;
+    case 'approach': {
+      const t = typeOf(s['woodshed.apType']);
+      return `approach:${t.id}:${qualityFor(t, s['woodshed.apQuality'])}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
+    }
     case 'rhythm': return `rhythm:${s['woodshed.rhythmGrid'] === '16' ? 16 : 8}:${s['woodshed.rhythmMode'] === 'pattern' ? 'pattern' : 'free'}`;
     default: return null;               // Transcribe: nothing logged
   }

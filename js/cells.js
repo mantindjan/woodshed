@@ -28,15 +28,21 @@
 //
 // Learn: the cell as a b c d c b (playedNotes) goes round the cycle of
 // 4ths ×4, ×2 or ×1 on each chord — the stage the player picks; a solid
-// round (≥ 95 %) ticks it, nothing moves on by itself (2026-09-28). Practice: the 4 notes, another path, once per chord. `s.cell` is
-// the cell (logged as is), `s.play` what's played.
+// round (≥ 95 %) ticks it, nothing moves on by itself (2026-09-28). Practice: the 4 notes, another path, once per chord.
+//
+// What's played is a LINE: {quality, beats (per pass over a chord), notes:
+// [{at (beat in the pass; may be < 0, before the chord), semis (above the
+// root), deg, kind?, dur?}]}. A cell is a note a beat (cellLine); Approach
+// (approach-ui.js, 2026-12-13) is a pickup on the beat before the chord and
+// its target on the chord, a dotted half — the same runner, stage and band.
+// The caller passes the line, the game and its event fields.
 
 import { pc, degreeLabel, NOTES } from './music.js';
 import { chordHTML } from './notation.js';
 import { initAudio, stopAll } from './audio.js';
 import { bandParts, scheduleBand } from './band.js';
 import { addEvent, requestPersistence } from './events.js';
-import { EXERCISES, STAGES, SOLID, noteSemis, exerciseKeys, playedNotes } from './celllib.js';
+import { EXERCISES, STAGES, SOLID, noteSemis, exerciseKeys } from './celllib.js';
 
 const MAX_WINDOW_MS = 150;
 const BEATS = 4;                 // the count-in (and the drums' phrase)
@@ -46,7 +52,7 @@ const BEATS = 4;                 // the count-in (and the drums' phrase)
 // mastered at ~4 notes a second = 240 bpm, where a 4-note cell ×1
 // changes chord every second; learnt slower (70–100). Runs record
 // `cellBeats` (= the cell's length; a v2 run from before said 2 or 1).
-const SCHEMA_VERSION = 3;         // v3: learn plays a b c d c b, `cellBeats` 6; v2: `cellBeats` (v1 runs: a cell per bar, 4)
+export const CELLS_V = 3;         // the cells events' schema — v3: learn plays a b c d c b, `cellBeats` 6; v2: `cellBeats` (v1 runs: a cell per bar, 4)
 
 const $ = sel => document.querySelector(sel);
 // Cell names are typed by the player: escape before they meet innerHTML.
@@ -58,33 +64,36 @@ let wakeLock = null;
 
 export const cellsRunning = () => s !== null;
 
+// A cell as a line: a note a beat.
+export const cellLine = cell => ({ quality: cell.quality, beats: cell.notes.length,
+  notes: cell.notes.map((n, j) => ({ at: j, semis: noteSemis(cell.quality, n), deg: n.deg })) });
+
 // The timeline of a run, pure (tests use it): count-in bar from `t0`, then
-// for each key, `reps` passes of the cell. Each expected note: {t, pass
-// (which play of the cell), j (which note of it), key, deg,
-// semis (above the root, heights included), pc (written pitch class)}.
-// `keys`: an exercise id (its fixed path) or the round's keys.
-export function buildRun(cell, keys, reps, bpm, t0) {
+// for each key, `reps` passes of the line (a cell is made one). Each
+// expected note: {t, pass (which play of the line), j (which note of it),
+// key, deg, semis (above the root, heights included), pc (written pitch
+// class), kind, dur}. `keys`: an exercise id (its fixed path) or the round's keys.
+export function buildRun(line, keys, reps, bpm, t0) {
+  if (!line.beats) line = cellLine(line);
   const beat = 60000 / bpm;
-  const n = cell.notes.length;
-  const slot = beat;                  // a note a beat
-  const cellBeats = n;
+  const passBeats = line.beats;
   if (!Array.isArray(keys)) keys = EXERCISES[keys].keys;
   const first = t0 + BEATS * beat;
   const expected = [];
   const chords = [];
   keys.forEach((key, i) => {
-    chords.push({ key, t: first + i * reps * cellBeats * beat, beats: reps * cellBeats });
+    chords.push({ key, t: first + i * reps * passBeats * beat, beats: reps * passBeats });
     for (let r = 0; r < reps; r++) {
-      const pass = i * reps + r;       // one play of the cell over a chord
-      cell.notes.forEach((note, j) => {
-        const semis = noteSemis(cell.quality, note);
-        expected.push({ t: first + pass * cellBeats * beat + j * slot, pass, j, key, deg: note.deg, semis,
-                        pc: pc(key + semis), status: 'pending', off: null, wrongAt: null, hitAt: null });
+      const pass = i * reps + r;       // one play of the line over a chord
+      line.notes.forEach((note, j) => {
+        expected.push({ t: first + (pass * passBeats + note.at) * beat, pass, j, key, deg: note.deg, semis: note.semis,
+                        kind: note.kind, dur: note.dur || 1,
+                        pc: pc(key + note.semis), status: 'pending', off: null, wrongAt: null, hitAt: null });
       });
     }
   });
-  return { beat, slot, n, window: Math.min(MAX_WINDOW_MS, slot * 0.45), expected, chords,
-           end: first + keys.length * reps * cellBeats * beat };
+  return { beat, slot: beat, n: passBeats, window: Math.min(MAX_WINDOW_MS, beat * 0.45), expected, chords,
+           end: first + keys.length * reps * passBeats * beat };
 }
 
 // Judge one note-on (written pitch `w`, played time `now`) against a run.
@@ -109,15 +118,16 @@ export function judge(run, anchors, w, now) {
   return best;
 }
 
-// opts: {cell, exercise, stage (index into STAGES, learn), mode, bpm,
+// opts: {game ('cells' | 'approach'), line (what's played), top (HTML of
+// it for the top of the stage), log (the event's own fields, `v`
+// included), exercise, stage (index into STAGES, learn), mode, bpm,
 // backing ('band' | 'root' | 'click'), calib, calibOffset, latency}. onEnd() on Stop.
 export function startCells(opts, onEnd) {
   initAudio();
   requestPersistence();
   navigator.wakeLock?.request('screen').then(l => { wakeLock = l; }).catch(() => {});
-  s = { ...opts, onEnd, session: Date.now().toString(36), timers: [], run: null,
-        play: { ...opts.cell, notes: playedNotes(opts.cell, opts.mode) } };
-  showCell(s.play);
+  s = { ...opts, onEnd, session: Date.now().toString(36), timers: [], run: null, play: opts.line };
+  $('#cellShow').innerHTML = s.top;
   startStream();
   resize();
   raf = requestAnimationFrame(frame);
@@ -183,7 +193,7 @@ function startStream() {
   const now = performance.now();
   const beat = 60000 / s.bpm;
   const t0 = now + 300;
-  s.run = { t0, beat, n: s.play.notes.length, window: Math.min(MAX_WINDOW_MS, beat * 0.45),
+  s.run = { t0, beat, n: s.play.beats, window: Math.min(MAX_WINDOW_MS, beat * 0.45),
             expected: [], chords: [], bass: [], comp: [], rounds: [], anchors: new Map(), notes: [],
             phase: 'running', passes: 0, end: t0 + BEATS * beat, beats: BEATS, countIn: BEATS,
             nextBeat: 0, bassAt: 0, compAt: 0, chordEls: [] };
@@ -209,7 +219,7 @@ function appendRound() {
   r.chords.push(...part.chords);
   // The band, for this round's chords (band.js; the root struck each pass).
   const off = Math.round((round.start - (r.t0 + BEATS * r.beat)) / r.beat);
-  const { bass, comp } = bandParts(part.chords.map(c => ({ key: c.key, beats: c.beats, q: s.cell.quality })), s.backing, s.calib, r.n);
+  const { bass, comp } = bandParts(part.chords.map(c => ({ key: c.key, beats: c.beats, q: s.play.quality })), s.backing, s.calib, r.n);
   const shift = xs => xs.map(x => ({ ...x, beat: x.beat + off }));
   r.bass.push(...shift(bass));
   r.comp.push(...shift(comp));
@@ -257,22 +267,19 @@ function scoreRound(round) {
   const hits = exp.filter(e => e.status === 'hit').length;
   const rate = hits / exp.length;
   const offs = exp.filter(e => e.status === 'hit').map(e => e.off);
-  const p = s.cell;
   // Times as for a run of its own: from a (virtual) count-in 4 beats
-  // before its first note.
+  // before the round's first chord.
   const base = round.start - BEATS * r.beat;
+  const from = Math.min(...exp.map(e => e.t)) - base;        // a pickup sounds before the first chord
   addEvent({
-    v: SCHEMA_VERSION,
     t: Date.now() - Math.round(performance.now() - base),    // wall clock of the round's count-in
     round: s.session,
-    game: 'cells',
+    game: s.game,
     mode: s.mode,
-    cellId: p.id,
-    cell: { name: p.name, quality: p.quality, notes: p.notes },   // the cell — a snapshot: history outlives edits
+    ...s.log,                         // the game's own: v, the cell or the approach
     exercise: s.exercise,
     reps: round.reps,
     backing: s.backing,               // 'band' | 'root' | 'click'
-    cellBeats: s.play.notes.length,   // beats per chord pass: a note a beat — 6 in learn (a b c d c b), 4 else (v1 runs: 4, a cell per bar)
     keys: round.keys,                 // written roots, in order (a shuffle for 'random')
     bpm: s.bpm,
     latency: s.latency,
@@ -283,7 +290,7 @@ function scoreRound(round) {
     expected: exp.map(e => [e.key, e.deg, e.semis, Math.round(e.t - base), e.status, e.off]),
     // Every note-on during the round: [raw MIDI, ms after its count-in].
     notes: r.notes.map(([m, ms]) => [m, Math.round(r.t0 + ms - base)])
-      .filter(([, ms]) => ms >= BEATS * r.beat - r.window && ms <= round.end - base + r.window),
+      .filter(([, ms]) => ms >= from - r.window && ms <= round.end - base + r.window),
   });
   // A solid round (≥ 95 %) ticks its learn stage or practice path; the
   // player picks what's next.
@@ -324,15 +331,12 @@ export function cellHTML(p, sel = -1, back = Infinity) {
   // The root's line, for reference.
   return `<div class="cellshape" style="height:${h}px"><i class="cellroot" style="top:${hi * px + 11}px"></i>${notes}</div>`;
 }
-function showCell(p) {
-  $('#cellShow').innerHTML = `<b>${esc(p.name)}</b>${cellHTML(p, -1, s.cell.notes.length)}`;
-}
 
 // --- Chord symbols: HTML over the canvas (Real Book notation) ---
 // Added round by round as the stream grows.
 function addChords(chords) {
   const box = $('#cellChords');
-  box.insertAdjacentHTML('beforeend', chords.map(c => `<div class="cellchord">${chordHTML(c.key, s.cell.quality)}</div>`).join(''));
+  box.insertAdjacentHTML('beforeend', chords.map(c => `<div class="cellchord">${chordHTML(c.key, s.play.quality)}</div>`).join(''));
   s.run.chordEls = [...box.children];
 }
 function clearChords() { $('#cellChords').innerHTML = ''; }
@@ -409,7 +413,7 @@ function draw() {
   }
   // Learn: each note's height from the cell's shape, centred on the staff.
   const learn = s.mode === 'learn';
-  const semis = s.play.notes.map(n => noteSemis(s.play.quality, n));
+  const semis = s.play.notes.map(n => n.semis);
   const lo = Math.min(...semis), hi = Math.max(...semis);
   const px = Math.min(LEARN_PX, LEARN_SPAN / Math.max(1, hi - lo));
   const y = e => (learn ? cy + ((lo + hi) / 2 - e.semis) * px : cy);
@@ -425,7 +429,19 @@ function draw() {
     g.strokeStyle = 'rgba(217,164,65,.35)';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(ex, cy - 11); g.lineTo(ex, cy + 11); g.stroke();
-    g.beginPath(); g.arc(ex, ey, rad, 0, Math.PI * 2);
+    // Approach: the target held over its beats (a dotted half: a tail and
+    // the dot), the pickup a quarter — a smaller disc.
+    const er = e.kind === 'approach' ? rad * 0.78 : rad;
+    if (e.kind === 'target') {
+      const tail = x(e.t + e.dur * r.beat) - 8;
+      g.strokeStyle = e.status === 'hit' ? 'rgba(255,226,168,.55)' : 'rgba(255,226,168,.22)';
+      g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(ex + er, ey); g.lineTo(tail, ey); g.stroke();
+      g.lineCap = 'butt';
+      g.beginPath(); g.arc(ex + er + 7, ey - 6, 2.6, 0, Math.PI * 2);
+      g.fillStyle = '#ffe2a8'; g.fill();
+    }
+    g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2);
     if (e.status === 'pending') {
       if (learn) { g.fillStyle = '#141414'; g.fill(); }   // the staff lines don't cut through the name
       g.strokeStyle = learn ? 'rgba(255,226,168,.75)' : 'rgba(255,226,168,.45)'; g.lineWidth = 1.5; g.stroke();
@@ -437,7 +453,7 @@ function draw() {
         if (age < 500) {
           g.save(); g.globalCompositeOperation = 'lighter';
           g.fillStyle = `rgba(255,214,130,${0.5 * (1 - age / 500)})`;
-          g.beginPath(); g.arc(ex, ey, rad + 16 * (age / 500), 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.arc(ex, ey, er + 16 * (age / 500), 0, Math.PI * 2); g.fill();
           g.restore();
         }
       }
