@@ -3,15 +3,15 @@
 // 'range' = key (12 rows, plus all keys pooled) × written pitch (low B♭ 58
 // → high F♯ 90); 'degrees' = key × scale degree, all octaves pooled (boss,
 // 2026-09-25: "which degree is wrong"). Each square is rated the way every
-// game rates (rating.js): each time its note came up scored (hit on the
-// beat 1, sliding to 0.6 at the edge of the hit window; wrong or missed 0),
+// game rates (rating.js): each time its note came up scored (hit 1, wrong
+// or missed 0 — hitScore),
 // a score per day, NOW weighted by recency (colour), BEST the best day
 // (corner mark) — so "clean low, falls apart above the break" shows as a
 // colour change along the row. Built from the raw `expected` arrays of the
 // lane games' events (docs/data.md).
 
 import { SCALES, SAX_RANGE, NOTES, pc, noteName, inMiddle } from './music.js';
-import { createRating, timedScore, squareStyle, ratingText } from './rating.js';
+import { createRating, hitScore, squareStyle, ratingText } from './rating.js';
 
 // Every square's rating. Keys: "<keyPc>|<column>" and "all|<column>", the
 // column being the written pitch ('range') or the degree ('degrees'). Notes
@@ -25,7 +25,7 @@ function rate(events, view) {
       if (x[3] === 'pending') continue;
       const hit = x[3] === 'hit';
       const col = view === 'range' ? x[0] : x[2];
-      for (const k of [`${e.keyWritten}|${col}`, `all|${col}`]) rating.add(k, e.t, timedScore(hit, x[4]), hit ? x[4] : null);
+      for (const k of [`${e.keyWritten}|${col}`, `all|${col}`]) rating.add(k, e.t, hitScore(hit), hit ? x[4] : null);
     }
   }
   return rating;

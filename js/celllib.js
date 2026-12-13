@@ -17,7 +17,7 @@
 // cell, so one id never means two different things.
 
 import { DEG_SEMI, QUALITY_NAME, degreeLabel } from './music.js';
-import { createRating, timedScore } from './rating.js';
+import { createRating, hitScore, THERE } from './rating.js';
 
 // Degrees a cell can use: the scale steps over the chord, and the
 // alterations a chart asks for. 2 4 6 take the 9 11 13 of the quality
@@ -51,7 +51,7 @@ export const CELL_NOTES = 4;
 
 // What gets played. Learn (the cycle of 4ths) plays a b c d c b on each
 // chord — back through the middle gets the cell under the fingers; the
-// practice paths play the 4 notes only (boss, 2026-09-27).
+// test paths play the 4 notes only (boss, 2026-09-27).
 const CYCLE = [0, 1, 2, 3, 2, 1];
 export const playedNotes = (p, mode) =>
   mode === 'learn' && p.notes.length === CELL_NOTES ? CYCLE.map(i => p.notes[i]) : p.notes;
@@ -106,12 +106,14 @@ export function deleteCell(id) {
 }
 
 // --- Exercises: which keys, in which order (written roots) ---
-// Learn goes round the cycle of 4ths, each chord ×4, then ×2, then ×1;
-// practice takes the other paths once per chord. Every path covers all 12
-// keys (whole steps and minor thirds as several cycles back to back).
+// Learn goes round the cycle of 4ths, each chord ×4, then ×2, then ×1; a
+// test takes the path he picks once per chord (TEST_PATHS — also the lane
+// games' test, Guide tones' keys). Every path covers all 12 keys (whole
+// steps and minor thirds as several cycles back to back).
 const cycle = (start, step, n) => Array.from({ length: n }, (_, i) => (((start + step * i) % 12) + 12) % 12);
 export const EXERCISES = {
   cycle4: { name: 'Cycle of 4ths', keys: cycle(0, 5, 12) },
+  cycle5: { name: 'Cycle of 5ths', keys: cycle(0, 7, 12) },
   chromDown: { name: 'Chromatic down', keys: cycle(0, -1, 12) },
   chromUp: { name: 'Chromatic up', keys: cycle(0, 1, 12) },
   wholeDown: { name: 'Whole steps down', keys: [...cycle(0, -2, 6), ...cycle(11, -2, 6)] },
@@ -122,7 +124,13 @@ export const EXERCISES = {
   // quality stays the cell's — a dominant cell wants a dominant chord.
   random: { name: 'Random keys', keys: cycle(0, 1, 12), random: true },
 };
-export const PRACTICE_EXERCISES = ['chromDown', 'chromUp', 'wholeDown', 'wholeUp', 'minor3Down', 'random'];
+// The test's key paths, in the pane's order (boss, 2026-12-13: "random,
+// cycle of 5ths, cycle of 4ths, a tone up, a tone down, chromatic up,
+// chromatic down — the usual choices"; minor 3rds kept from practice).
+export const TEST_PATHS = ['cycle4', 'cycle5', 'chromUp', 'chromDown', 'wholeUp', 'wholeDown', 'minor3Down', 'random'];
+// A path through some of the keys only (a lane game's custom pick): the
+// path's order, the others left out.
+export const pathKeys = (id, among, prevLast = null) => exerciseKeys(id, prevLast).filter(k => among.includes(k));
 
 // The keys of one round of an exercise: its fixed path, or for 'random' a
 // shuffle whose first key isn't `prevLast`.
@@ -137,32 +145,32 @@ export function exerciseKeys(id, prevLast = null, rnd = Math.random) {
 export const STAGES = [4, 2, 1];          // learn: times on each chord
 
 // --- Stats: key × note of the cell ---
-// For one cell, rated as every game rates (rating.js), from PRACTICE runs
-// only — learn repeats the cell on each chord, the easier version (boss,
+// For one cell, rated as every game rates (rating.js), from TESTS only —
+// learn repeats the cell on each chord, the easier version (boss,
 // 2026-09-30): each time a note of the cell came up on each key (and on all
-// keys pooled, and "level" for the whole cell) — 1 hit on the beat,
-// sliding to 0.6 at the window's edge, 0 wrong or missed. Keys
+// keys pooled, and "level" for the whole cell) — 1 hit, 0 wrong or missed
+// (hitScore). Keys
 // "<rootPc>|<j>", "all|<j>", j = the note's place in the cell; "level".
 // → a rating (get(key)).
 export function cellGrid(events, id) {
   const rating = createRating();
   for (const e of events) {
-    if (e.game !== 'cells' || e.cellId !== id || !e.expected || e.mode !== 'practice') continue;
+    if (e.game !== 'cells' || e.cellId !== id || !e.expected || e.mode !== 'test') continue;
     // A hand-typed 6-note a b c d c b (before cells were 4 notes) folds onto a b c d.
     const notes = e.cell.notes;
     const place = i => (isCycle(notes) ? CYCLE[i % 6] : i % notes.length);
     e.expected.forEach(([root, , , , status, off], i) => {
       const hit = status === 'hit';
-      for (const k of [`${root}|${place(i)}`, `all|${place(i)}`, 'level']) rating.add(k, e.t, timedScore(hit, off), hit ? off : null);
+      for (const k of [`${root}|${place(i)}`, `all|${place(i)}`, 'level']) rating.add(k, e.t, hitScore(hit), hit ? off : null);
     });
   }
   return rating;
 }
 
 // --- Progress, from runs ---
-// A run is SOLID at ≥ 95 % of its notes hit. Learn: a stage (×4, ×2, ×1)
-// is ticked once a round at it is solid; solid at ×1 = learnt. Practice:
-// a path is done once solid. Nothing moves the player on — the stage is
+// A learn run is SOLID at ≥ 95 % of its notes hit: a stage (×4, ×2, ×1)
+// is ticked once a round at it is solid; solid at ×1 = learnt. A test's
+// path is done at THERE (99 %, rating.js — "you're there"). Nothing moves the player on — the stage is
 // theirs to pick (boss, 2026-09-28: "two times to count it … I can be the
 // best judge of that if I fix the tempo"; "two solid in a row" is auto
 // tempo's rule, in scales).
@@ -179,9 +187,8 @@ export function cellProgress(events, id) {
     const rate = runRate(e);
     const k = `${e.exercise}|${e.reps}`;
     best[k] = Math.max(best[k] || 0, rate);
-    if (rate < SOLID) continue;
-    if (e.mode === 'learn' && STAGES.includes(e.reps)) solid.add(STAGES.indexOf(e.reps));
-    else if (e.mode !== 'learn') done.add(e.exercise);
+    if (e.mode === 'learn' && STAGES.includes(e.reps) && rate >= SOLID) solid.add(STAGES.indexOf(e.reps));
+    else if (e.mode === 'test' && rate >= THERE) done.add(e.exercise);
   }
   return { solid, learnt: solid.has(STAGES.length - 1), done, best };
 }

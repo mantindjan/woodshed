@@ -1,7 +1,7 @@
 // The lane games' panel — Scales (E1) and Arpeggios (F1), one engine
 // (scales.js) and one set of views and panes: the Play settings (exercise
-// card, tempo with Auto/Fixed, misses), the stage between runs (what's next,
-// or the session recap), the ladder and custom builder (E1 step 2), and the
+// card, Learn's key pick or Test's key path, tempo with Auto/Fixed), the
+// stage between runs (what's next, or the session recap / test result), the ladder and custom builder (E1 step 2), and the
 // range map stats (E1 step 3). Each game keeps its own level and custom pick.
 
 import { $, $$, load, save, loadJSON, st, hooks } from './app.js';
@@ -15,14 +15,17 @@ import { allEvents } from './events.js';
 import { getSummary } from './summary.js';
 import { SCALE_LEVELS, GAME_SCALES, LANE_GAMES, levelsOf, PATTERNS, PATTERN_ORDER, scaleExercise as resolveScaleExercise, matchScaleLevel, createKeyModel, runPattern } from './scalelevels.js';
 import { renderRangeMap } from './rangemap.js';
-import { createRating, timedScore, paneFigures } from './rating.js';
+import { createRating, hitScore, paneFigures, THERE } from './rating.js';
+import { EXERCISES as PATHS, TEST_PATHS } from './celllib.js';
 import { createTempoModel, tempoKey, pipText, pips, runOutcome } from './scaletempo.js';
 
 const SCALE_EX_KEY = 'woodshed.scaleExercise';   // scale level id or 'custom'
 const SCALE_CUSTOM_KEY = 'woodshed.scaleCustom'; // {scale, pattern, keys: [written pcs]}
 const BPM_KEY = 'woodshed.bpm';                  // the Fixed tempo
 const TEMPO_AUTO_KEY = 'woodshed.tempoAuto';     // 'auto' | 'fixed' (E4)
-const MISSES_KEY = 'woodshed.misses';
+// Test's key path (celllib TEST_PATHS), both lane games. (The miss limit,
+// `woodshed.misses`, went with Practice — 2026-12-13.)
+const PATH_KEY = 'woodshed.scalePath';
 
 export const isLane = g => LANE_GAMES.includes(g);
 // The lane game on screen (scales when another game is: its labels are
@@ -41,8 +44,8 @@ const currentScaleExercise = () => resolveScaleExercise(laneEx[laneGame()], lane
 // starts on the current exercise's level, then follows the picker.
 let mapLevel = null;
 let mapView = 'range';
-// Auto tempo (E4): on by default, in practice and learn (boss 2026-09-26:
-// learn should climb too), one staircase per key. The staircases live in
+// Auto tempo (E4): on by default in learn, one staircase per key; a test
+// plays his tempo (fixed) — it says whether he's there at it. The staircases live in
 // the cached summary; kept here too so the panes can show tempos without
 // waiting.
 let tempoAuto;
@@ -63,7 +66,7 @@ async function loadTempo() {
 
 
 // --- Scales stage when not running (boss 2026-09-26: a new user must see
-// what the mode does and what the practice did for them) ---
+// what the mode does and what the session did for them) ---
 // Before Start: what's next, how this mode works, what to do. After Stop:
 // the session recap — runs, keys with their tempo moves and new bests,
 // pips gained — until the player changes something or starts again.
@@ -82,16 +85,18 @@ function showScaleIdle() {
       '<div class="go">Press Start: the click starts at once. Next key › for another key; Stop for the read.</div>';
     return;
   }
-  // Both modes draw keys the same way, each run (toward the weak ones —
-  // today's runs included — or evenly).
-  const next = `${ex.keys.length > 1 ? (st.pick === 'weak' ? 'Keys drawn toward your weak ones, today\'s runs included' : 'Keys at random') : `${NOTES[ex.keys[0]]} only`}` +
-               (tempoAuto ? ' · each at its own tempo' : ` · ${fixedBpm} bpm`);
+  // Learn draws a key each run (toward the weak ones — today's runs
+  // included — or evenly); a test goes along its path, each key once.
+  const n = ex.keys.length;
+  const next = st.mode === 'test'
+    ? `${n > 1 ? `${PATHS[path].name} · ${n} keys, each once` : `${NOTES[ex.keys[0]]} only`} · ${fixedBpm} bpm`
+    : `${n > 1 ? (st.pick === 'weak' ? 'Keys drawn toward your weak ones, today\'s runs included' : 'Keys at random') : `${NOTES[ex.keys[0]]} only`}` +
+      (tempoAuto ? ' · each at its own tempo' : ` · ${fixedBpm} bpm`);
   const how = st.mode === 'learn'
     ? 'The whole run is laid out; a line sweeps across it in time — play along, nothing stops.' +
       (tempoAuto ? ' Clean runs raise a key\'s tempo.' : '') + ' Next key skips to another.'
-    : `Notes scroll to the line — hit each on the beat. ${misses} miss${misses === 1 ? '' : 'es'} and the run starts again.` +
-      (tempoAuto ? ' Three clean runs in a row raise that key\'s tempo; a bad one lowers it.' : '');
-  el.innerHTML = `<div class="label">${st.mode === 'learn' ? 'Learn' : 'Practice'} · next up</div>` +
+    : 'Notes scroll to the line — hit each on the beat; nothing stops. Then the result: the share of notes hit — 99 % and you\'re there: tempo up.';
+  el.innerHTML = `<div class="label">${st.mode === 'learn' ? 'Learn' : 'Test'} · next up</div>` +
     `<div class="big">${exName}</div><div class="what">${next}</div><div class="how">${how}</div>` +
     `<div class="go">Press Start: it names the start note and counts you in — tap My note to start where you like.` +
     `${PATTERNS[ex.pattern].rootOnly && st.mode === 'learn' ? ' Stuck? Tap Hint to see the chord spelled out.' : ''}</div>`;
@@ -118,10 +123,25 @@ function freeRecapHTML(r) {
   const more = r.takes.length - 4;
   const takes = r.takes.slice(-4).map(t => freeTakeHTML(t, r.scale)).join('');
   return `<div class="label">Free · ${r.bpm} bpm${more > 0 ? ` · the last 4 of ${r.takes.length} keys` : ''}</div>${takes}` +
-    '<div class="go">Nothing here is rated. Learn or Practice when it sits.</div>';
+    '<div class="go">Nothing here is rated. Learn or Test when it sits.</div>';
+}
+
+// A test's result: the share of notes hit, in all and per key (in the
+// path's order), gold at THERE; "you're there" says the tempo can go up.
+// Stopped before the end, it says how far it got.
+function testHTML(r, exName) {
+  const pct = (h, t) => (t ? Math.round((100 * h) / t) : 0);
+  const hits = r.keys.reduce((a, k) => a + k.hits, 0), total = r.keys.reduce((a, k) => a + k.total, 0);
+  const there = r.complete && total && hits / total >= THERE;
+  const keys = r.keys.map(k => `<span class="k${k.total && k.hits / k.total >= THERE ? ' there' : ''}"><b>${NOTES[k.key]}</b> ${pct(k.hits, k.total)}%</span>`).join('');
+  return `<div class="label">Test · ${exName} · ${PATHS[r.path]?.name || ''} · ${r.bpm} bpm</div>` +
+    `<div class="big${there ? ' there' : ''}">${pct(hits, total)}% <small>${hits} / ${total} notes hit</small></div>` +
+    `<div class="keys">${keys}</div>` +
+    `<div class="go">${!r.complete ? `Stopped after ${r.keys.length} of ${r.of} keys.` : there ? 'You\'re there — tempo up.' : '99 % and you\'re there. Start for another go.'}</div>`;
 }
 
 function recapHTML(r, ex, exName) {
+  if (r.mode === 'test') return testHTML(r, exName);
   const mins = Math.max(1, Math.round((r.t1 - r.t0) / 60000));
   const keys = r.keys.map(k => {
     const move = !r.tempoAuto ? `${Math.round(100 * k.hits / k.total)}%`
@@ -137,9 +157,9 @@ function recapHTML(r, ex, exName) {
     `<div class="keys">${keys}</div>${level}` +
     `<div class="go">${r.tempoAuto ? 'Tempos per key: first run → where it plays next. ★ = new clean best.' : 'Notes hit per key.'}</div>`;
 }
-let misses;
-
-$$('[data-misses]').forEach(b => b.addEventListener('click', () => { misses = Number(b.dataset.misses); save(MISSES_KEY, String(misses)); hooks.showSettings(); }));
+let path;
+$('#scalePath').innerHTML = TEST_PATHS.map(id => `<option value="${id}">${PATHS[id].name}</option>`).join('');
+$('#scalePath').addEventListener('change', e => { path = e.target.value; save(PATH_KEY, path); scaleRecap = null; hooks.showSettings(); });
 // B3: tempo control, remembered (the Fixed tempo).
 let fixedBpm;
 // From storage: at startup, and again when the program (program.js) lands
@@ -150,7 +170,7 @@ function readSettings() {
     laneCustom[g] = loadJSON(LANE_KEYS[g][1], LANE_KEYS[g][2]);
   }
   tempoAuto = load(TEMPO_AUTO_KEY) !== 'fixed';
-  misses = [1, 2, 3, 5].includes(Number(load(MISSES_KEY))) ? Number(load(MISSES_KEY)) : 3;
+  path = TEST_PATHS.includes(load(PATH_KEY)) ? load(PATH_KEY) : TEST_PATHS[0];
   fixedBpm = Math.max(60, Number(load(BPM_KEY)) || 80);
   scaleRecap = null;
 }
@@ -264,17 +284,17 @@ function drawRangeMap() {
     const b = tempoModel.best(k), w = tempoModel.working(k);
     return b ? String(b) : w === null ? '' : `(${w})`;
   };
-  // Ratings from practice runs only: learn lays the whole run out with its
-  // names and never stops — the easier version (boss, 2026-09-30). Counts
-  // and the tempo marks still take every run.
-  const rated = runs.filter(e => e.mode === 'practice');
+  // Ratings from tests only: learn lays the whole run out with its names
+  // and never stops — the easier version (boss, 2026-09-30). Counts and the
+  // tempo marks still take every run.
+  const rated = runs.filter(e => e.mode === 'test');
   renderRangeMap($('#rangemap'), rated, l.scale, mapView, rangeSelected, rowTempo);
   // Pane figures: the whole level now and its best day (rating.js); its
   // clean runs among the last 20.
   const dayStart = new Date().setHours(0, 0, 0, 0);
   const last = runs.slice(-20);
   const level = createRating();
-  for (const e of rated) for (const x of e.expected) if (x[3] !== 'pending') level.add('level', e.t, timedScore(x[3] === 'hit', x[4]));
+  for (const e of rated) for (const x of e.expected) if (x[3] !== 'pending') level.add('level', e.t, hitScore(x[3] === 'hit'));
   const fig = paneFigures(level.get('level'));
   const clean = last.filter(e => runOutcome(e) === 'clean').length;   // as the tempo judges it: the horn's middle
   $('#sstatRuns').textContent = runs.length;
@@ -314,8 +334,10 @@ async function showScaleStats() {
 // The scale exercise as "S3 · Major" + its pattern in brass; a custom pick
 // adds its keys to the label (levels are always all 12).
 function render() {
-  // The miss limit only applies in practice: learn never restarts a run.
-  $$('[data-misses]').forEach(b => { b.classList.toggle('active', Number(b.dataset.misses) === misses); b.disabled = st.mode !== 'practice'; });
+  // Test: the key path; Learn and Free: how keys are drawn.
+  $('#scalePathRow').hidden = st.mode !== 'test';
+  $('[data-spick]').parentElement.hidden = st.mode === 'test';
+  $('#scalePath').value = path;
   const sx = currentScaleExercise();
   $('#scaleExLabel').textContent = sx.num ? `${sx.num} · ${sx.title}` : `Custom · ${sx.title} · ${sx.keysLabel}`;
   $('#scaleExKeys').textContent = PATTERNS[sx.pattern].chip;
@@ -334,13 +356,13 @@ function render() {
   if (isLane(st.game)) showScaleIdle();
 }
 const canStart = () => currentScaleExercise().keys.length > 0;
-// Sessions that only play the fixed tempo — Free, and Listen (the button
-// beside Start) — the Auto staircase needs judged runs.
+// Sessions that only play the fixed tempo — Free, a test (once at his
+// tempo), and Listen (the button beside Start); the Auto staircase is learn's.
 let listening = false;
-const fixedOnly = () => st.mode === 'free' || listening;
+const fixedOnly = () => st.mode === 'free' || st.mode === 'test' || listening;
 
 // listen: the Listen button — the app plays the exercise (scales.js mode
-// 'listen'), whatever the Free/Learn/Practice setting.
+// 'listen'), whatever the Free/Learn/Test setting.
 async function start({ listen = false } = {}) {
   // The weak-key model continues from the cached summary (A8): no history read.
   const model = createKeyModel((await getSummary()).keys || []);
@@ -350,7 +372,7 @@ async function start({ listen = false } = {}) {
   const onEnd = recap => { scaleRecap = recap; listening = false; hooks.showRunning(false); loadTempo(); hooks.runSync(); };
   if (listen) {
     startScales({ game: st.game, exercise: currentScaleExercise(), mode: 'listen', pick: st.pick, model, latency: st.latency,
-                  tempoAuto: false, tempo: tempoModel, bpm: fixedBpm, misses, calib: st.calib, calibOffset: st.calibOffset },
+                  tempoAuto: false, tempo: tempoModel, bpm: fixedBpm, calib: st.calib, calibOffset: st.calibOffset },
                 onEnd);
     render();                         // the tempo control shows the fixed tempo, locked until paused
     return;
@@ -361,9 +383,10 @@ async function start({ listen = false } = {}) {
                 takeHTML: t => freeTakeHTML(t, currentScaleExercise().scale) }, onEnd);
     return;
   }
-  startScales({ game: st.game, exercise: currentScaleExercise(), mode: st.mode, pick: st.pick, model, latency: st.latency,
-                tempoAuto, tempo: tempoModel, bpm: tempo.get(), misses, calib: st.calib, calibOffset: st.calibOffset },
-              onEnd);
+  const test = st.mode === 'test';
+  startScales({ game: st.game, exercise: currentScaleExercise(), mode: st.mode, path, pick: st.pick, model, latency: st.latency,
+                tempoAuto: tempoAuto && !test, tempo: tempoModel, bpm: test ? fixedBpm : tempo.get(), calib: st.calib, calibOffset: st.calibOffset },
+              recap => onEnd(recap && { ...recap, bpm: fixedBpm }));
 }
 
 // A setting changed (mode, pick): the last session's recap gives way to
@@ -381,7 +404,7 @@ function onSync(res) {
   if (!$('#view-scale-stats').hidden) showScaleStats();
 }
 
-// Two runners behind one panel: Free (free.js) or Learn/Practice (scales.js).
+// Two runners behind one panel: Free (free.js) or Learn/Test (scales.js).
 const running = () => scalesRunning() || freeRunning();
 const paused = () => (freeRunning() ? freePaused() : scalesPaused());
 const either = (free, scales) => (...a) => (freeRunning() ? free(...a) : scales(...a));

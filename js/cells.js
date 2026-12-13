@@ -1,5 +1,5 @@
 // Cells runner (I1; the Pattern game until 2026-09-27, see migrate.js):
-// play a 4-note cell from memory over chords going by. In practice the
+// play a 4-note cell from memory over chords going by. In a test the
 // stage shows no notes ahead (boss, 2026-09-26: "we want the player
 // to remember, to feel the cell"; learn shows them — below): chord symbols scroll toward a fixed
 // now line along a staff: a line a beat (a note a beat), stronger where
@@ -11,7 +11,7 @@
 // higher or lower by the cell's shape (relative, not a real staff), so the
 // fingers learn where the notes are — labelled by note name or degree, his
 // pick (2026-12-13): a tap on the stage swaps them, or the pane's switch
-// (both games). Practice stays blind: the discs flat and nameless, "no
+// (both games). A test stays blind: the discs flat and nameless, "no
 // guide, you just do it" (a first cut put the labels on practice: wrong).
 //
 // A ROUND = the exercise's keys in order (celllib.js EXERCISES; a fresh
@@ -30,7 +30,7 @@
 //
 // Learn: the cell as a b c d c b (playedNotes) goes round the cycle of
 // 4ths ×4, ×2 or ×1 on each chord — the stage the player picks; a solid
-// round (≥ 95 %) ticks it, nothing moves on by itself (2026-09-28). Practice: the 4 notes, another path, once per chord.
+// round (≥ 95 %) ticks it, nothing moves on by itself (2026-09-28). Test (Practice until 2026-12-13): the 4 notes, once per chord along the path he picks (celllib TEST_PATHS), then the result — the share of notes hit.
 //
 // What's played is a LINE: {quality, beats (per pass over a chord), notes:
 // [{at (beat in the pass; may be < 0, before the chord), semis (above the
@@ -46,6 +46,7 @@ import { initAudio, stopAll } from './audio.js';
 import { bandParts, scheduleBand } from './band.js';
 import { addEvent, requestPersistence } from './events.js';
 import { EXERCISES, STAGES, SOLID, noteSemis, exerciseKeys } from './celllib.js';
+import { THERE } from './rating.js';
 
 const MAX_WINDOW_MS = 150;
 const BEATS = 4;                 // the count-in (and the drums' phrase)
@@ -310,17 +311,16 @@ function scoreRound(round) {
     notes: r.notes.map(([m, ms]) => [m, Math.round(r.t0 + ms - base)])
       .filter(([, ms]) => ms >= from - r.window && ms <= round.end - base + r.window),
   });
-  // A solid round (≥ 95 %) ticks its learn stage or practice path; the
-  // player picks what's next.
+  // The grade is the share of notes hit (boss, 2026-12-13: 18 of 20 = 90 %).
+  // A solid learn round (≥ 95 %) ticks its stage; a test at THERE (99 %)
+  // ticks its path and says the tempo can go up. The player picks what's next.
   let note = '';
-  if (rate >= SOLID) {
-    note = s.mode !== 'learn' ? `<br><b>${EXERCISES[s.exercise].name}</b> — solid.`
-      : round.reps === 1 ? '<br><b>Solid at ×1</b> — learnt. Time for Practice.' : `<br><b>Solid at ×${round.reps}</b> ✓`;
-  }
+  if (s.mode === 'test') note = rate >= THERE ? `<br><b>${EXERCISES[s.exercise].name}</b> — you're there ✓ Tempo up.` : '';
+  else if (rate >= SOLID) note = round.reps === 1 ? '<br><b>Solid at ×1</b> — learnt. Time for a Test.' : `<br><b>Solid at ×${round.reps}</b> ✓`;
   const mean = offs.length ? Math.round(offs.reduce((a, b) => a + b, 0) / offs.length) : null;
   const drift = mean === null || Math.abs(mean) <= 15 ? '' : mean > 0 ? ` · ${mean} ms late on average` : ` · ${-mean} ms early on average`;
   r.phase = 'done';
-  message(`<b>${hits} / ${exp.length} right</b>${drift}${note}<br><button id="cellAgain">Play again</button>`);
+  message(`<b>${Math.round(100 * rate)}%</b> · ${hits} / ${exp.length} right${drift}${note}<br><button id="cellAgain">Play again</button>`);
   $('#cellTitle').textContent = `${EXERCISES[s.exercise].name} · ×${reps()}`;
 }
 // Play again: the next round, from a count-in (the stage may have moved on).

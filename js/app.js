@@ -29,7 +29,10 @@ export function loadJSON(key, fallback) {
 export const CALIB_KEY = 'woodshed.calib';
 export const OFFSET_KEY = 'woodshed.calibOffset';   // horn MIDI − written, from middle C
 export const GAME_KEY = 'woodshed.game';
-export const MODE_KEY = 'woodshed.mode';            // free | learn | practice, one setting for every game (free: lane games only)
+// free | learn | test, one setting for every game (free: lane games only).
+// Test was Practice until 2026-12-13 (boss: "instead of practice … test —
+// it runs once at the tempo and you get the result"; migrate.js renames).
+export const MODE_KEY = 'woodshed.mode';
 export const PICK_KEY = 'woodshed.pick';            // weak | random: degrees' questions, lanes' keys
 export const LATENCY_KEY = 'woodshed.inputLatency'; // ms, measured in ⚙ (latency.js); absent = 0
 
@@ -39,11 +42,11 @@ export const GAMES = ['degrees', 'scales', 'cells', 'approach', 'arpeggios', 'gu
 // class the horn sends for a fingered written C (converts both ways between
 // written and concert); `calibOffset` adds the octave (from middle C), which
 // the lane games need.
-// Cells has Learn and Practice only: the lane games' Free counts as Learn
-// there (the easier side) — st.mode is one setting for every game.
-export const cellMode = () => (st.mode === 'practice' ? 'practice' : 'learn');
+// Cells and Approach have Learn and Test only: the lane games' Free counts
+// as Learn there (the easier side) — st.mode is one setting for every game.
+export const cellMode = () => (st.mode === 'test' ? 'test' : 'learn');
 
-const modeOf = v => (['free', 'learn'].includes(v) ? v : 'practice');
+const modeOf = v => (['free', 'learn'].includes(v) ? v : 'test');
 const pickOf = v => (v === 'random' ? 'random' : 'weak');
 export const st = {
   game: GAMES.includes(load(GAME_KEY)) ? load(GAME_KEY) : 'degrees',

@@ -393,13 +393,13 @@
   #cellCardDeg { font-size: 15px; }
   .row2 { display: flex; gap: 6px; }
   .row2 .seg { flex: 1; }
+  .row2 .seg[hidden] { display: none; }    /* Test hides Weak keys | Random (.seg sets display) */
   .row2 .seg button { font-size: 12px; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
   .keys { gap: 3px; }
   .keys button { padding: 3px 7px; font-size: 12px; min-width: 32px; }
-  .misses { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .misses .label { margin: 0; white-space: nowrap; }
-  .misses .chips { flex-wrap: nowrap; }
-  .misses .chips button { padding: 3px 9px; }
+  .pathrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pathrow[hidden] { display: none; }
+  .pathrow .label { margin: 0; white-space: nowrap; }
 
   /* Tempo control (B3): relative drag strip + nudges (tempo.js). */
   .tempo { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 5px 8px; align-items: center; }
@@ -446,6 +446,10 @@
   #scaleIdle .up { color: #7fd17f; }
   #scaleIdle .down { color: #e08a7a; }
   #scaleIdle .star { color: var(--brass); }
+  /* A test's result: gold where it's 99 %+ ("you're there", rating.js THERE). */
+  #scaleIdle .big small { font-size: 13px; font-weight: 400; color: var(--dim); }
+  #scaleIdle .big.there, #scaleIdle .k.there, #scaleIdle .k.there b { color: hsl(43 85% 55%); }
+  #scalePath { flex: 1; min-width: 0; background: #181818; color: #ffe2a8; border: 1px solid var(--line); border-radius: 6px; padding: 4px; font-size: 13px; }
   /* Free (free.js): the colours of the stage, named in the idle card; the read per key. */
   #scaleIdle .free-step { color: #ffe2a8; }
   #scaleIdle .free-jump { color: #e8933a; }
@@ -734,7 +738,7 @@
       </div>
     </div>
     <div class="view" id="view-ap-levels" data-view="levels" data-for="approach" hidden>
-      <p class="dim">Pick the approach and the chord on Play — learn ticks ×4 ×2 ×1 as each goes solid, practice ticks the paths.</p>
+      <p class="dim">Pick the approach and the chord on Play — learn ticks ×4 ×2 ×1 as each goes solid, a test at 99 % ticks its path.</p>
     </div>
     <div class="view" id="view-ap-stats" data-view="stats" data-for="approach" hidden>
       <h2 id="apStatTitle"></h2>
@@ -855,18 +859,17 @@
         <div class="row2">
           <!-- data-smode / data-spick, not data-mode / data-pick: the degree
                buttons carry those, and a hidden twin steals every selector. -->
-          <div class="seg"><button data-smode="free">Free</button><button data-smode="learn">Learn</button><button data-smode="practice">Practice</button></div>
+          <div class="seg"><button data-smode="free">Free</button><button data-smode="learn">Learn</button><button data-smode="test">Test</button></div>
           <div class="seg"><button data-spick="weak">Weak keys</button><button data-spick="random">Random</button></div>
         </div>
         <div id="tempo"></div>
-        <div class="misses"><span class="label">Restart after</span>
-          <div class="chips"><button data-misses="1">1</button><button data-misses="2">2</button><button data-misses="3">3</button><button data-misses="5">5</button></div>
-        </div>
+        <!-- Test: the keys along a path, each once (Learn/Free: Weak keys | Random above). -->
+        <div class="pathrow" id="scalePathRow" hidden><span class="label">Keys</span><select id="scalePath"></select></div>
       </div>
       <div class="g-cells">
         <button id="cellCard" class="excard"><span class="ex"><b id="cellCardName"></b><b id="cellCardDeg" class="degs"></b></span><span class="chg">change ›</span></button>
-        <div class="seg"><button data-cell-mode="learn">Learn</button><button data-cell-mode="practice">Practice</button></div>
-        <!-- Learn: times on each chord round the cycle of 4ths; practice: the path. -->
+        <div class="seg"><button data-cell-mode="learn">Learn</button><button data-cell-mode="test">Test</button></div>
+        <!-- Learn: times on each chord round the cycle of 4ths; test: the path. -->
         <div class="chips" id="cellStages"><span class="label">Each chord</span>
           <button data-cell-stage="0">×4</button><button data-cell-stage="1">×2</button><button data-cell-stage="2">×1</button></div>
         <div class="chips" id="cellExercises"></div>
@@ -892,7 +895,7 @@
       <div class="g-approach">
         <div id="apTypes"></div>
         <div id="apQualities"></div>
-        <div class="seg"><button data-cell-mode="learn">Learn</button><button data-cell-mode="practice">Practice</button></div>
+        <div class="seg"><button data-cell-mode="learn">Learn</button><button data-cell-mode="test">Test</button></div>
         <div class="chips" id="apStages"><span class="label">Each chord</span>
           <button data-ap-stage="0">×4</button><button data-ap-stage="1">×2</button><button data-ap-stage="2">×1</button></div>
         <div class="chips" id="apExercises"></div>
@@ -959,7 +962,7 @@
         <div class="legend"></div>
         <div class="legend-labels"><span>weak</span><span>strong</span></div>
       </div>
-      <div class="small-note">For the level picked under the map, from practice runs (learn is the easier version). Each square: a note in a key, hit on the beat scoring most. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence.</div>
+      <div class="small-note">For the level picked under the map, from tests (learn is the easier version). Each square: a note in a key — the share hit; gold = 99 %+, you're there. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence.</div>
     </div>
     <div class="pane" data-pane="levels" data-for="cells" hidden>
       <div class="label">Cell</div>
@@ -988,7 +991,7 @@
         <div class="legend"></div>
         <div class="legend-labels"><span>weak</span><span>strong</span></div>
       </div>
-      <div class="small-note">For the exercise picked under the grid. Each square: a target in a key, landed on the beat scoring most. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence. Off the line: the right note an octave from its step (last 20 rounds).</div>
+      <div class="small-note">For the exercise picked under the grid. Each square: a target in a key — the share landed; gold = 99 %+. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence. Off the line: the right note an octave from its step (last 20 rounds).</div>
     </div>
     <div class="pane" data-pane="stats" data-for="cells" hidden>
       <div class="stat">Runs <b id="cstRuns">0</b></div>
@@ -997,12 +1000,12 @@
       <div class="stat">Best day <b id="cstBestDay">–</b></div>
       <div class="stat">Solid runs <b id="cstSolid">–</b></div>
       <div class="stat">Learn <b id="cstLearn">–</b></div>
-      <div class="stat">Practice <b id="cstPractice">–</b></div>
+      <div class="stat">Test <b id="cstTest">–</b></div>
       <div>
         <div class="legend"></div>
         <div class="legend-labels"><span>weak</span><span>strong</span></div>
       </div>
-      <div class="small-note">For the cell picked under the grid, from practice runs (learn repeats the cell — the easier version). Each square: a note of the cell on a chord, on the beat scoring most. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence.</div>
+      <div class="small-note">For the cell picked under the grid, from tests (learn repeats the cell — the easier version). Each square: a note of the cell on a chord — the share hit; gold = 99 %+, you're there. <b>Colour</b>: now — your days on it, the latest counting most (half-life 10 days). <b>Corner</b>: your best day in six months (5+ tries that day). <b>Faint</b>: little or only old evidence.</div>
     </div>
     <div class="pane" data-pane="stats" data-for="degrees" hidden>
       <div class="seg" id="hmView"><button data-hm="mixed">Mixed</button><button data-hm="alone">Alone</button></div>

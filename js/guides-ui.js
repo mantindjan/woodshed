@@ -20,18 +20,18 @@ import { allEvents } from './events.js';
 import { initAudio, loadTrio } from './audio.js';
 import { squareStyle, ratingText, paneFigures } from './rating.js';
 import { esc } from './cells.js';
-import { EXERCISES, PRACTICE_EXERCISES } from './celllib.js';
+import { EXERCISES, TEST_PATHS } from './celllib.js';
 import { startGuides, stopGuides, guideNote, guidesRunning, guidesPaused, pauseGuides, resumeGuides, restartGuides, setGuidesBpm } from './guides.js';
 import { NUMERALS, QUALITIES, BARS, TONES, ALTS, BAR, LATE, MAX_CHORDS, FILLS, FILL_ORDER, PRESETS, numeral, cadenceText, slotName,
          fill, isPreset, allGuides, findGuide, selectedId, select, currentGuide, saveGuide, deleteGuide, defaultName,
          guideGrid, slotKey } from './guidelib.js';
 
-const PATH_KEY = 'woodshed.guidePath';      // key path: cycle of 4ths or a practice path
+const PATH_KEY = 'woodshed.guidePath';      // key path: one of the test paths (celllib TEST_PATHS)
 const BACK_KEY = 'woodshed.guideBacking';
 const NAMES_KEY = 'woodshed.guideNames';    // 'on' | 'off': note names under the targets
 const BPM_KEY = 'woodshed.guideBpm';        // quarter notes (4/4)
 
-const PATHS = ['cycle4', ...PRACTICE_EXERCISES];
+const PATHS = TEST_PATHS;
 let path, backing, names;
 // From storage: at startup, and again when the program (program.js) lands
 // on a saved setup. The exercise picked is read from storage as it's used.

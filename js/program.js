@@ -27,7 +27,7 @@ const PROGRAM_KEY = 'woodshed.program';
 // exercise (calibration, latency, Random's note count…) stay out, and so
 // does the mode — `woodshed.mode`, Rhythm's Free | Pattern (MODE_KEYS in
 // migrate.js strips them from items saved before 2026-12-13).
-const LANE = [PICK_KEY, 'woodshed.bpm', 'woodshed.tempoAuto', 'woodshed.misses'];
+const LANE = [PICK_KEY, 'woodshed.bpm', 'woodshed.tempoAuto', 'woodshed.scalePath'];
 export const SETUP_KEYS = {
   degrees: ['woodshed.exercise', 'woodshed.custom', 'woodshed.length', PICK_KEY],
   scales: ['woodshed.scaleExercise', 'woodshed.scaleCustom', ...LANE],

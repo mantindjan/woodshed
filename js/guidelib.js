@@ -22,7 +22,7 @@
 // exercises. The library syncs as its own file, guides.json.
 
 import { DEG_SEMI, QUALITY_TEXT, degreeLabel } from './music.js';
-import { createRating, timedScore } from './rating.js';
+import { createRating, hitScore } from './rating.js';
 
 // Chord roots as degrees of the key (semitones above the tonic), shown as
 // Roman numerals — lower case on minor and half-diminished chords.
@@ -171,8 +171,8 @@ export function deleteGuide(id) {
 // --- Stats: key × each target slot of an exercise ---
 // For one exercise (by id), rated as every game rates (rating.js): each
 // time a target slot came up, in each key, pooled ("all") and for the
-// whole exercise ("level") — landed on the beat 1, sliding to 0.6 at the
-// window's edge (held over the beat: 1), else 0. → a rating (get(key)).
+// whole exercise ("level") — landed 1, else 0 (hitScore: a hit is a hit).
+// → a rating (get(key)).
 export const slotKey = (chord, at) => `${chord}@${at}`;
 export function guideGrid(events, id) {
   const rating = createRating();
@@ -180,7 +180,7 @@ export function guideGrid(events, id) {
     if (e.game !== 'guides' || e.guideId !== id || !e.targets) continue;
     for (const [key, chordIdx, , at, , status, off] of e.targets) {
       const hit = status === 'hit';
-      for (const k of [`${key}|${slotKey(chordIdx, at)}`, `all|${slotKey(chordIdx, at)}`, 'level']) rating.add(k, e.t, timedScore(hit, off), hit ? off : null);
+      for (const k of [`${key}|${slotKey(chordIdx, at)}`, `all|${slotKey(chordIdx, at)}`, 'level']) rating.add(k, e.t, hitScore(hit), hit ? off : null);
     }
   }
   return rating;

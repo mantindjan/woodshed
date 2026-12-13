@@ -1,5 +1,5 @@
 // The Approach game's panel: Play settings (the kind of approach, the
-// chord quality, learn stage or practice path, backing, tempo), the idle
+// chord quality, learn stage or test path, backing, tempo), the idle
 // stage, and the key × note stats. The runner is cells.js (Approach is a
 // line with a pickup, approachlib.js); the stage is Cells' (#view-cells).
 
@@ -10,13 +10,13 @@ import { allEvents } from './events.js';
 import { initAudio, loadTrio } from './audio.js';
 import { squareStyle, ratingText } from './rating.js';
 import { startCells, stopCells, cellNote, cellsRunning, pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm, showLabelPicker } from './cells.js';
-import { EXERCISES, PRACTICE_EXERCISES, STAGES } from './celllib.js';
+import { EXERCISES, TEST_PATHS, STAGES } from './celllib.js';
 import { TYPES, typeOf, qualityFor, approachLine, approachProgress, approachGrid, APPROACH_V } from './approachlib.js';
 
 const TYPE_KEY = 'woodshed.apType';
 const QUALITY_KEY = 'woodshed.apQuality';
 const STAGE_KEY = 'woodshed.apStage';         // learn: ×4 / ×2 / ×1 on each chord
-const EX_KEY = 'woodshed.apEx';               // practice path
+const EX_KEY = 'woodshed.apEx';               // test path
 const BACK_KEY = 'woodshed.apBacking';        // 'band' | 'root' | 'click'
 const BPM_KEY = 'woodshed.apBpm';
 
@@ -26,7 +26,7 @@ function readSettings() {
   type = typeOf(load(TYPE_KEY));
   quality = qualityFor(type, load(QUALITY_KEY));
   stage = [0, 1, 2].includes(Number(load(STAGE_KEY))) ? Number(load(STAGE_KEY)) : 0;
-  exercise = PRACTICE_EXERCISES.includes(load(EX_KEY)) ? load(EX_KEY) : PRACTICE_EXERCISES[0];
+  exercise = TEST_PATHS.includes(load(EX_KEY)) ? load(EX_KEY) : TEST_PATHS[0];
   backing = ['band', 'root', 'click'].includes(load(BACK_KEY)) ? load(BACK_KEY) : 'band';
 }
 readSettings();
@@ -56,7 +56,7 @@ function render() {
     b.classList.toggle('active', Number(b.dataset.apStage) === stage);
     b.textContent = `×${STAGES[Number(b.dataset.apStage)]}${progress.solid.has(Number(b.dataset.apStage)) ? ' ✓' : ''}`;
   });
-  $('#apExercises').innerHTML = PRACTICE_EXERCISES.map(id =>
+  $('#apExercises').innerHTML = TEST_PATHS.map(id =>
     `<button data-ap-ex="${id}" class="${id === exercise ? 'active' : ''}">${EXERCISES[id].name}${progress.done.has(id) ? ' ✓' : ''}</button>`).join('');
   $$('[data-ap-back]').forEach(b => b.classList.toggle('active', b.dataset.apBack === backing));
   showLabelPicker();
@@ -68,7 +68,8 @@ function render() {
   msg.innerHTML = (learn
     ? `<b>Learn</b> — on each chord, a half step ${type.dir < 0 ? 'below' : 'above'} on the beat before it, then the <b>${type.deg}</b> on beat 1, held. ` +
       `${STAGES[stage]}× on each chord round the cycle of 4ths. Tap the stage: note names ⇄ degrees.`
-    : `<b>Practice</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}. Nothing shown ahead.`) +
+    : `<b>Test</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}, once through. Nothing shown ahead. ` +
+      'The result: the share of notes hit — 99 % and you\'re there: tempo up.') +
     '<br><small>Start goes straight into a one-bar count-in; the first approach is on its beat 4.</small>';
 }
 
@@ -115,7 +116,7 @@ function drawStats() {
       h += `<div class="rm-cell${sq.cls}${key === statSelected ? ' selected' : ''}" data-cell="${key}"${sq.style}></div>`;
     }
   }
-  let cap = 'Practice rounds. Tap a square: now (colour), best day (corner), timing.';
+  let cap = 'Tests. Tap a square: now (colour), best day (corner), timing.';
   if (statSelected) {
     const [rk, j] = statSelected.split('|');
     cap = `${rk === 'all' ? 'All chords' : `${NOTES[Number(rk)]}${QUALITY_TEXT[quality]}`} · ${heads[j]} — ${ratingText(rating.get(statSelected))}`;

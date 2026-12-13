@@ -3,9 +3,9 @@
 // the chord (beat 4 of the bar before — the first one in the count-in), the
 // TARGET on beat 1 held as a dotted half, as on his sheet ("HS below
 // approach", round the cycle). The cells runner plays it (cells.js: a LINE
-// with a pickup), with Cells' learn and practice: learn shows the two notes
+// with a pickup), with Cells' learn and test: learn shows the two notes
 // ahead named and at their height, round the cycle of 4ths ×4/×2/×1;
-// practice is blind, the other paths, ×1. Learn's labels: note names or degrees.
+// a test is blind, a path of his pick, ×1. Learn's labels: note names or degrees.
 //
 // The kinds, each over the chords it suits (his list):
 //   root from below — every quality
@@ -16,7 +16,7 @@
 // the approach (heights relative, any octave).
 
 import { DEG_SEMI, QUALITY_ORDER, pc } from './music.js';
-import { createRating, timedScore } from './rating.js';
+import { createRating, hitScore, THERE } from './rating.js';
 import { STAGES, SOLID, runRate } from './celllib.js';
 
 export const APPROACH_V = 1;      // the approach events' schema
@@ -52,29 +52,29 @@ export function approachLine(type, quality) {
 }
 
 // Progress, as cells: a learn stage ticked by a solid round at it, a
-// practice path by a solid round on it. For one kind × quality.
+// test path by a test at THERE (99 %) on it. For one kind × quality.
 export function approachProgress(events, typeId, quality) {
   const solid = new Set(), done = new Set();
   for (const e of events) {
     if (e.game !== 'approach' || e.approach !== typeId || e.quality !== quality || !e.expected?.length) continue;
-    if (runRate(e) < SOLID) continue;
-    if (e.mode === 'learn' && STAGES.includes(e.reps)) solid.add(STAGES.indexOf(e.reps));
-    else if (e.mode !== 'learn') done.add(e.exercise);
+    const rate = runRate(e);
+    if (e.mode === 'learn' && STAGES.includes(e.reps) && rate >= SOLID) solid.add(STAGES.indexOf(e.reps));
+    else if (e.mode === 'test' && rate >= THERE) done.add(e.exercise);
   }
   return { solid, done };
 }
 
-// Stats: key × (approach, target), from PRACTICE rounds (learn is the
+// Stats: key × (approach, target), from TESTS (learn is the
 // easier version), rated as every game (rating.js). Keys "<rootPc>|<j>",
 // "all|<j>" (j 0 approach, 1 target), "level".
 export function approachGrid(events, typeId, quality) {
   const rating = createRating();
   for (const e of events) {
-    if (e.game !== 'approach' || e.approach !== typeId || e.quality !== quality || e.mode !== 'practice' || !e.expected) continue;
+    if (e.game !== 'approach' || e.approach !== typeId || e.quality !== quality || e.mode !== 'test' || !e.expected) continue;
     e.expected.forEach(([root, deg, , , status, off]) => {
       const hit = status === 'hit';
       const j = deg === 'a' ? 0 : 1;
-      for (const k of [`${root}|${j}`, `all|${j}`, 'level']) rating.add(k, e.t, timedScore(hit, off), hit ? off : null);
+      for (const k of [`${root}|${j}`, `all|${j}`, 'level']) rating.add(k, e.t, hitScore(hit), hit ? off : null);
     });
   }
   return rating;

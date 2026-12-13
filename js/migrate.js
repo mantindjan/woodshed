@@ -31,6 +31,12 @@
 // same setup merge; log marks keyed by row + mode ('cells:c1:learn') lose
 // the mode ('cells:c1'), the first mark kept where two meet.
 //
+// 2026-12-13 — Practice became Test (boss: "instead of practice … test")
+// in Scales, Arpeggios, Cells and Approach: their events' `mode: 'practice'`
+// → 'test' (kept as evidence of the same skill — the boss's pick), the
+// setting `woodshed.mode` likewise; `woodshed.misses` (practice's miss
+// limit) goes. Degrees keeps its own 'practice' (its one mode).
+//
 // migrateLocal() rewrites this device once, at startup. upgradeEvent /
 // settingKey / upgradePath also run on everything that comes in — sync
 // files, backup files — so an old backup or a file written by a phone still
@@ -51,7 +57,7 @@ const FIELDS = { patternId: 'cellId', pattern: 'cell' };
 
 // The mode in a program item or a log row key (2026-12-13, above).
 const MODE_KEYS = ['woodshed.mode', 'woodshed.rhythmMode'];
-const MODE_WORDS = new Set(['learn', 'practice', 'free', 'pattern']);
+const MODE_WORDS = new Set(['learn', 'practice', 'test', 'free', 'pattern']);
 function programWithoutModes(v) {
   let items;
   try { items = JSON.parse(v); } catch { return v; }
@@ -81,6 +87,7 @@ function marksWithoutModes(v) {
 export const settingKey = k => KEYS[k] || k;
 export function settingValue(k, v) {
   const key = settingKey(k);
+  if (key === 'woodshed.mode') return v === 'practice' ? 'test' : v;
   if (key === 'woodshed.program') return programWithoutModes(v);
   if (key === 'woodshed.logMarks') return marksWithoutModes(v);
   if (key === 'woodshed.game') return v === 'patterns' ? 'cells' : v;
@@ -101,10 +108,13 @@ export const upgradePath = p => p.replace(/^patterns\//, 'cells/');
 
 // An event under today's names, fields kept in their order (the synced
 // files stay readable). Anything else passes through as it is.
+const TESTED = ['scales', 'arpeggios', 'cells', 'approach'];   // practice → test
 export function upgradeEvent(e) {
-  if (e.game !== 'patterns') return e;
+  const pattern = e.game === 'patterns';
+  const test = e.mode === 'practice' && (pattern || TESTED.includes(e.game));
+  if (!pattern && !test) return e;
   return Object.fromEntries(Object.entries(e).map(([k, v]) =>
-    (k === 'game' ? [k, 'cells'] : [FIELDS[k] || k, v])));
+    (k === 'game' ? [k, pattern ? 'cells' : v] : k === 'mode' ? [k, test ? 'test' : v] : [pattern ? FIELDS[k] || k : k, v])));
 }
 
 const OLD_GUIDE_KEYS = ['woodshed.guideCustom', 'woodshed.guideCadence', 'woodshed.guidePattern'];
@@ -145,8 +155,9 @@ export async function migrateLocal() {
       moved = true;
     }
     localStorage.removeItem('woodshed.latency');   // measured with the old click timing
+    localStorage.removeItem('woodshed.misses');    // practice's miss limit, gone with it
     migrateGuides();
-    for (const k of ['woodshed.game', 'woodshed.scaleExercise', 'woodshed.scaleCustom', 'woodshed.program', 'woodshed.logMarks']) {
+    for (const k of ['woodshed.game', 'woodshed.mode', 'woodshed.scaleExercise', 'woodshed.scaleCustom', 'woodshed.program', 'woodshed.logMarks']) {
       const v = localStorage.getItem(k);
       if (v !== null && settingValue(k, v) !== v) localStorage.setItem(k, settingValue(k, v));
     }
@@ -158,7 +169,7 @@ export async function migrateLocal() {
       localStorage.setItem('woodshed.syncState', JSON.stringify(st));
     }
   } catch { /* storage unavailable: nothing to migrate */ }
-  const old = (await allEvents()).filter(e => e.game === 'patterns');
+  const old = (await allEvents()).filter(e => upgradeEvent(e) !== e);
   if (old.length) await putEvents(old.map(upgradeEvent));
   return old.length;
 }

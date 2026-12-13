@@ -6,7 +6,12 @@
 // starts) → count-in (4 clicks) → running (the pattern in EIGHTHS — two
 // notes per click at the set bpm — from the start note to the edge of the
 // range, low B♭ / high F♯) → summary → next run, in the next key of the
-// exercise (drawn toward weak keys or evenly, scalelevels.js) … until Stop.
+// exercise — learn: drawn toward weak keys or evenly (scalelevels.js) …
+// until Stop; TEST: the keys along the path he picked (celllib TEST_PATHS),
+// each once at his tempo, then the result — the share of notes hit, per
+// key and in all — and the session ends by itself (boss, 2026-12-13:
+// "instead of practice … test: it runs once at the tempo and you get the
+// result"; Practice's endless runs, miss limit and auto tempo went).
 // A Start-to-Stop session is one `round` in the events. On Auto tempo each
 // run's outcome moves that KEY's tempo (scaletempo.js), so every run plays
 // at its own key's tempo;
@@ -19,7 +24,7 @@
 // note-on only counts (WRONG) if the window closes without the right one —
 // the horn often sends a brief in-between note while the fingers change
 // (data 2026-09-26: 51 "wrong" notes were a semitone-below glitch with the
-// right note 20–80 ms behind). Nothing by the end of the window is a MISS. Practice: after `misses` misses the run stops ("start again").
+// right note 20–80 ms behind). Nothing by the end of the window is a MISS. Nothing stops a run for misses, in any mode.
 // Learn (boss, 2026-09-25/26): the same judging, shown the other way round,
 // and nothing ever stops. Keys go HARDEST FIRST (most accidentals in the
 // written key, weak keys bumped up — master F♯ and C is a breeze) and a key
@@ -40,7 +45,7 @@
 // Pitch: written = MIDI − calibOffset, where calibOffset = the MIDI note the
 // horn sends for written middle C (C5 = 72) minus 72 (main.js calibration).
 //
-// Display (practice): a canvas lane. Notes are degree discs (no note names), placed by
+// Display (test): a canvas lane. Notes are degree discs (no note names), placed by
 // scale step and note slot, gliding toward the now line near the left. The
 // view follows the run (TRACK_SPAN), so a linear run arrives on a diagonal,
 // turns at the top, and broken thirds zigzag around it — the note at the
@@ -52,7 +57,7 @@
 // Listen (boss, 2026-12-07: "want to be able to hear it … don't play, just
 // hear … listen to any exercise and just play over it at any tempo"): the
 // app plays the run itself on the Rhodes — count-in, the whole pattern from
-// the default start, the practice lane scrolling with each disc lighting as
+// the default start, the test lane scrolling with each disc lighting as
 // it sounds — and loops the same key until Next key. Fixed tempo; nothing
 // is judged or logged (the horn is ignored: he hears what's wrong). The
 // line is rendered once per key and tempo (audio.js renderLine).
@@ -60,7 +65,9 @@
 import { SCALES, SAX_RANGE, NOTES, QUALITY_TEXT, pc, noteName, inMiddle } from './music.js';
 import { initAudio, click, audioTimeAt, stopAll, renderLine, playLine } from './audio.js';
 import { addEvent, requestPersistence } from './events.js';
-import { pickScaleKey, PATTERNS } from './scalelevels.js';
+import { pickScaleKey, PATTERNS, countedNotes } from './scalelevels.js';
+import { pathKeys } from './celllib.js';
+import { THERE } from './rating.js';
 import { tempoKey, runOutcome, CLEAN_RUNS, rungUp, rungDown } from './scaletempo.js';
 import { saveKeys, saveTempo } from './summary.js';
 
@@ -76,13 +83,13 @@ const SHEET_ROW = 18;
 // A false start (boss, 2026-09-26) stops the run, pauses RESTART_MS, and
 // the same run starts again straight into the count-in. Nothing else stops
 // a learn run: its "5 wrong in a row" restart went (boss, 2026-09-28 — an
-// automatic stop after mistakes is practice's miss limit, not learn's).
+// automatic stop after mistakes was practice's miss limit, gone with it).
 const RESTART_MS = 1500;
 // A hit this close counts "on the beat"; beyond it the disc gets an
 // early/late tick. 30 ms was too tight on the horn (boss, 2026-09-25).
 const ON_BEAT_MS = 100;
 const MIN_RUN = 4;             // the default start has at least this many notes ahead
-const TRACK_SPAN = 2;          // the practice lane's camera averages this many notes either side
+const TRACK_SPAN = 2;          // the test lane's camera averages this many notes either side
 // The app picks the start note and names it for ANNOUNCE_MS, then counts
 // in; "My note" in that time hands the choice to the player, who blows it
 // (boss, 2026-09-27: choosing was great as an option, not as the default).
@@ -109,7 +116,10 @@ const GLOW_MS = 650;           // how long a hit's bloom takes to settle
 // patterns go corner to corner — up to the top, down to the bottom of the
 // horn (same ids; `expected` says what was asked either way). v12: `loop`
 // [from, to] — a learn loop pass over part of a run (its notes from..to).
-const SCHEMA_VERSION = 12;
+// (v13 is free.js's takes.) v14: mode 'test' (was 'practice' — older runs
+// renamed by migrate.js; theirs had a miss limit) with `path`, the key
+// path of the test (celllib TEST_PATHS); `allowedMisses` gone.
+const SCHEMA_VERSION = 14;
 
 const $ = sel => document.querySelector(sel);
 
@@ -142,21 +152,23 @@ let wakeLock = null;
 export const scalesRunning = () => s !== null;
 
 // opts: {game ('scales' | 'arpeggios' — the same engine), exercise: {id,
-// scale, pattern, keys}, mode: 'learn'|'practice'|'listen',
-// pick: 'weak'|'random', model (the weak-key model, from the cached
-// summary), tempoAuto (practice on Auto tempo; never in listen), tempo (the staircase model),
-// bpm (the first run's), misses, calib, calibOffset, latency (ms)}; mode may
-// also be 'listen' (above). onEnd(recap)
-// when stopped.
+// scale, pattern, keys}, mode: 'learn'|'test'|'listen', path (test: a
+// TEST_PATHS id), pick: 'weak'|'random' (learn), model (the weak-key
+// model, from the cached summary), tempoAuto (learn on Auto tempo; never
+// in a test or listen), tempo (the staircase model), bpm (the first
+// run's), calib, calibOffset, latency (ms)}. onEnd(recap) when stopped —
+// by Stop, or by itself when a test has played its last key.
 export function startScales(opts, onEnd) {
   initAudio();
   requestPersistence();
   navigator.wakeLock?.request('screen').then(l => { wakeLock = l; }).catch(() => {});
   s = { ...opts, scale: opts.exercise.scale, pattern: opts.exercise.pattern, keys: opts.exercise.keys, onEnd,
         session: Date.now().toString(36), run: null, timers: [], moved: 0,
+        // A test's keys still to play, in the path's order.
+        queue: opts.mode === 'test' ? pathKeys(opts.path, opts.exercise.keys) : null,
         // Session recap, handed to onEnd on Stop (main.js shows it on the
         // stage): what the session did, key by key, so progress is seen.
-        recap: { t0: Date.now(), runs: 0, clean: 0, keys: [], levelBestBefore: opts.tempo.levelBest(opts.exercise.scale, opts.exercise.pattern) } };
+        recap: { t0: Date.now(), runs: 0, clean: 0, keys: [], path: opts.path, of: opts.exercise.keys.length, levelBestBefore: opts.tempo.levelBest(opts.exercise.scale, opts.exercise.pattern) } };
   nextRun();
   resize();
   raf = requestAnimationFrame(frame);
@@ -268,14 +280,16 @@ export function stopScales() {
   onEnd(recap);
 }
 
-// A new run, learn and practice alike: the next key drawn toward the weak
-// ones (this session's runs included — the key model's session tally) or
-// evenly, never the same twice in a row when there's a choice. Learn used
+// A new run. A test: the next key on its path; none left → the result
+// (the session ends). Learn: the next key drawn toward the weak ones (this
+// session's runs included — the key model's session tally) or evenly,
+// never the same twice in a row when there's a choice. Learn used
 // to hold a key until its tempo stepped up, hardest keys first (boss,
 // 2026-09-30: "extremely bothering" — just play, the weak keys come back
 // on their own). On Auto, the run takes its key's tempo.
 function nextRun() {
-  const k = pickScaleKey(s.model, { scale: s.scale, pattern: s.pattern, keys: s.keys, pick: s.pick, prev: s.run?.key });
+  if (s.queue && !s.queue.length) { s.recap.complete = true; stopScales(); return; }
+  const k = s.queue ? s.queue.shift() : pickScaleKey(s.model, { scale: s.scale, pattern: s.pattern, keys: s.keys, pick: s.pick, prev: s.run?.key });
   if (k !== s.run?.key) s.moved = 0;  // the ↑/↓ is about this key's last run
   if (s.tempoAuto) s.bpm = s.tempo.tempoFor(tempoKey(s.scale, s.pattern, k), s.session);
   s.run = { key: k, phase: 'waiting', notes: [], expected: [], misses: 0, hint: null,
@@ -372,7 +386,9 @@ function topBar() {
     $('#scaleNudge [data-sn="-1"]').textContent = `‹ ${rungDown(at)}`;
     $('#scaleNudge [data-sn="1"]').textContent = `${rungUp(at)} ›`;
   }
-  $('#scaleInfo').textContent = r && s.mode !== 'listen' ? `· misses ${r.misses}${s.mode === 'practice' ? `/${s.misses}` : ''}` : '';
+  // A test says how far along the path it is.
+  $('#scaleInfo').textContent = !r || s.mode === 'listen' ? ''
+    : `· misses ${r.misses}${s.queue ? ` · key ${s.recap.of - s.queue.length} of ${s.recap.of}` : ''}`;
 }
 
 function message(html) {
@@ -499,15 +515,12 @@ function listenOn(r, now) {
   }
 }
 
-// A miss. Practice counts it toward a restart; learn just carries on. A
-// miss at the horn's extremes (music.js HORN_MIDDLE) is shown but never
-// counts: it can't stop a run.
+// A miss: counted on the top bar; nothing stops. A miss at the horn's
+// extremes (music.js HORN_MIDDLE) is shown but never counted.
 function miss(e) {
-  const r = s.run;
   if (!inMiddle(e.w)) return;
-  r.misses++;
+  s.run.misses++;
   topBar();
-  if (s.mode === 'practice' && r.misses >= s.misses) endRun(true);
 }
 
 // Called from frames: a note whose window has closed without its pitch is
@@ -583,7 +596,6 @@ function endRun(stopped, abort = null) {
     latency: s.latency,               // ms subtracted from note-ons before judging (offsets are after it)
     tempoAuto: !!s.tempoAuto,         // bpm set by the auto-tempo staircase (scaletempo.js)
     perBeat: PER_BEAT,                // scale notes per click (2 = eighths)
-    allowedMisses: s.misses,
     calib: s.calib,
     calibOffset: s.calibOffset,
     startWritten: r.expected[0].w,
@@ -592,6 +604,7 @@ function endRun(stopped, abort = null) {
     notes: r.notes,                   // every note-on: [raw MIDI, ms after the start note]
     stopped,
   };
+  if (s.queue) event.path = s.path;   // a test's key path (celllib TEST_PATHS)
   event.startBy = r.startBy;         // 'app' (the default, counted in) | 'player' (My note)
   if (r.hint) event.hint = r.hint;  // the default start {start: written MIDI}
   if (s.tempoAuto && r.manual) event.tempoSet = true;
@@ -632,7 +645,11 @@ function endRun(stopped, abort = null) {
   const clean = runOutcome(event) === 'clean';   // learn allows one slip
   s.recap.runs++; rk.runs++;
   if (clean) { s.recap.clean++; rk.clean++; }
-  rk.hits += hits.length; rk.total += r.expected.length;
+  // The grade counts the horn's middle only, as the tempo does (countedNotes):
+  // misses below low C / above high D never hold anything back.
+  const counted = countedNotes(event.expected);
+  const got = counted.filter(x => x[3] === 'hit').length;
+  rk.hits += got; rk.total += counted.length;
   // Auto tempo: this run moves the tempo for the next.
   let tempoNote = '';
   if (s.tempoAuto) {
@@ -659,9 +676,9 @@ function endRun(stopped, abort = null) {
     message(`<b>${hits.length} / ${r.expected.length} right</b> · ${onBeat} on the beat${drift}${edgeNote}${tempoNote}`);
     $('#scaleMsg').classList.add('tally');
   } else {
-    message((stopped
-      ? `<b>${r.misses} misses — start again.</b> ${hits.length} of ${r.expected.length} hit.`
-      : `<b>${hits.length} / ${r.expected.length} hit</b>${lateness}`) + edgeNote + tempoNote);
+    // The grade: the share of notes hit (boss, 2026-12-13: 18 of 20 = 90 %).
+    const pct = Math.round((100 * got) / counted.length);
+    message(`<b>${pct}%</b> · ${got} / ${counted.length} hit${lateness}${got / counted.length >= THERE ? ' — you\'re there' : ''}` + edgeNote + tempoNote);
   }
   s.timers.push(setTimeout(() => { if (s) nextRun(); }, s.mode === 'learn' ? SHEET_SUMMARY_MS : SUMMARY_MS));
 }

@@ -29,7 +29,7 @@ const BACKOFF_KEY = 'woodshed.syncBackoff';   // ms timestamp: no sync before it
 const SETTINGS = ['woodshed.calib', 'woodshed.mode', 'woodshed.pick', 'woodshed.length',
                   'woodshed.exercise', 'woodshed.custom',
                   'woodshed.calibOffset', 'woodshed.game', 'woodshed.tempoAuto', 'woodshed.inputLatency', 'woodshed.cellSel', 'woodshed.cellEx', 'woodshed.cellBpm', 'woodshed.cellBacking', 'woodshed.cellStage', 'woodshed.guideSel', 'woodshed.guidePath', 'woodshed.guideBacking', 'woodshed.guideNames', 'woodshed.guideBpm', 'woodshed.rhythmGrid', 'woodshed.rhythmMode', 'woodshed.rhythmFeel', 'woodshed.rhythmPattern', 'woodshed.rhythmBass', 'woodshed.rhythmBpm', 'woodshed.rhythmCount', 'woodshed.transBars', 'woodshed.apType', 'woodshed.cellLabels', 'woodshed.apQuality', 'woodshed.apStage', 'woodshed.apEx', 'woodshed.apBacking', 'woodshed.apBpm', 'woodshed.transKey', 'woodshed.transNames', 'woodshed.transBpm', 'woodshed.program', 'woodshed.logMarks', 'woodshed.scaleExercise',
-                  'woodshed.scaleCustom', 'woodshed.arpExercise', 'woodshed.arpCustom', 'woodshed.bpm', 'woodshed.misses'];
+                  'woodshed.scaleCustom', 'woodshed.arpExercise', 'woodshed.arpCustom', 'woodshed.bpm', 'woodshed.scalePath'];
 const SETTINGS_PATH = 'settings.json';
 // The player's libraries — their own creations, kept apart from the runs
 // and from settings, each as its own readable JSON file (one object per

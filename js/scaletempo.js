@@ -2,7 +2,9 @@
 // tempo you can play cleanly, and the marks that come from it.
 //
 // The rule (boss, 2026-09-25/26 — "build skill slow, raise it gradually"):
-// after each run on Auto tempo (practice or learn),
+// after each run on Auto tempo — learn's since 2026-12-13 (a test plays
+// his fixed tempo; runs from before, practice on Auto, now `mode: 'test'`,
+// still replay at 3 clean to step up),
 //   clean            → streak + 1; at CLEAN_RUNS in a row, one rung UP
 //   80 %+ not clean  → stay; the streak starts over
 //   under 80 %, or stopped for misses → one rung DOWN; the streak starts over
@@ -59,7 +61,7 @@ export const RUNGS = [...TIERS];
 for (let t = 130; t <= MAX; t += 5) RUNGS.push(t);
 
 const cleanRuns = e => (e.mode === 'learn' ? 2 : 3);   // clean runs in a row to step up
-export const CLEAN_RUNS = { learn: 2, practice: 3 };
+export const CLEAN_RUNS = { learn: 2, test: 3 };
 const STAY = 0.8;          // at or above: stay; below: step down
 const REVERSALS = 6;       // turning points averaged for the working tempo
 

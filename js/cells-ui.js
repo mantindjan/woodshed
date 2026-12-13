@@ -1,5 +1,5 @@
 // The Cells game's panel (I1): the Play settings (cell card, learn stage
-// or practice path, backing, tempo), the library and 4-note editor on
+// or test path, backing, tempo), the library and 4-note editor on
 // Levels, and the key × note stats. The runner itself is cells.js.
 
 import { $, $$, load, save, st, hooks, cellMode } from './app.js';
@@ -11,10 +11,10 @@ import { squareStyle, ratingText, paneFigures } from './rating.js';
 import { startCells, stopCells, cellNote, cellsRunning, cellHTML, cellLine, esc, CELLS_V, showLabelPicker,
          pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm } from './cells.js';
 import { loadLibrary, saveCell, deleteCell, cellProgress, nearestOct, autoName, degreesText,
-         CELL_DEGREES, EXERCISES, PRACTICE_EXERCISES, STAGES, CELL_NOTES, playedNotes, cellGrid, runRate, SOLID, noteSemis } from './celllib.js';
+         CELL_DEGREES, EXERCISES, TEST_PATHS, STAGES, CELL_NOTES, playedNotes, cellGrid, runRate, SOLID, noteSemis } from './celllib.js';
 
 const CELL_SEL_KEY = 'woodshed.cellSel';    // the selected cell's id
-const CELL_EX_KEY = 'woodshed.cellEx';      // practice path
+const CELL_EX_KEY = 'woodshed.cellEx';      // test path
 const CELL_BPM_KEY = 'woodshed.cellBpm';    // a tempo of its own (notes per minute), set by the player
 const CELL_BACK_KEY = 'woodshed.cellBacking';   // 'band' | 'root' | 'click'
 const CELL_STAGE_KEY = 'woodshed.cellStage';  // learn: ×4 / ×2 / ×1 on each chord — the player's pick
@@ -23,7 +23,7 @@ let cellId, cellExercise, cellStage, backing;
 // on a saved setup.
 function readSettings() {
   cellId = load(CELL_SEL_KEY);
-  cellExercise = PRACTICE_EXERCISES.includes(load(CELL_EX_KEY)) ? load(CELL_EX_KEY) : PRACTICE_EXERCISES[0];
+  cellExercise = TEST_PATHS.includes(load(CELL_EX_KEY)) ? load(CELL_EX_KEY) : TEST_PATHS[0];
   cellStage = [0, 1, 2].includes(Number(load(CELL_STAGE_KEY))) ? Number(load(CELL_STAGE_KEY)) : 0;
   // Backing (boss, 2026-09-26): the trio, drums + the root only (no fifth: it
   // lies on ø and ° chords), or the click alone. The band by default.
@@ -54,7 +54,7 @@ function showCellSettings() {
   $$('[data-cell-stage]').forEach(b => b.classList.toggle('active', Number(b.dataset.cellStage) === stage));
   $$('[data-cell-back]').forEach(b => b.classList.toggle('active', b.dataset.cellBack === backing));
   showLabelPicker();
-  $('#cellExercises').innerHTML = PRACTICE_EXERCISES.map(id =>
+  $('#cellExercises').innerHTML = TEST_PATHS.map(id =>
     `<button data-cell-ex="${id}" class="${id === cellExercise ? 'active' : ''}">${EXERCISES[id].name}${prog?.done.has(id) ? ' ✓' : ''}</button>`).join('');
   if (cellsRunning()) return;
   // Idle stage: what will be played on top (learn: a b c d c b), what
@@ -66,7 +66,8 @@ function showCellSettings() {
   msg.innerHTML = !p ? '' : cellMode() === 'learn'
     ? `<b>Learn</b> — the cell there and back (a b c d c b), ${STAGES[stage]}× on each chord round the cycle of 4ths, the notes ahead at their height — tap the stage: note names ⇄ degrees. ` +
       'Play it from the top on each chord. A solid round (95 %) ticks the stage; pick fewer times per chord when you\'re ready.<br><small>Start goes straight into a one-bar count-in.</small>'
-    : `<b>Practice</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}. Nothing shown ahead.<br><small>Start goes straight into a one-bar count-in.</small>`;
+    : `<b>Test</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}, once through. Nothing shown ahead. ` +
+      'The result: the share of notes hit — 99 % and you\'re there: tempo up.<br><small>Start goes straight into a one-bar count-in.</small>';
 }
 $('#cellCard').addEventListener('click', () => hooks.showTab('levels'));
 $$('[data-cell-back]').forEach(b => b.addEventListener('click', () => { backing = b.dataset.cellBack; save(CELL_BACK_KEY, backing); hooks.showSettings(); }));
@@ -94,7 +95,7 @@ function editDraft(p) {
 function stageText(prog) {
   if (!prog) return 'new';
   const marks = STAGES.map((n, i) => (prog.solid.has(i) ? `<b>×${n} ✓</b>` : `×${n}`)).join(' ');
-  return `Learn ${marks}<br>Practice ${prog.done.size} / ${PRACTICE_EXERCISES.length}`;
+  return `Learn ${marks}<br>Test ${prog.done.size} / ${TEST_PATHS.length}`;
 }
 
 function showCellLevels() {
@@ -258,7 +259,7 @@ function drawCellStats() {
   $('#cstBestDay').textContent = fig.best;
   $('#cstSolid').textContent = last.length ? `${last.filter(e => runRate(e) >= SOLID).length} / ${last.length}` : '–';
   $('#cstLearn').textContent = prog.learnt ? 'learnt ✓' : prog.solid.size ? STAGES.filter((_, i) => prog.solid.has(i)).map(n => `×${n} ✓`).join(' ') : '–';
-  $('#cstPractice').textContent = `${prog.done.size} / ${PRACTICE_EXERCISES.length}`;
+  $('#cstTest').textContent = `${prog.done.size} / ${TEST_PATHS.length}`;
 }
 $('#cellGrid').addEventListener('click', e => {
   const cell = e.target.closest('[data-cell]');

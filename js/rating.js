@@ -3,8 +3,8 @@
 // overwriting with the last one, but rewarding a better one?").
 //
 // Each square of a stats grid (a degree on a quality, a note in a key, a
-// target …) gathers its attempts, each scored 0–1 by its game (right and
-// fast; hit and on time). Then:
+// target …) gathers its attempts, each scored 0–1 by its game (Degrees:
+// right and fast; every timed game: hit or not, hitScore). Then:
 //  - the attempts of a DAY are averaged into one day score — a 200-note day
 //    counts once, like a 20-note day;
 //  - NOW = the day scores averaged with weights halving every HALF_LIFE_DAYS
@@ -61,16 +61,23 @@ export function createRating() {
   };
 }
 
-// Score 0..1 → colour, red (≤ 0.4) through amber to green (1).
+// THERE (boss, 2026-12-13: "99 % or 100 % means you're there — you can
+// increase the tempo"): a score at or above it gets its own colour, gold,
+// in every grid, and a test at or above it says "tempo up".
+export const THERE = 0.99;
+// Score 0..1 → colour, red (≤ 0.4) through amber to green; gold from THERE.
 export function colour(score) {
+  if (score >= THERE) return 'hsl(43 85% 50%)';
   const hue = Math.round(120 * Math.max(0, Math.min(1, (score - 0.4) / 0.6)));
   return `hsl(${hue} 55% 38%)`;
 }
 
-// A timed hit's score: 1 dead on, sliding to 0.6 at the widest window's
-// edge (150 ms); not a hit = 0. The lanes, Cells and Guide tones all use it.
-const WINDOW_MS = 150;
-export const timedScore = (hit, off) => (hit ? 1 - 0.4 * Math.min(Math.abs(off || 0), WINDOW_MS) / WINDOW_MS : 0);
+// A timed note's score: hit 1, not 0 — the share of notes hit, nothing
+// else (boss, 2026-12-13: "20 notes in time and you played 18, you're 90 %
+// there"). Lanes, Cells, Approach and Guide tones. (Before, a hit slid from
+// 1 on the beat to 0.6 at the window's edge — too harsh; a hit is a hit,
+// early/late is shown apart as the timing.)
+export const hitScore = hit => (hit ? 1 : 0);
 
 // A square's look, the same in every grid: its background (now), the faint
 // class when thin, and the best as a corner mark (a CSS variable the
