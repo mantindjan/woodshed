@@ -1,7 +1,9 @@
 // The program (boss, 2026-12-12): the exercises he's working on — the same
 // list every day — as a strip of chips over the stage. One tap lands on an
 // exercise exactly as it was set up: the game, its level / cell /
-// exercise, mode, tempo… without hunting through the panels.
+// exercise, tempo… without hunting through the panels. Not the mode
+// (boss, 2026-12-13: learn / practice / free isn't the exercise): a chip
+// lands in whatever mode the player is in.
 //
 // ＋ saves the game on screen as it's set right now (every game already has
 // its own pickers — no second picker to learn); a setup already in the
@@ -16,22 +18,24 @@
 // them (each panel's `reload`), and shows the game's Play tab. The list
 // itself is a setting (`woodshed.program`), carried by sync and the backup.
 
-import { $, load, save, loadJSON, st, rereadShared, GAME_KEY, MODE_KEY, PICK_KEY } from './app.js';
+import { $, load, save, loadJSON, st, rereadShared, GAME_KEY, PICK_KEY } from './app.js';
 import { toggleLog } from './log.js';
 
 const PROGRAM_KEY = 'woodshed.program';
 
 // What makes up each game's setup. Preferences that aren't part of an
-// exercise (calibration, latency, Random's note count…) stay out.
-const LANE = [MODE_KEY, PICK_KEY, 'woodshed.bpm', 'woodshed.tempoAuto', 'woodshed.misses'];
+// exercise (calibration, latency, Random's note count…) stay out, and so
+// does the mode — `woodshed.mode`, Rhythm's Free | Pattern (MODE_KEYS in
+// migrate.js strips them from items saved before 2026-12-13).
+const LANE = [PICK_KEY, 'woodshed.bpm', 'woodshed.tempoAuto', 'woodshed.misses'];
 export const SETUP_KEYS = {
   degrees: ['woodshed.exercise', 'woodshed.custom', 'woodshed.length', PICK_KEY],
   scales: ['woodshed.scaleExercise', 'woodshed.scaleCustom', ...LANE],
   arpeggios: ['woodshed.arpExercise', 'woodshed.arpCustom', ...LANE],
-  cells: [MODE_KEY, 'woodshed.cellSel', 'woodshed.cellEx', 'woodshed.cellStage', 'woodshed.cellBpm', 'woodshed.cellBacking'],
+  cells: ['woodshed.cellSel', 'woodshed.cellEx', 'woodshed.cellStage', 'woodshed.cellBpm', 'woodshed.cellBacking'],
   guides: ['woodshed.guideSel', 'woodshed.guidePath', 'woodshed.guideBpm', 'woodshed.guideBacking', 'woodshed.guideNames'],
-  rhythm: ['woodshed.rhythmGrid', 'woodshed.rhythmMode', 'woodshed.rhythmFeel', 'woodshed.rhythmPattern', 'woodshed.rhythmBass', 'woodshed.rhythmBpm'],
-  approach: [MODE_KEY, 'woodshed.apType', 'woodshed.apQuality', 'woodshed.apStage', 'woodshed.apEx', 'woodshed.apBacking', 'woodshed.apBpm'],
+  rhythm: ['woodshed.rhythmGrid', 'woodshed.rhythmFeel', 'woodshed.rhythmPattern', 'woodshed.rhythmBass', 'woodshed.rhythmBpm'],
+  approach: ['woodshed.apType', 'woodshed.apQuality', 'woodshed.apStage', 'woodshed.apEx', 'woodshed.apBacking', 'woodshed.apBpm'],
   transcribe: ['woodshed.transBars', 'woodshed.transKey', 'woodshed.transNames', 'woodshed.transBpm'],
 };
 const GAME_SHORT = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arps', cells: 'Cells', guides: 'Guides', rhythm: 'Rhythm', transcribe: 'Transcribe', approach: 'Approach' };
@@ -45,18 +49,18 @@ let enter = () => {};
 const store = () => save(PROGRAM_KEY, JSON.stringify(items));
 const text = sel => ($(sel)?.textContent || '').trim();
 
-// The chip's words: what the game's Play card says, plus the mode and the
-// tempo where they're part of the exercise.
+// The chip's words: what the game's Play card says, plus the tempo where
+// it's part of the exercise.
 function labelNow(game) {
   const bpm = k => load(k) && `${load(k)}`;
   const parts = {
     degrees: () => [text('#exerciseLabel'), text('#exerciseDegrees')],
-    scales: () => [text('#scaleExLabel'), st.mode, load('woodshed.tempoAuto') === 'fixed' && bpm('woodshed.bpm')],
-    cells: () => [text('#cellCardName'), st.mode === 'practice' ? 'practice' : 'learn', bpm('woodshed.cellBpm')],
+    scales: () => [text('#scaleExLabel'), load('woodshed.tempoAuto') === 'fixed' && bpm('woodshed.bpm')],
+    cells: () => [text('#cellCardName'), bpm('woodshed.cellBpm')],
     guides: () => [text('#guideCardName'), bpm('woodshed.guideBpm')],
-    rhythm: () => [load('woodshed.rhythmGrid') === '16' ? '16ths' : '8ths', load('woodshed.rhythmMode') === 'pattern' ? 'pattern' : 'free',
+    rhythm: () => [load('woodshed.rhythmGrid') === '16' ? '16ths' : '8ths',
                    load('woodshed.rhythmFeel') === 'swing' && load('woodshed.rhythmGrid') !== '16' && 'swing', bpm('woodshed.rhythmBpm')],
-    approach: () => [text('#apTypes .active'), text('#apQualities .active'), st.mode === 'practice' ? 'practice' : 'learn', bpm('woodshed.apBpm')],
+    approach: () => [text('#apTypes .active'), text('#apQualities .active'), bpm('woodshed.apBpm')],
     transcribe: () => [`${load('woodshed.transBars') || 4} bars`, text('#trKeys .active') && `in ${text('#trKeys .active')}`, bpm('woodshed.transBpm')],
   };
   parts.arpeggios = parts.scales;

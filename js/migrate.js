@@ -25,6 +25,12 @@
 // pick's pattern (`woodshed.scaleCustom`). Scale runs are NOT renamed —
 // an 'up' run was played up only; runPattern() counts it for 'linear'.
 //
+// 2026-12-13 — the mode left the program and the log (boss: learn /
+// practice / free isn't the exercise): program items lose their mode keys
+// (MODE_KEYS) and the mode words in their label, and items that become the
+// same setup merge; log marks keyed by row + mode ('cells:c1:learn') lose
+// the mode ('cells:c1'), the first mark kept where two meet.
+//
 // migrateLocal() rewrites this device once, at startup. upgradeEvent /
 // settingKey / upgradePath also run on everything that comes in — sync
 // files, backup files — so an old backup or a file written by a phone still
@@ -43,10 +49,40 @@ const KEYS = {
 };
 const FIELDS = { patternId: 'cellId', pattern: 'cell' };
 
+// The mode in a program item or a log row key (2026-12-13, above).
+const MODE_KEYS = ['woodshed.mode', 'woodshed.rhythmMode'];
+const MODE_WORDS = new Set(['learn', 'practice', 'free', 'pattern']);
+function programWithoutModes(v) {
+  let items;
+  try { items = JSON.parse(v); } catch { return v; }
+  if (!Array.isArray(items) || !items.some(it => MODE_KEYS.some(k => it?.setup && k in it.setup))) return v;
+  const out = [];
+  for (const it of items) {
+    const setup = Object.fromEntries(Object.entries(it.setup || {}).filter(([k]) => !MODE_KEYS.includes(k)));
+    const label = String(it.label || '').split(' · ').filter(p => !MODE_WORDS.has(p)).join(' · ');
+    if (!out.some(o => o.game === it.game && JSON.stringify(o.setup) === JSON.stringify(setup))) out.push({ ...it, label, setup });
+  }
+  return JSON.stringify(out);
+}
+function marksWithoutModes(v) {
+  let marks;
+  try { marks = JSON.parse(v); } catch { return v; }
+  if (!marks || typeof marks !== 'object') return v;
+  const out = {};
+  for (const [k, m] of Object.entries(marks)) {
+    const parts = k.split(':');
+    const key = /^(cells|approach|rhythm)$/.test(parts[0]) && MODE_WORDS.has(parts.at(-1)) ? parts.slice(0, -1).join(':') : k;
+    if (!(key in out)) out[key] = m;
+  }
+  return JSON.stringify(out) === JSON.stringify(marks) ? v : JSON.stringify(out);
+}
+
 // A settings key and its value under today's names.
 export const settingKey = k => KEYS[k] || k;
 export function settingValue(k, v) {
   const key = settingKey(k);
+  if (key === 'woodshed.program') return programWithoutModes(v);
+  if (key === 'woodshed.logMarks') return marksWithoutModes(v);
   if (key === 'woodshed.game') return v === 'patterns' ? 'cells' : v;
   if (key === 'woodshed.scaleExercise') {
     const m = /^(\w+)-(.+)$/.exec(v || '');
@@ -110,7 +146,7 @@ export async function migrateLocal() {
     }
     localStorage.removeItem('woodshed.latency');   // measured with the old click timing
     migrateGuides();
-    for (const k of ['woodshed.game', 'woodshed.scaleExercise', 'woodshed.scaleCustom']) {
+    for (const k of ['woodshed.game', 'woodshed.scaleExercise', 'woodshed.scaleCustom', 'woodshed.program', 'woodshed.logMarks']) {
       const v = localStorage.getItem(k);
       if (v !== null && settingValue(k, v) !== v) localStorage.setItem(k, settingValue(k, v));
     }

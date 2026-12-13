@@ -6,10 +6,13 @@
 //
 // One ROW per exercise, as each game defines one: Degrees a level, Scales
 // and Arpeggios a scale × pattern (Free takes left out — never judged),
-// Cells a cell in learn or practice, Approach a kind × quality × mode, Guide tones an exercise, Rhythm a grid
-// × mode. Each row: when it was last played, on how many days of the last
-// 30, and how its LAST session went (the latest round/session of it): the
-// share right or hit, and its tempo. Rows newest first.
+// Cells a cell, Approach a kind × quality, Guide tones an exercise, Rhythm
+// a grid. Not the mode (boss, 2026-12-13): learn and practice of one
+// exercise are one row; the last session's mode is said beside it, since
+// its % reads differently. Each row: when it was last played, on how many
+// days of the last 30, and how its LAST session went (the latest
+// round/session of it): the share right or hit, and its tempo. Rows
+// newest first.
 //
 // Two views (boss, 2026-12-12: "really crammed"): PROGRAM — just the
 // exercises on the program strip (program.js), in its order and numbers,
@@ -55,13 +58,13 @@ function rowOf(e) {
       return { key: `${e.game}:${e.scale}-${p}`, name: l ? `${l.num} · ${l.title} · ${l.name}` : `${e.scale} · ${p}` };
     }
     case 'cells':
-      return { key: `cells:${e.cellId}:${e.mode}`, name: `${e.cell?.name || 'A cell'} · ${e.mode}` };
+      return { key: `cells:${e.cellId}`, name: e.cell?.name || 'A cell' };
     case 'approach':
-      return { key: `approach:${e.approach}:${e.quality}:${e.mode}`, name: `${typeOf(e.approach).name} · ${QUALITY_NAME[e.quality]} · ${e.mode}` };
+      return { key: `approach:${e.approach}:${e.quality}`, name: `${typeOf(e.approach).name} · ${QUALITY_NAME[e.quality]}` };
     case 'guides':
       return { key: `guides:${e.guideId}`, name: e.guide?.name || 'An exercise' };
     case 'rhythm':
-      return { key: `rhythm:${e.grid}:${e.mode}`, name: `${e.grid === 16 ? '16ths' : '8ths'} · ${e.mode}` };
+      return { key: `rhythm:${e.grid}`, name: e.grid === 16 ? '16ths' : '8ths' };
     default:
       return null;
   }
@@ -92,14 +95,14 @@ export function buildLog(events, now = Date.now()) {
     const r = rowOf(e);
     if (!r) continue;
     const row = rows.get(r.key) || { key: r.key, game: e.game, name: r.name, last: 0, days: new Set(), byRound: new Map() };
-    if (e.t >= row.last) { row.last = e.t; row.name = r.name; row.lastRound = e.round; }
+    if (e.t >= row.last) { row.last = e.t; row.name = r.name; row.lastRound = e.round; row.mode = e.game === 'degrees' ? null : e.mode; }
     if (e.t >= now - RECENT_DAYS * DAY) row.days.add(new Date(e.t).toDateString());
     if (!row.byRound.has(e.round)) row.byRound.set(e.round, []);
     row.byRound.get(e.round).push(e);
     rows.set(r.key, row);
   }
   return [...rows.values()]
-    .map(r => ({ key: r.key, game: r.game, name: r.name, last: r.last, recentDays: r.days.size, session: tally(r.byRound.get(r.lastRound)) }))
+    .map(r => ({ key: r.key, game: r.game, name: r.name, last: r.last, mode: r.mode, recentDays: r.days.size, session: tally(r.byRound.get(r.lastRound)) }))
     .sort((a, b) => b.last - a.last);
 }
 
@@ -116,13 +119,13 @@ export function programRowKey({ game, setup: s }) {
       const l = scaleExercise(id, custom, game);
       return `${game}:${l.scale}-${l.pattern}`;
     }
-    case 'cells': return `cells:${s['woodshed.cellSel'] || cellLibrary()[0]?.id}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
+    case 'cells': return `cells:${s['woodshed.cellSel'] || cellLibrary()[0]?.id}`;
     case 'guides': return `guides:${s['woodshed.guideSel'] || PRESETS[0].id}`;
     case 'approach': {
       const t = typeOf(s['woodshed.apType']);
-      return `approach:${t.id}:${qualityFor(t, s['woodshed.apQuality'])}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
+      return `approach:${t.id}:${qualityFor(t, s['woodshed.apQuality'])}`;
     }
-    case 'rhythm': return `rhythm:${s['woodshed.rhythmGrid'] === '16' ? 16 : 8}:${s['woodshed.rhythmMode'] === 'pattern' ? 'pattern' : 'free'}`;
+    case 'rhythm': return `rhythm:${s['woodshed.rhythmGrid'] === '16' ? 16 : 8}`;
     default: return null;               // Transcribe: nothing logged
   }
 }
@@ -141,7 +144,7 @@ function rowHTML(r, m, num) {
   const pct = s?.of ? Math.round((100 * s.good) / s.of) : null;
   const tone = pct === null ? '' : pct >= 90 ? 'good' : pct >= 70 ? 'mid' : 'low';
   const when = !r.key ? 'nothing logged' : !r.last ? 'not played yet'
-    : `${ago(r.last)}${r.recentDays ? ` · ${r.recentDays} day${r.recentDays === 1 ? '' : 's'} in the last ${RECENT_DAYS}` : ''}`;
+    : `${ago(r.last)}${r.mode ? `, in ${r.mode}` : ''}${r.recentDays ? ` · ${r.recentDays} day${r.recentDays === 1 ? '' : 's'} in the last ${RECENT_DAYS}` : ''}`;
   return `<div class="logrow">` +
     `<div class="what"><b>${num ? `<i>${num}</i>` : ''}${esc(r.name)}</b><span>${GAME_NAME[r.game]} · ${when}</span></div>` +
     `<div class="how ${tone}">${pct === null ? '' : `${pct}%`}${s?.bpm ? `<small>${s.bpm} bpm</small>` : ''}</div>` +
@@ -161,7 +164,7 @@ function draw() {
     ? program.map((it, i) => {
       const key = programRowKey(it);
       const r = byKey.get(key);
-      // The chip's words name it (they say the mode and tempo it was saved at).
+      // The chip's words name it (with the tempo it was saved at).
       return rowHTML({ ...(r || {}), key, game: it.game, name: it.label }, m[key], i + 1);
     }).join('')
     : rows.length ? rows.map(r => rowHTML(r, m[r.key])).join('') : '<p class="dim">Nothing played yet.</p>';
