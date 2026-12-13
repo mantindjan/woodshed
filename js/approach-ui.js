@@ -67,8 +67,8 @@ function render() {
   msg.hidden = false;
   msg.innerHTML = (learn
     ? `<b>Learn</b> — on each chord, a half step ${type.dir < 0 ? 'below' : 'above'} on the beat before it, then the <b>${type.deg}</b> on beat 1, held. ` +
-      `${STAGES[stage]}× on each chord round the cycle of 4ths; the notes ahead are named.`
-    : `<b>Practice</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}. Tap the stage: note names ⇄ degrees.`) +
+      `${STAGES[stage]}× on each chord round the cycle of 4ths. Tap the stage: note names ⇄ degrees.`
+    : `<b>Practice</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}. Nothing shown ahead.`) +
     '<br><small>Start goes straight into a one-bar count-in; the first approach is on its beat 4.</small>';
 }
 

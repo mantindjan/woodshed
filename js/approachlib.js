@@ -5,7 +5,7 @@
 // approach", round the cycle). The cells runner plays it (cells.js: a LINE
 // with a pickup), with Cells' learn and practice: learn shows the two notes
 // ahead named and at their height, round the cycle of 4ths ×4/×2/×1;
-// practice: the other paths, ×1, the discs flat, labelled by name or degree.
+// practice is blind, the other paths, ×1. Learn's labels: note names or degrees.
 //
 // The kinds, each over the chords it suits (his list):
 //   root from below — every quality

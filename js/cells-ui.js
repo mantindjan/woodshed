@@ -64,9 +64,9 @@ function showCellSettings() {
   const msg = $('#cellMsg');
   msg.hidden = !p;
   msg.innerHTML = !p ? '' : cellMode() === 'learn'
-    ? `<b>Learn</b> — the cell there and back (a b c d c b), ${STAGES[stage]}× on each chord round the cycle of 4ths. Nothing is shown ahead: ` +
-      'play it from the top on each chord. A solid round (95 %) ticks the stage; pick fewer times per chord when you\'re ready.<br><small>Start goes straight into a one-bar count-in.</small>'
-    : `<b>Practice</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}. Tap the stage: note names ⇄ degrees.<br><small>Start goes straight into a one-bar count-in.</small>`;
+    ? `<b>Learn</b> — the cell there and back (a b c d c b), ${STAGES[stage]}× on each chord round the cycle of 4ths, the notes ahead at their height — tap the stage: note names ⇄ degrees. ` +
+      'Play it from the top on each chord. A solid round (95 %) ticks the stage; pick fewer times per chord when you\'re ready.<br><small>Start goes straight into a one-bar count-in.</small>'
+    : `<b>Practice</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}. Nothing shown ahead.<br><small>Start goes straight into a one-bar count-in.</small>`;
 }
 $('#cellCard').addEventListener('click', () => hooks.showTab('levels'));
 $$('[data-cell-back]').forEach(b => b.addEventListener('click', () => { backing = b.dataset.cellBack; save(CELL_BACK_KEY, backing); hooks.showSettings(); }));
