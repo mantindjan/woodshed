@@ -9,7 +9,7 @@ import { mountTempo } from './tempo.js';
 import { allEvents } from './events.js';
 import { initAudio, loadTrio } from './audio.js';
 import { squareStyle, ratingText } from './rating.js';
-import { startCells, stopCells, cellNote, cellsRunning, pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm } from './cells.js';
+import { startCells, stopCells, cellNote, cellsRunning, pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm, showLabelPicker } from './cells.js';
 import { EXERCISES, PRACTICE_EXERCISES, STAGES } from './celllib.js';
 import { TYPES, typeOf, qualityFor, approachLine, approachProgress, approachGrid, APPROACH_V } from './approachlib.js';
 
@@ -42,9 +42,8 @@ async function loadProgress() {
 
 // "3rd from below · C−7": what's on top of the stage and on the chips.
 const what = () => `${type.name} · ${QUALITY_NAME[quality]}`;
-// The two notes, by height: the target ringed, the approach a half step off.
-const topHTML = () => `<b>${what()}</b><span class="aptop">` +
-  (type.dir < 0 ? `<i>½ below</i> → <b>${type.deg}</b>` : `<i>½ above</i> → <b>${type.deg}</b>`) + '</span>';
+// On top of the stage: the exercise's name, nothing more (boss: "½ below" etc. looked bad).
+const topHTML = () => `<b>${what()}</b>`;
 
 function render() {
   $('#apTypes').innerHTML = TYPES.map(t => `<button data-ap-type="${t.id}" class="${t.id === type.id ? 'active' : ''}">${t.name}</button>`).join('');
@@ -60,6 +59,7 @@ function render() {
   $('#apExercises').innerHTML = PRACTICE_EXERCISES.map(id =>
     `<button data-ap-ex="${id}" class="${id === exercise ? 'active' : ''}">${EXERCISES[id].name}${progress.done.has(id) ? ' ✓' : ''}</button>`).join('');
   $$('[data-ap-back]').forEach(b => b.classList.toggle('active', b.dataset.apBack === backing));
+  showLabelPicker();
   if (cellsRunning()) return;
   $('#cellShow').innerHTML = topHTML();
   $('#cellTitle').textContent = learn ? `Cycle of 4ths · ×${STAGES[stage]}` : EXERCISES[exercise].name;
@@ -68,7 +68,7 @@ function render() {
   msg.innerHTML = (learn
     ? `<b>Learn</b> — on each chord, a half step ${type.dir < 0 ? 'below' : 'above'} on the beat before it, then the <b>${type.deg}</b> on beat 1, held. ` +
       `${STAGES[stage]}× on each chord round the cycle of 4ths; the notes ahead are named.`
-    : `<b>Practice</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}. Nothing shown ahead.`) +
+    : `<b>Practice</b> — the same, once on each chord, ${EXERCISES[exercise].name.toLowerCase()}. Tap the stage: note names ⇄ degrees.`) +
     '<br><small>Start goes straight into a one-bar count-in; the first approach is on its beat 4.</small>';
 }
 
@@ -104,7 +104,7 @@ async function showStats() {
 }
 function drawStats() {
   const rating = approachGrid(statEvents, type.id, quality);
-  const heads = [type.dir < 0 ? '½ below' : '½ above', type.deg];
+  const heads = [type.dir < 0 ? 'below' : 'above', type.deg];
   let h = `<div class="rm-grid" style="grid-template-columns: 28px repeat(2, 1fr)"><div></div>` +
     heads.map(x => `<div class="rm-head">${x}</div>`).join('');
   for (const [rk, label] of [['all', 'All'], ...NOTES.map((nm, k) => [String(k), nm])]) {

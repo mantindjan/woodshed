@@ -246,10 +246,8 @@
   body[data-game="cells"] .g-cells, body[data-game="guides"] .g-guides, body[data-game="rhythm"] .g-rhythm,
   body[data-game="transcribe"] .g-transcribe, body[data-game="approach"] .g-approach { display: flex; }
 
-  /* Approach (approachlib.js): Cells' stage; on top the kind, and "½ below → 3". */
-  .aptop { margin-left: 12px; font: 700 17px system-ui, sans-serif; color: var(--dim); }
-  .aptop b { color: #ffe2a8; font-size: 20px; }
-  .aptop i { font-style: normal; color: #ffe2a8; }
+  /* Approach (approachlib.js): Cells' stage, its name on top. */
+  .seg.cell-labels[hidden] { display: none; }
   #apTypes, #apQualities { display: flex; flex-wrap: wrap; gap: 4px; }
   #apTypes button, #apQualities button { padding: 4px 8px; font-size: 13px; }
   #apTypes button.active, #apQualities button.active { border-color: var(--brass); color: #ffe2a8; background: rgba(217,164,65,.16); }
@@ -873,6 +871,7 @@
           <button data-cell-stage="0">×4</button><button data-cell-stage="1">×2</button><button data-cell-stage="2">×1</button></div>
         <div class="chips" id="cellExercises"></div>
         <!-- Backing: the trio, drums + the root, or the click alone. -->
+        <div class="seg cell-labels" hidden><button data-cell-labels="names">Note names</button><button data-cell-labels="degrees">Degrees</button></div>
         <div class="seg" id="cellBacking"><button data-cell-back="click">Click</button><button data-cell-back="root">Root</button><button data-cell-back="band">Band</button></div>
         <div id="cellTempo"></div>
       </div>
@@ -897,6 +896,7 @@
         <div class="chips" id="apStages"><span class="label">Each chord</span>
           <button data-ap-stage="0">×4</button><button data-ap-stage="1">×2</button><button data-ap-stage="2">×1</button></div>
         <div class="chips" id="apExercises"></div>
+        <div class="seg cell-labels" hidden><button data-cell-labels="names">Note names</button><button data-cell-labels="degrees">Degrees</button></div>
         <div class="seg"><button data-ap-back="click">Click</button><button data-ap-back="root">Root</button><button data-ap-back="band">Band</button></div>
         <div id="apTempo"></div>
       </div>

@@ -8,7 +8,7 @@ import { mountTempo } from './tempo.js';
 import { allEvents } from './events.js';
 import { initAudio, loadTrio, playPreview } from './audio.js';
 import { squareStyle, ratingText, paneFigures } from './rating.js';
-import { startCells, stopCells, cellNote, cellsRunning, cellHTML, cellLine, esc, CELLS_V,
+import { startCells, stopCells, cellNote, cellsRunning, cellHTML, cellLine, esc, CELLS_V, showLabelPicker,
          pauseCells, resumeCells, restartCells, cellsPaused, setCellsBpm } from './cells.js';
 import { loadLibrary, saveCell, deleteCell, cellProgress, nearestOct, autoName, degreesText,
          CELL_DEGREES, EXERCISES, PRACTICE_EXERCISES, STAGES, CELL_NOTES, playedNotes, cellGrid, runRate, SOLID, noteSemis } from './celllib.js';
@@ -53,6 +53,7 @@ function showCellSettings() {
   const stage = cellStage;
   $$('[data-cell-stage]').forEach(b => b.classList.toggle('active', Number(b.dataset.cellStage) === stage));
   $$('[data-cell-back]').forEach(b => b.classList.toggle('active', b.dataset.cellBack === backing));
+  showLabelPicker();
   $('#cellExercises').innerHTML = PRACTICE_EXERCISES.map(id =>
     `<button data-cell-ex="${id}" class="${id === cellExercise ? 'active' : ''}">${EXERCISES[id].name}${prog?.done.has(id) ? ' ✓' : ''}</button>`).join('');
   if (cellsRunning()) return;
@@ -65,7 +66,7 @@ function showCellSettings() {
   msg.innerHTML = !p ? '' : cellMode() === 'learn'
     ? `<b>Learn</b> — the cell there and back (a b c d c b), ${STAGES[stage]}× on each chord round the cycle of 4ths. Nothing is shown ahead: ` +
       'play it from the top on each chord. A solid round (95 %) ticks the stage; pick fewer times per chord when you\'re ready.<br><small>Start goes straight into a one-bar count-in.</small>'
-    : `<b>Practice</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}.<br><small>Start goes straight into a one-bar count-in.</small>`;
+    : `<b>Practice</b> — the 4 notes once on each chord, ${EXERCISES[cellExercise].name.toLowerCase()}. Tap the stage: note names ⇄ degrees.<br><small>Start goes straight into a one-bar count-in.</small>`;
 }
 $('#cellCard').addEventListener('click', () => hooks.showTab('levels'));
 $$('[data-cell-back]').forEach(b => b.addEventListener('click', () => { backing = b.dataset.cellBack; save(CELL_BACK_KEY, backing); hooks.showSettings(); }));

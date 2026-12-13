@@ -1,7 +1,6 @@
 // Cells runner (I1; the Pattern game until 2026-09-27, see migrate.js):
-// play a 4-note cell from memory over chords going by. In practice the
-// stage shows no notes ahead (boss, 2026-09-26: "we want the player
-// to remember, to feel the cell"; learn shows them — below): chord symbols scroll toward a fixed
+// play a 4-note cell over chords going by. In practice the notes ahead
+// sit flat, labelled by name or degree (below): chord symbols scroll toward a fixed
 // now line along a staff: a line a beat (a note a beat), stronger where
 // each cell starts, thickest where the chord changes; after a clicked count-in a jazz trio plays the
 // changes — walking bass, drums, Rhodes comping (trio.js, audio.js).
@@ -10,7 +9,10 @@
 // LEARN (boss, 2026-12-12): the notes ahead ARE shown — each disc with its
 // written note name, placed higher or lower by the cell's shape (relative,
 // not a real staff) — so the fingers learn where the notes are. Practice
-// stays blind: the discs flat and nameless, "no guide, you just do it".
+// (2026-12-13) labels the discs too, flat (no heights): Note names or
+// Degrees, the player's pick — a tap on the stage swaps them (also a
+// switch in the pane, both games). Before that, practice was blind
+// ("we want the player to remember, to feel the cell", 2026-09-26).
 //
 // A ROUND = the exercise's keys in order (celllib.js EXERCISES; a fresh
 // shuffle each round for 'random'), the cell `reps` times on each chord,
@@ -38,6 +40,7 @@
 // The caller passes the line, the game and its event fields.
 
 import { pc, degreeLabel, NOTES } from './music.js';
+import { $$, load, save, hooks, cellMode } from './app.js';
 import { chordHTML } from './notation.js';
 import { initAudio, stopAll } from './audio.js';
 import { bandParts, scheduleBand } from './band.js';
@@ -55,6 +58,21 @@ const BEATS = 4;                 // the count-in (and the drums' phrase)
 export const CELLS_V = 3;         // the cells events' schema — v3: learn plays a b c d c b, `cellBeats` 6; v2: `cellBeats` (v1 runs: a cell per bar, 4)
 
 const $ = sel => document.querySelector(sel);
+
+// Practice's disc labels, Cells and Approach alike: 'names' | 'degrees'.
+const LABELS_KEY = 'woodshed.cellLabels';
+let labels = load(LABELS_KEY) === 'names' ? 'names' : 'degrees';
+const setLabels = v => { labels = v; save(LABELS_KEY, v); hooks.showSettings(); };
+// The pane's switch (one in each game's pane): shown in practice only.
+export function showLabelPicker() {
+  $$('.cell-labels').forEach(el => { el.hidden = cellMode() !== 'practice'; });
+  $$('[data-cell-labels]').forEach(b => b.classList.toggle('active', b.dataset.cellLabels === labels));
+}
+$$('[data-cell-labels]').forEach(b => b.addEventListener('click', () => setLabels(b.dataset.cellLabels)));
+// A tap on the stage swaps them (practice; not on Play again).
+document.querySelector('#view-cells .lane-wrap').addEventListener('click', e => {
+  if (cellMode() === 'practice' && !e.target.closest('button')) setLabels(labels === 'names' ? 'degrees' : 'names');
+});
 // Cell names are typed by the player: escape before they meet innerHTML.
 export const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -66,7 +84,7 @@ export const cellsRunning = () => s !== null;
 
 // A cell as a line: a note a beat.
 export const cellLine = cell => ({ quality: cell.quality, beats: cell.notes.length,
-  notes: cell.notes.map((n, j) => ({ at: j, semis: noteSemis(cell.quality, n), deg: n.deg })) });
+  notes: cell.notes.map((n, j) => ({ at: j, semis: noteSemis(cell.quality, n), deg: n.deg, label: degreeLabel(n.deg) })) });
 
 // The timeline of a run, pure (tests use it): count-in bar from `t0`, then
 // for each key, `reps` passes of the line (a cell is made one). Each
@@ -87,7 +105,7 @@ export function buildRun(line, keys, reps, bpm, t0) {
       const pass = i * reps + r;       // one play of the line over a chord
       line.notes.forEach((note, j) => {
         expected.push({ t: first + (pass * passBeats + note.at) * beat, pass, j, key, deg: note.deg, semis: note.semis,
-                        kind: note.kind, dur: note.dur || 1,
+                        kind: note.kind, dur: note.dur || 1, label: note.label ?? degreeLabel(note.deg),
                         pc: pc(key + note.semis), status: 'pending', off: null, wrongAt: null, hitAt: null });
       });
     }
@@ -417,7 +435,8 @@ function draw() {
   const lo = Math.min(...semis), hi = Math.max(...semis);
   const px = Math.min(LEARN_PX, LEARN_SPAN / Math.max(1, hi - lo));
   const y = e => (learn ? cy + ((lo + hi) / 2 - e.semis) * px : cy);
-  const rad = learn ? LEARN_R : 9;
+  const rad = LEARN_R;                    // every disc carries a label: learn names, practice names or degrees
+  const text = e => (learn || labels === 'names' ? NOTES[e.pc] : e.label);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = "700 13px 'WSymbols', system-ui, sans-serif";   // the bundled ♭ ♯ (a subset: letters fall through to system-ui)
@@ -443,8 +462,8 @@ function draw() {
     }
     g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2);
     if (e.status === 'pending') {
-      if (learn) { g.fillStyle = '#141414'; g.fill(); }   // the staff lines don't cut through the name
-      g.strokeStyle = learn ? 'rgba(255,226,168,.75)' : 'rgba(255,226,168,.45)'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = '#141414'; g.fill();   // the staff lines don't cut through the label
+      g.strokeStyle = 'rgba(255,226,168,.75)'; g.lineWidth = 1.5; g.stroke();
     } else {
       g.fillStyle = COLORS[e.status]; g.fill();
       if (e.status === 'hit') {
@@ -458,10 +477,8 @@ function draw() {
         }
       }
     }
-    if (learn) {
-      g.fillStyle = e.status === 'hit' ? '#1a1206' : e.status === 'pending' ? '#ffe2a8' : '#fff';
-      g.fillText(NOTES[e.pc], ex, ey + 1);
-    }
+    g.fillStyle = e.status === 'hit' ? '#1a1206' : e.status === 'pending' ? '#ffe2a8' : '#fff';
+    g.fillText(text(e), ex, ey + 1);
   }
   // The now line: taller, thicker, bright and glowing, so it stands apart
   // from the beat and chord lines (boss: "hard to distinguish").

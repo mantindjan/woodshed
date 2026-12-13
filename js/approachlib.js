@@ -5,7 +5,7 @@
 // approach", round the cycle). The cells runner plays it (cells.js: a LINE
 // with a pickup), with Cells' learn and practice: learn shows the two notes
 // ahead named and at their height, round the cycle of 4ths ×4/×2/×1;
-// practice is blind, the other paths, ×1.
+// practice: the other paths, ×1, the discs flat, labelled by name or degree.
 //
 // The kinds, each over the chords it suits (his list):
 //   root from below — every quality
@@ -15,7 +15,7 @@
 // Judged like a cell: the right pitch classes, the target a half step from
 // the approach (heights relative, any octave).
 
-import { DEG_SEMI, QUALITY_ORDER } from './music.js';
+import { DEG_SEMI, QUALITY_ORDER, pc } from './music.js';
 import { createRating, timedScore } from './rating.js';
 import { STAGES, SOLID, runRate } from './celllib.js';
 
@@ -32,12 +32,21 @@ export const typeOf = id => TYPES.find(t => t.id === id) || TYPES[0];
 export const qualityFor = (type, q) => (type.qualities.includes(q) ? q : type.qualities[0]);
 
 const BAR = 4;
+// A note's degree over the chord, as a jazz player names it: a chord tone
+// as itself (the 3 of a minor chord is "3"), else its tension or
+// alteration — the approach's label when degrees are shown.
+const CHROMATIC = ['1', '♭9', '9', '♯9', '3', '11', '♯11', '5', '♭13', '13', '♭7', '△7'];
+export function degreeOf(quality, semis) {
+  const s = pc(semis);
+  const tone = ['3', '5', '7'].find(d => DEG_SEMI[quality][d] === s);
+  return tone || CHROMATIC[s];
+}
 // The line over one chord (cells.js): the approach on the beat before it,
 // the target on its beat 1 for 3 beats.
 export function approachLine(type, quality) {
   const target = type.deg === '1' ? 0 : DEG_SEMI[quality][type.deg];
   return { quality, beats: BAR, notes: [
-    { at: -1, semis: target + type.dir, deg: 'a', kind: 'approach' },
+    { at: -1, semis: target + type.dir, deg: 'a', kind: 'approach', label: degreeOf(quality, target + type.dir) },
     { at: 0, semis: target, deg: type.deg, kind: 'target', dur: BAR - 1 },
   ] };
 }
