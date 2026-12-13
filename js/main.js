@@ -3,7 +3,8 @@
 // the run controls, and ⚙ (latency, sync, backup). Each game's own panel —
 // its Play settings, Levels and Stats — is a module of its own, all with
 // the same shape (UI below): degrees-ui.js, lanes-ui.js (scales and
-// arpeggios), cells-ui.js, guides-ui.js, rhythm-ui.js. Shared settings and helpers: app.js.
+// arpeggios), cells-ui.js, guides-ui.js, rhythm-ui.js, transcribe-ui.js (not a
+// game: the line played, written out). Shared settings and helpers: app.js.
 //
 // Pitch spaces: see music.js. Calibration stores the MIDI pitch class the
 // horn sends for a fingered written C; that one number converts both ways
@@ -21,14 +22,19 @@ import { lanesUI, isLane } from './lanes-ui.js';
 import { cellsUI } from './cells-ui.js';
 import { guidesUI } from './guides-ui.js';
 import { rhythmUI } from './rhythm-ui.js';
+import { transcribeUI } from './transcribe-ui.js';
 import { initProgram } from './program.js';
 import { toggleLog } from './log.js';
 
 // Each game's panel: render() draws its Play settings; canStart(); start();
 // showLevels(), showStats(); note(midi) while it runs; running(), stop();
 // the lane games and cells also paused(), pause(), resume(), restart();
-// optional onEnter() when switched to, onSync(res) after new data arrives.
-const UI = { degrees: degreesUI, scales: lanesUI, arpeggios: lanesUI, cells: cellsUI, guides: guidesUI, rhythm: rhythmUI };
+// optional onEnter() when switched to, onSync(res) after new data arrives,
+// release(midi) when the horn lets a note go (Transcribe: note lengths).
+const UI = { degrees: degreesUI, scales: lanesUI, arpeggios: lanesUI, cells: cellsUI, guides: guidesUI, rhythm: rhythmUI,
+             transcribe: transcribeUI };
+// Games that need the OCTAVE (a middle-C calibration), not just the pitch class.
+const needsOctave = game => isLane(game) || game === 'transcribe';
 const ui = () => UI[st.game];
 
 const statusEl = $('#status');
@@ -68,7 +74,7 @@ $$('button[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.
 function showHint() {
   if (calibrating) hintEl.textContent = 'Play middle C — the C in the third space of the staff.';
   else if (st.calib === null) hintEl.textContent = 'Not calibrated — tap Calibrate and play middle C.';
-  else if (isLane(st.game) && st.calibOffset === null) hintEl.textContent = `Recalibrate on middle C for ${st.game} — the octave matters.`;
+  else if (needsOctave(st.game) && st.calibOffset === null) hintEl.textContent = `Recalibrate on middle C for ${st.game} — the octave matters.`;
   else hintEl.textContent = 'Calibrated · redo after changing the horn’s voice.';
   showHornWarn();
 }
@@ -79,7 +85,7 @@ function showHornWarn() {
   const el = $('#hornWarn');
   const problem = statusEl.dataset.state !== 'connected' ? 'Horn not connected'
     : st.calib === null ? 'Horn not calibrated'
-    : isLane(st.game) && st.calibOffset === null ? `Recalibrate on middle C for ${st.game}` : '';
+    : needsOctave(st.game) && st.calibOffset === null ? `Recalibrate on middle C for ${st.game}` : '';
   el.hidden = !problem;
   el.textContent = problem ? `● ${problem} — fix in ⚙ ›` : '';
 }
@@ -99,6 +105,7 @@ function showSettings() {
   if (st.game === 'cells') cellsUI.render();
   if (st.game === 'guides') guidesUI.render();
   if (st.game === 'rhythm') rhythmUI.render();
+  if (st.game === 'transcribe') transcribeUI.render();
   startBtn.disabled = !ui().canStart();
   listenBtn.hidden = !isLane(st.game) || startBtn.hidden;   // startBtn is hidden while a game runs
   listenBtn.disabled = startBtn.disabled;
@@ -135,6 +142,9 @@ function onNote(midi) {
   else noteEl.innerHTML = noteHTML(writtenPc(midi, st.calib));
   ui().note(midi);
 }
+function onRelease(midi) {
+  if (!calibrating && !measuring()) ui().release?.(midi);
+}
 
 function onStatus({ state, names, error }) {
   const text = {
@@ -164,9 +174,9 @@ function showRunning(running) {
   $('#idle').hidden = running;
   startBtn.hidden = running;
   listenBtn.hidden = running || !isLane(st.game);
-  // The lane games and cells get play/pause · restart · stop (#scaleCtl
-  // serves them all); the degree drill a Stop.
-  const ctl = st.game !== 'degrees';
+  // The lane games, cells, guides and rhythm get play/pause · restart ·
+  // stop (#scaleCtl serves them all); the degree drill and Transcribe a Stop.
+  const ctl = st.game !== 'degrees' && st.game !== 'transcribe';
   stopBtn.hidden = !running || ctl;
   $('#scaleCtl').hidden = !running || !ctl;
   if (ctl) showPlayPause();
@@ -183,7 +193,7 @@ function begin(opts) {
   // Every game judges in written pitch, which needs calibration first; the
   // lane games also need the octave (a middle-C calibration). Listen too:
   // the line is played at the horn's pitch.
-  if (st.calib === null || (isLane(st.game) && st.calibOffset === null)) {
+  if (st.calib === null || (needsOctave(st.game) && st.calibOffset === null)) {
     showTab('horn');
     setCalibrating(true);
     backToPlay = true;
@@ -236,7 +246,7 @@ $$('[data-pick], [data-spick]').forEach(b => b.addEventListener('click', () => {
   st.pick = b.dataset.pick || b.dataset.spick; save(PICK_KEY, st.pick); lanesUI.clearRecap(); showSettings();
 }));
 calibBtn.addEventListener('click', () => setCalibrating(!calibrating));   // a second tap cancels
-connectBtn.addEventListener('click', () => connectMidi(onNote, onStatus));
+connectBtn.addEventListener('click', () => connectMidi(onNote, onStatus, onRelease));
 $('#hornWarn').addEventListener('click', () => showTab('horn'));
 
 // --- ⚙ Sync (A9) ---
@@ -343,7 +353,7 @@ showSettings();
 showTab('play');   // applies the stage for the remembered game
 showSyncStatus();
 ui().onEnter?.();  // lanes: the auto-tempo staircases; cells: progress
-connectMidi(onNote, onStatus);
+connectMidi(onNote, onStatus, onRelease);
 runSync();   // pull anything new, push anything pending (A9)
 
 // Offline support and fresh files after deploys; see sw.js.

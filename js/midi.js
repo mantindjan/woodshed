@@ -23,7 +23,10 @@ const BREATH_CC = 11;
 //   'failed'      (any other failure; error = Chrome's error text)
 //   'none'        (access granted, no input connected)
 //   'connected'   (names = input device names)
-export async function connectMidi(onNote, onStatus) {
+// onRelease(midiNumber) — the note last reported ended (its velocity-0
+// note-on: breath stopped). A legato change releases the OLD note just
+// after the new one starts: not reported, the new one is sounding.
+export async function connectMidi(onNote, onStatus, onRelease = () => {}) {
   if (!navigator.requestMIDIAccess) {
     onStatus({ state: 'unsupported', names: [] });
     return;
@@ -44,6 +47,8 @@ export async function connectMidi(onNote, onStatus) {
   let breathSeen = false;   // a horn that never sends CC 11 isn't gated
   let breathOpen = false;   // current breath has reached the threshold
   let pending = null;       // note sounding before the breath reached it
+  let sounding = null;      // the note last reported, until released
+  const report = n => { sounding = n; onNote(n); };
 
   function onMessage(e) {
     const [status, data1, data2] = e.data;
@@ -57,7 +62,7 @@ export async function connectMidi(onNote, onStatus) {
         pending = null;
       } else if (data2 >= BREATH_THRESHOLD && !breathOpen) {
         breathOpen = true;
-        if (pending !== null) onNote(pending);
+        if (pending !== null) report(pending);
         pending = null;
       }
       return;
@@ -69,9 +74,10 @@ export async function connectMidi(onNote, onStatus) {
     if (type !== 0x90) return;
     if (data2 === 0) {
       if (data1 === pending) pending = null;
+      if (data1 === sounding) { sounding = null; onRelease(data1); }
       return;
     }
-    if (breathOpen || !breathSeen) onNote(data1);
+    if (breathOpen || !breathSeen) report(data1);
     else pending = data1;   // latest note wins if fingers move before then
   }
 

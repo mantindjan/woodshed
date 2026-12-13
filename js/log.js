@@ -35,7 +35,7 @@ export const MARKS = ['learning', 'solid', 'moving on'];
 const WINDOW_DAYS = 180;          // what the phone keeps (sync.js WINDOW_DAYS)
 const RECENT_DAYS = 30;
 const DAY = 864e5;
-const GAME_NAME = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arpeggios', cells: 'Cells', guides: 'Guide tones', rhythm: 'Rhythm' };
+const GAME_NAME = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arpeggios', cells: 'Cells', guides: 'Guide tones', rhythm: 'Rhythm', transcribe: 'Transcribe' };
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const degText = d => (Array.isArray(d) ? d.map(degreeLabel).join(' ') : d || '');
@@ -116,7 +116,7 @@ export function programRowKey({ game, setup: s }) {
     case 'cells': return `cells:${s['woodshed.cellSel'] || cellLibrary()[0]?.id}:${s['woodshed.mode'] === 'practice' ? 'practice' : 'learn'}`;
     case 'guides': return `guides:${s['woodshed.guideSel'] || PRESETS[0].id}`;
     case 'rhythm': return `rhythm:${s['woodshed.rhythmGrid'] === '16' ? 16 : 8}:${s['woodshed.rhythmMode'] === 'pattern' ? 'pattern' : 'free'}`;
-    default: return null;
+    default: return null;               // Transcribe: nothing logged
   }
 }
 
@@ -133,7 +133,7 @@ function rowHTML(r, m, num) {
   const s = r.session;
   const pct = s?.of ? Math.round((100 * s.good) / s.of) : null;
   const tone = pct === null ? '' : pct >= 90 ? 'good' : pct >= 70 ? 'mid' : 'low';
-  const when = !r.last ? 'not played yet'
+  const when = !r.key ? 'nothing logged' : !r.last ? 'not played yet'
     : `${ago(r.last)}${r.recentDays ? ` · ${r.recentDays} day${r.recentDays === 1 ? '' : 's'} in the last ${RECENT_DAYS}` : ''}`;
   return `<div class="logrow">` +
     `<div class="what"><b>${num ? `<i>${num}</i>` : ''}${esc(r.name)}</b><span>${GAME_NAME[r.game]} · ${when}</span></div>` +

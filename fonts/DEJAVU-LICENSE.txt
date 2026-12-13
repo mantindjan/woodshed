@@ -1,4 +1,4 @@
-symbols.woff2 is a subset (glyphs ♭♯△) of DejaVu Serif Bold,
+symbols.woff2 is a subset (glyphs ♭♯△♮) of DejaVu Serif Bold,
 https://dejavu-fonts.github.io/ , converted to WOFF2 with fontTools.
 
 Fonts are (c) Bitstream (see below). DejaVu changes are in public domain.

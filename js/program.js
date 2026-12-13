@@ -31,8 +31,9 @@ export const SETUP_KEYS = {
   cells: [MODE_KEY, 'woodshed.cellSel', 'woodshed.cellEx', 'woodshed.cellStage', 'woodshed.cellBpm', 'woodshed.cellBacking'],
   guides: ['woodshed.guideSel', 'woodshed.guidePath', 'woodshed.guideBpm', 'woodshed.guideBacking', 'woodshed.guideNames'],
   rhythm: ['woodshed.rhythmGrid', 'woodshed.rhythmMode', 'woodshed.rhythmFeel', 'woodshed.rhythmPattern', 'woodshed.rhythmBass', 'woodshed.rhythmBpm'],
+  transcribe: ['woodshed.transBars', 'woodshed.transKey', 'woodshed.transNames', 'woodshed.transBpm'],
 };
-const GAME_SHORT = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arps', cells: 'Cells', guides: 'Guides', rhythm: 'Rhythm' };
+const GAME_SHORT = { degrees: 'Degrees', scales: 'Scales', arpeggios: 'Arps', cells: 'Cells', guides: 'Guides', rhythm: 'Rhythm', transcribe: 'Transcribe' };
 
 let items = loadJSON(PROGRAM_KEY, []);
 let editing = false;
@@ -54,6 +55,7 @@ function labelNow(game) {
     guides: () => [text('#guideCardName'), bpm('woodshed.guideBpm')],
     rhythm: () => [load('woodshed.rhythmGrid') === '16' ? '16ths' : '8ths', load('woodshed.rhythmMode') === 'pattern' ? 'pattern' : 'free',
                    load('woodshed.rhythmFeel') === 'swing' && load('woodshed.rhythmGrid') !== '16' && 'swing', bpm('woodshed.rhythmBpm')],
+    transcribe: () => [`${load('woodshed.transBars') || 4} bars`, text('#trKeys .active') && `in ${text('#trKeys .active')}`, bpm('woodshed.transBpm')],
   };
   parts.arpeggios = parts.scales;
   return parts[game]().filter(Boolean).join(' · ');
