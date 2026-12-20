@@ -1,9 +1,10 @@
 // Woodshed v2 — the shell (docs/v2.md): Program | Settings.
 //
 // Program: his list of exercises (program.js), dragged into order by the
-// grip, each opened to run it — a timer (down from its minutes, or up) and
-// the metronome — then, once the run stops, his own verdict: ✓ passed at
-// the tempo, or not yet, with an optional note. That's the journal entry.
+// grip, each opened to run it — the metronome's beat, big, and a timer
+// (down from its minutes, or up) in the corner, with pause — and his own
+// verdict, any time: ✓ passed at the tempo, or not yet, with an optional
+// note. That's the journal entry.
 // Settings: GitHub sync (the same repo and token as the old app — one
 // site, one localStorage) and the way back to the games.
 
@@ -17,7 +18,6 @@ import { MINUTES, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logRe
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const OPEN_KEY = 'woodshed.v2.open';           // the item open last (this device only)
-const MIN_RUN_S = 3;                           // shorter: a mis-tap, no verdict asked
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 let items = loadProgram();
@@ -73,13 +73,15 @@ const passLabel = () => (current()?.click ? `✓ Passed at ${tempo.get()}` : '�
 function renderItem() {
   const it = current();
   $('#pick').hidden = !!it;
-  for (const id of ['#itTop', '#itNotes', '#itStage', '#itStrip', '#itHist']) $(id).hidden = !it;
-  if (!it) { $('#verdict').hidden = true; return; }
+  for (const id of ['#itTop', '#itNotes', '#itStage', '#itStrip', '#verdict', '#itHist']) $(id).hidden = !it;
+  if (!it) return;
   $('#itTitle').textContent = it.title;
   $('#itNotes').textContent = it.notes;
   $('#tempo').hidden = !it.click;
   $('#noClick').hidden = it.click;
   $('#beats').hidden = !it.click;
+  $('#bigClock').hidden = it.click;
+  $('#clock').hidden = !it.click;
   if (!run) tempo.set(it.bpm, false);
   $('#pass').textContent = passLabel();
   showClock();
@@ -89,8 +91,8 @@ function renderItem() {
 }
 
 function open(id) {
-  if (run) stopRun(false);
-  $('#verdict').hidden = true;
+  if (run) stopRun();
+  lastSecs = 0;
   openId = id;
   try { localStorage.setItem(OPEN_KEY, id); } catch { /* blocked */ }
   document.body.classList.add('itemview');        // portrait: the exercise, full screen
@@ -98,72 +100,91 @@ function open(id) {
   renderItem();
 }
 
-// --- A run: the timer and (if on) the metronome, Start → Stop.
-let run = null;                                   // {t0, it, tick, wake}
-let lastSecs = 0;
+// --- A run: the timer and (if on) the metronome. Start → Pause / Stop;
+// paused, ▶ carries on (the click and the clock both hold).
+let run = null;                                   // {t0, acc, paused, it, tick, wake}
+let lastSecs = 0;                                 // the last run's length, for the journal
 const metro = createMetronome({ onBeat: b => {
-  $$('#beats i').forEach((el, i) => { el.classList.toggle('on', i === b); el.classList.toggle('one', i === 0); });
+  $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b));
 } });
 
+const elapsed = () => (run ? (run.acc + (run.paused ? 0 : performance.now() - run.t0)) / 1000 : lastSecs);
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// `held`: after a stop, the run's length stays up until the next start.
-function showClock(held = 0) {
+// The time: in the corner, small — or big on the stage for an item with
+// the metronome off (no beat lights to show there). A countdown says what's
+// left; a count-up, how long.
+function showClock(text) {
   const it = current();
   if (!it) return;
-  const secs = run ? (performance.now() - run.t0) / 1000 : held;
-  const clock = $('#clock');
-  clock.classList.toggle('done', false);
-  clock.innerHTML = it.minutes
-    ? `${fmt(Math.max(0, it.minutes * 60 - secs))}<small>of ${it.minutes}:00</small>`
-    : fmt(secs);
+  const secs = elapsed();
+  const t = text || (it.minutes ? `${fmt(Math.max(0, it.minutes * 60 - secs))} left` : fmt(secs));
+  $('#clock').textContent = t;
+  $('#bigClock').textContent = t;
+}
+
+function showControls() {
+  $('#go').textContent = !run ? '▶ Start' : run.paused ? '▶ Go on' : '⏸ Pause';
+  $('#go').classList.toggle('running', !!run && !run.paused);
+  $('#stop').hidden = !run;
+  $('#itEdit').disabled = !!run;
 }
 
 async function startRun() {
   const it = current();
   if (!it) return;
-  $('#verdict').hidden = true;
-  run = { t0: performance.now(), it };
+  lastSecs = 0;
+  run = { t0: performance.now(), acc: 0, paused: false, it };
   if (it.click) metro.start(tempo.get());
   run.tick = setInterval(() => {
     showClock();
-    if (it.minutes && performance.now() - run.t0 >= it.minutes * 60000) stopRun(true, true);
+    if (it.minutes && elapsed() >= it.minutes * 60) stopRun(true);
   }, 200);
-  $('#go').textContent = '■ Stop';
-  $('#go').classList.add('stop');
-  $('#itEdit').disabled = true;
+  showControls();
   // Keep the screen on while practising (not every browser has it).
   try { run.wake = await navigator.wakeLock?.request('screen'); } catch { /* refused: fine */ }
 }
 
-// Stop. `ask`: offer the verdict (a real run, not a switch to another item).
-// `ended`: the countdown ran out — a ping says so.
-function stopRun(ask = true, ended = false) {
+function pauseRun() {
+  run.acc += performance.now() - run.t0;
+  run.paused = true;
+  metro.stop();
+  $$('#beats i').forEach(el => el.classList.remove('on'));
+  showClock();
+  showControls();
+}
+
+function resumeRun() {
+  run.t0 = performance.now();
+  run.paused = false;
+  if (run.it.click) metro.start(tempo.get());
+  showControls();
+}
+
+// Stop. `ended`: the countdown ran out — a ping and "Time" say so.
+function stopRun(ended = false) {
   if (!run) return;
-  const secs = (performance.now() - run.t0) / 1000;
+  const secs = elapsed();
   clearInterval(run.tick);
   metro.stop();
   run.wake?.release().catch(() => {});
   run = null;
-  $$('#beats i').forEach(el => el.classList.remove('on'));
-  $('#go').textContent = '▶ Start';
-  $('#go').classList.remove('stop');
-  $('#itEdit').disabled = false;
-  if (ended) { playPing(0); $('#clock').classList.add('done'); $('#clock').innerHTML = 'Time'; }
-  else showClock(secs);
   lastSecs = secs;
-  if (ask && secs >= MIN_RUN_S) {
-    $('#note').value = '';
-    $('#verdict').hidden = false;
-  }
+  $$('#beats i').forEach(el => el.classList.remove('on'));
+  showControls();
+  if (ended) playPing(0);
+  showClock(ended ? 'Time' : '');
 }
 
-$('#go').addEventListener('click', () => (run ? stopRun() : startRun()));
+$('#go').addEventListener('click', () => (!run ? startRun() : run.paused ? resumeRun() : pauseRun()));
+$('#stop').addEventListener('click', () => stopRun());
 
+// His verdict, any time — mid-run, after it, without one: passed at the
+// tempo on screen, or not yet. Several in a row (140 ✓, then 150) is fine.
 async function verdict(pass) {
   const it = current();
   if (!it) return;
-  $('#verdict').hidden = true;
-  await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: lastSecs, note: $('#note').value.trim() });
+  await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim() });
+  $('#note').value = '';
   results = await journal();
   renderList();
   renderItem();
@@ -171,7 +192,6 @@ async function verdict(pass) {
 }
 $('#pass').addEventListener('click', () => verdict(true));
 $('#notYet').addEventListener('click', () => verdict(false));
-$('#skip').addEventListener('click', () => { $('#verdict').hidden = true; });
 
 // --- Tapping and dragging rows.
 $('#items').addEventListener('click', e => {

@@ -74,16 +74,17 @@
   #back { display: none; }
   .notes { font-size: 13px; color: #aaa; white-space: pre-wrap; max-height: 5.6em; overflow-y: auto; flex: none; }
   .notes:empty { display: none; }
+  /* The time, small, in the corner (boss, 2026-12-20: not the centre). */
+  #clock { font: 700 15px/1 system-ui, sans-serif; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* The stage: what the exercise shows. v1 items have no visual of their
-     own, so it's the timer, big, and the beat. */
-  .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
-  #clock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-  #clock small { font: 400 14px system-ui, sans-serif; color: var(--dim); margin-left: 6px; }
-  #clock.done { color: var(--gold); }
-  .beats { display: flex; gap: 8px; }
-  .beats i { width: 10px; height: 10px; border-radius: 50%; background: #333; }
-  .beats i.on { background: var(--brass); box-shadow: 0 0 8px var(--brass); }
-  .beats i.on.one { background: var(--gold); }
+     own: the beat, four big lights (beat 1 gold); with the metronome off,
+     the time instead, big. */
+  .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .beats { display: flex; gap: clamp(14px, 5vw, 34px); }
+  .beats i { width: clamp(30px, 9vmin, 64px); aspect-ratio: 1; border-radius: 50%; background: #262626; transition: background .05s; }
+  .beats i.on { background: var(--brass); box-shadow: 0 0 22px var(--brass); }
+  .beats i:first-child.on { background: var(--gold); box-shadow: 0 0 26px var(--gold); }
+  #bigClock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   /* The strip: tempo (the old app's control) · Start/Stop. */
   .strip { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; flex: none; }
   .strip .tempo { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 8px; align-items: center; }
@@ -100,14 +101,14 @@
   .nudge button { flex: 1; padding: 3px 0; font-size: 12px; color: var(--brass); }
   .noclick { flex: 1; font-size: 13px; color: var(--dim); }
   #go { flex: none; background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; padding: 12px 18px; min-width: 104px; }
-  #go.stop { background: #2a2a2a; color: var(--gold); }
+  #go.running { background: #2a2a2a; color: var(--gold); }
+  #stop { flex: none; padding: 12px 14px; color: var(--dim); }
   /* The verdict: only after a run. */
-  .verdict { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; flex: none; }
+  .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
   .verdict input { grid-column: 1 / -1; padding: 6px 10px; font-size: 14px; }
   .verdict button { padding: 10px 0; font-weight: 700; }
   #pass { color: var(--gold); border-color: var(--brass); }
   #notYet { color: var(--amber); }
-  #skip { padding: 10px 12px; color: var(--dim); font-weight: 400; }
   .hist { font-size: 12px; color: var(--dim); display: flex; gap: 12px; flex-wrap: wrap; flex: none; min-height: 1.4em; }
   .hist b { color: var(--gold); font-weight: 600; } .hist em { font-style: normal; color: var(--amber); }
   .pick { margin: auto; color: var(--dim); font-size: 14px; }
@@ -134,15 +135,16 @@
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
-    #programView { grid-template-columns: 1fr; }
+    #programView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
     body:not(.itemview) #item { display: none; }
     body.itemview .list { display: none; }
     .item { border-left: none; padding-left: 0; gap: 12px; }
     #back { display: inline-block; }
-    #clock { font-size: 88px; }
+    #bigClock { font-size: 88px; }
     .strip { flex-wrap: wrap; padding: 10px; }
     .strip .tempo { flex-basis: 100%; }
     #go { flex: 1; padding: 16px; font-size: 17px; }
+    #stop { padding: 16px; }
     .verdict button { padding: 16px 0; font-size: 16px; }
   }
 </style>
@@ -165,20 +167,21 @@
     </section>
     <section class="item" id="item">
       <div class="pick" id="pick">Pick an exercise, or add one.</div>
-      <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><button id="itEdit" aria-label="Edit">✎</button></div>
+      <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><div id="clock"></div><button id="itEdit" aria-label="Edit">✎</button></div>
       <div class="notes" id="itNotes"></div>
       <div class="stage" id="itStage">
-        <div id="clock"></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+        <div id="bigClock"></div>
       </div>
       <div class="strip" id="itStrip">
         <div id="tempo"></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>
+        <button id="stop" hidden>■ Stop</button>
         <button id="go">▶ Start</button>
       </div>
-      <div class="verdict" id="verdict" hidden>
+      <div class="verdict" id="verdict">
         <input id="note" placeholder="A note for today (optional)" maxlength="200">
-        <button id="pass">✓ Passed</button><button id="notYet">Not yet</button><button id="skip" aria-label="Don't log">✕</button>
+        <button id="pass">✓ Passed</button><button id="notYet">Not yet</button>
       </div>
       <div class="hist" id="itHist"></div>
     </section>
