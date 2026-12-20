@@ -250,6 +250,8 @@ function drawCue() {
   $('#itOpts').hidden = !cue && current()?.kind !== 'metronome';
   $('#itStage').classList.toggle('has-cue', !!cue);
   $('#nextKey').hidden = $('#cueCount').hidden = !cue || cue.ex.advance !== 'tap';
+  $('#showNext').hidden = !cue || cue.ex.advance !== 'bar';            // only where the chords move with the bars
+  $('#showNext').classList.toggle('on', showNext);
   $('#droneSel').hidden = !cue;
   if (!cue) return;
   const n = cue.steps.length;
@@ -272,6 +274,17 @@ function advanceStep() {
 // "Next ›": on at once; the drone follows from the next bar's 1 (never a
 // second chord struck over the one ringing — boss, 2026-12-20: the chords
 // "overlap or sound for too long").
+// "Show next" (boss, 2026-12-20): the coming chord on the last beat, or
+// never — one setting for every exercise, on by default.
+const SHOW_NEXT_KEY = 'woodshed.v2.showNext';
+let showNext = (() => { try { return localStorage.getItem(SHOW_NEXT_KEY) !== '0'; } catch { return true; } })();
+$('#showNext').addEventListener('click', () => {
+  showNext = !showNext;
+  try { localStorage.setItem(SHOW_NEXT_KEY, showNext ? '1' : '0'); } catch { /* private mode: this session only */ }
+  $('#showNext').classList.toggle('on', showNext);
+  if (!showNext) $('#itStage').classList.remove('next-on');
+});
+
 function tapNext() {
   if (!cue || cue.ex.advance !== 'tap') return;
   advanceStep();
@@ -344,7 +357,14 @@ let timeUp = false;                               // the countdown ran out: "Tim
 // Rhodes' release (τ 60 ms) has mostly died by then.
 const chordGap = barSec => Math.min(0.25, Math.max(0.1, barSec * 0.08));
 const metro = createMetronome({
-  onBeat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
+  // Each beat as heard: its light; on the last beat before the cue moves
+  // on, the next chord shows (small, at the left) if he wants it — gone
+  // again on the 1.
+  onBeat: b => {
+    $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b));
+    const last = run && b === (run.it.bpb || 4) - 1 && cue?.ex.advance === 'bar' && run.barN + 1 >= (cue.ex.bars || 1);
+    $('#itStage').classList.toggle('next-on', !!last && showNext);
+  },
   // Each bar's 1, as scheduled: a bar-by-bar cue moves on (not the first
   // bar after Start or Go on — that one plays what's on screen; then every
   // `bars` bars), shown when it's heard; the drone is struck with the click.
@@ -423,6 +443,7 @@ function pauseRun() {
   run.paused = true;
   metro.stop();
   $$('#beats i').forEach(el => el.classList.remove('on'));
+  $('#itStage').classList.remove('next-on');
   showClock();
   showControls();
 }
@@ -449,6 +470,7 @@ function stopRun(ended = false) {
   if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => e && reload());
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
+  $('#itStage').classList.remove('next-on');
   showControls();
   timeUp = ended;
   if (ended) playPing(0);

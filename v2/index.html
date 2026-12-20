@@ -98,16 +98,27 @@
   #bigClock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   /* The cue (library.js cueHTML): the key, the chord, chord + degree — big,
      in the Real Book hand; with a cue the beat lights shrink under it. */
-  .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; user-select: none; }
+  .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; user-select: none; align-self: stretch; }
   .stage { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* a tap pauses / carries on */
   .cue-big { font-size: clamp(48px, 14vmin, 150px); line-height: 1; color: var(--ink); white-space: nowrap; }
   .cue-sub { font-size: 13px; color: var(--dim); letter-spacing: .03em; }
-  .cue-row { display: flex; align-items: center; gap: 26px; }
-  .cue-next { display: flex; flex-direction: column; align-items: center; color: #777; font-size: clamp(30px, 8vmin, 56px); }
+  /* One chord to look at (boss, 2026-12-20: two side by side confused which
+     to read): the chord centred over the beat lights; the next one, small,
+     at the stage's left edge, only from the last beat before it comes
+     (main.js sets .next-on on the stage) and only if "Show next" is on. */
+  .cue-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 18px; width: 100%; }
+  .cue-row > .cue-big { grid-column: 2; grid-row: 1; }
+  .cue-row > .cue-deg { grid-column: 3; grid-row: 1; justify-self: start; }
+  .cue-next { grid-column: 1; grid-row: 1; justify-self: start; padding-left: 4px;
+              display: flex; flex-direction: column; align-items: center; color: #8a8a8a; font-size: clamp(26px, 7vmin, 48px);
+              visibility: hidden; opacity: 0; transition: opacity .08s; }
+  .stage.next-on .cue-next { visibility: visible; opacity: 1; }
+  #showNext { padding: 5px 8px; color: var(--dim); }
+  #showNext.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
   .cue-next > span { font: 10px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--brass); color: var(--bg);
              display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
-  .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; font-size: 12px; color: var(--dim); flex: none; }
+  .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dim); flex: none; }
   .cue-done { font: 800 30px/1.2 system-ui, sans-serif; color: var(--gold); text-align: center; }
   .cue-done small { display: block; font: 400 13px system-ui, sans-serif; color: var(--dim); }
   .stage { overflow: hidden; }
@@ -258,7 +269,7 @@
   #edEx, #edPath { font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
   #ceListen { color: var(--gold); border-color: var(--brass); }
   #timerSel { flex: none; font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 5px 4px; }
-  #listenBtn { padding: 5px 10px; color: var(--gold); border-color: var(--brass); }
+  #listenBtn { padding: 5px 8px; color: var(--gold); border-color: var(--brass); }
   #toolsView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; min-height: 0; height: 100%; }
   #toolList { list-style: none; margin: 0; padding: 0; }
   #edCell { align-self: flex-start; padding: 5px 12px; font-size: 13px; color: var(--gold); border-color: var(--brass); }
@@ -362,7 +373,7 @@
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <div class="strip" id="itStrip">
         <div id="tempo"></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>
