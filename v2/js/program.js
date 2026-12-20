@@ -1,8 +1,15 @@
 // Woodshed v2 — the program and the journal (docs/v2.md).
 //
-// The program: the list of exercises he's on, in his order — free items he
-// typed (title, notes, timer, metronome, goal tempo), or a library exercise
-// added with ★ (`ex` = its id, library.js; its title is the exercise's).
+// The program: the list of exercises he's on, in his order. Five KINDS
+// (boss, 2026-12-20: "to accommodate any form of musical exercise"):
+//   free       a name and a description — nothing plays
+//   metronome  + the click (and its tempo)
+//   drone      + a root or chord on a key he picks, under the click
+//   sequence   + the drone moving along a key path (cycle of 4ths …), a
+//              chord every `bars` bars
+//   library    an exercise of the library (`ex` = its id, library.js; its
+//              title is the exercise's), added from here or with ☆
+// How long he plays is chosen at Start (the timer), not part of the item.
 // Results are logged under the exercise's id when there is one (`logKey`),
 // so the same exercise has one history however it was opened. Kept in
 // localStorage under `woodshed.v2.program` and synced both ways as
@@ -22,24 +29,38 @@ export const PROGRAM_KEY = 'woodshed.v2.program';
 export const GAME = 'v2';
 const EVENT_V = 1;
 
-// Timer lengths offered in the editor, minutes; 0 = count up, no end.
+// Timer lengths offered at Start, minutes; 0 = count up, no end.
 export const MINUTES = [0, 5, 10, 15, 20, 30];
+export const KINDS = ['free', 'metronome', 'drone', 'sequence', 'library'];
+export const KIND_NAME = { free: 'Free', metronome: 'Metronome', drone: 'Drone', sequence: 'Drone sequence', library: 'From the library' };
+const QUALITIES = ['maj7', '7', 'm7', 'm7b5'];
+const PATHS = ['cycle4', 'cycle5', 'chromUp', 'chromDown', 'wholeUp', 'wholeDown', 'minor3Down', 'random'];
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // An item with every field set, from whatever was stored (older or partial).
+// Items saved before kinds (2026-12-20) read as: linked → library, the
+// metronome off → free, else metronome.
 export function normalise(it) {
-  const linked = it.ex ? { ex: String(it.ex), path: it.path || null, drone: it.drone || 'none' } : {};
-  return {
-    ...linked,
+  const kind = KINDS.includes(it.kind) ? it.kind : it.ex ? 'library' : it.click === false ? 'free' : 'metronome';
+  const base = {
+    kind,
     id: it.id || newId(),
     title: String(it.title || 'Untitled'),
     notes: String(it.notes || ''),
-    minutes: MINUTES.includes(Number(it.minutes)) ? Number(it.minutes) : 0,
-    click: it.click !== false,
+    click: kind !== 'free',
     bpm: Math.max(30, Math.min(300, Math.round(Number(it.bpm) || 80))),
     goal: Number(it.goal) > 0 ? Math.round(Number(it.goal)) : null,
+    bpb: [2, 3, 4, 5, 6, 7].includes(Number(it.bpb)) ? Number(it.bpb) : 4,
   };
+  if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none' };
+  if (kind === 'drone' || kind === 'sequence') {
+    return { ...base, key: Number.isInteger(it.key) && it.key >= 0 && it.key < 12 ? it.key : 0,
+             quality: QUALITIES.includes(it.quality) ? it.quality : '7',
+             drone: ['root', 'chord', 'none'].includes(it.drone) ? it.drone : 'chord',
+             ...(kind === 'sequence' ? { path: PATHS.includes(it.path) ? it.path : 'cycle4', bars: [1, 2, 4].includes(Number(it.bars)) ? Number(it.bars) : 1 } : {}) };
+  }
+  return base;
 }
 
 export function loadProgram() {

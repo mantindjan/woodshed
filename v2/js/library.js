@@ -146,10 +146,11 @@ export function setExercises(setId, lib) {
 }
 
 // The run settings of a library exercise (its own, kept in the library).
+// (How long he plays is chosen at Start, not kept here.)
 export const DEFAULT_PATH = 'cycle4';
 export function settingsOf(lib, id) {
   const s = lib.settings[id] || {};
-  return { bpm: Number(s.bpm) || 80, goal: Number(s.goal) || null, minutes: Number(s.minutes) || 0,
+  return { bpm: Number(s.bpm) || 80, goal: Number(s.goal) || null,
            path: TEST_PATHS.includes(s.path) ? s.path : DEFAULT_PATH, notes: String(s.notes || ''),
            drone: DRONES.includes(s.drone) ? s.drone : 'none' };
 }
@@ -193,7 +194,18 @@ export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toStr
 // `cueSteps` gives one pass, `cueHTML` one step.
 //   tap  (scales, arpeggios): one key per step, "Next key ›" moves on.
 //   bar  (degrees, approach): a new step every bar on the click.
+// The cue of a program item of kind drone/sequence (or a Tools item):
+// an exercise-like object for cueSteps / cueHTML / droneOf.
+//   drone     one key, held: no stepping
+//   sequence  the key path, a chord every `bars` bars
+export function itemCue(it) {
+  if (it.kind === 'drone') return { set: 'drone', key: it.key, quality: it.quality, showChord: it.drone === 'chord', advance: 'none' };
+  if (it.kind === 'sequence') return { set: 'sequence', quality: it.quality, showChord: it.drone !== 'root', advance: 'bar', bars: it.bars };
+  return null;
+}
+
 export function cueSteps(ex, path, prevLast = null) {
+  if (ex.set === 'drone') return [{ key: ex.key }];
   if (ex.set === 'degrees') {
     // 12 questions: a random root, a cell of the level (never the same
     // degree twice in a row when the level has several).
@@ -213,6 +225,11 @@ export function cueSteps(ex, path, prevLast = null) {
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)
 export function cueHTML(ex, step, next) {
+  if (ex.set === 'drone' || ex.set === 'sequence') {
+    const sym = k => (ex.showChord ? chordHTML(k, ex.quality) : noteHTML(k));
+    return `<div class="cue-row"><div class="cue-big">${sym(step.key)}</div>` +
+      (next ? `<div class="cue-next"><span>next</span><div>${sym(next.key)}</div></div>` : '') + '</div>';
+  }
   // Cells: the chord, the next one, and the cell's degrees (small) — he
   // plays it from memory, the degrees are there for a glance.
   if (ex.set === 'cells')

@@ -38,8 +38,9 @@
   .brand small { font: 600 10px/1 system-ui, sans-serif; color: var(--brass); border: 1px solid var(--brass);
                  border-radius: 6px; padding: 1px 4px; margin-left: 5px; vertical-align: 2px; }
   .tabs { display: flex; gap: 2px; background: #1b1b1b; border-radius: 10px; padding: 3px; margin-left: auto; }
-  .tabs button { border: none; padding: 6px 12px; font-size: 13px; color: var(--dim); }
-  .tabs button.active { background: #2a2a2a; color: var(--ink); }
+  /* The tabs are icons (boss, 2026-12-20), named by their title/aria-label. */
+  .tabs button { border: none; padding: 5px 12px; color: var(--dim); display: flex; align-items: center; }
+  .tabs button.active { background: #2a2a2a; color: var(--gold); }
 
   .view { min-height: 0; }
   /* List | exercise: the Program, and a set of the library. */
@@ -106,7 +107,7 @@
   .stage.has-cue .beats { gap: 12px; }
   .stage.has-cue .beats i { width: clamp(12px, 3vmin, 20px); }
   #nextKey { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
-  .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; max-width: 116px; }
+  .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 4px; max-width: 112px; }
   .cue-cell { font-size: 14px; color: var(--dim); letter-spacing: .12em; }
   #itStar { padding: 2px 10px; font-size: 18px; line-height: 1.2; color: var(--gold); border-color: var(--brass); }
   #itStar:disabled { opacity: .6; color: var(--dim); border-color: var(--line); }
@@ -242,6 +243,15 @@
   .actions { display: flex; gap: 8px; margin-top: 4px; }
   .actions .save { background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; flex: 1; }
   .actions .del { color: #d65a5a; }
+  .kinds button { padding: 7px 12px; }
+  .keys button { min-width: 38px; padding: 5px 0; }
+  .edgroup { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  #edEx, #edPath { font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  #ceListen { color: var(--gold); border-color: var(--brass); }
+  #timerSel { flex: none; font: inherit; font-size: 12px; color: var(--dim); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px; }
+  #listenBtn { padding: 5px 10px; color: var(--gold); border-color: var(--brass); }
+  #toolsView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; min-height: 0; height: 100%; }
+  #toolList { list-style: none; margin: 0; padding: 0; }
   #edCell { align-self: flex-start; padding: 5px 12px; font-size: 13px; color: var(--gold); border-color: var(--brass); }
   .cenotes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .ceslot { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; }
@@ -251,10 +261,10 @@
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
-    #programView, #setView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
+    #programView, #setView, #toolsView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
     .tiles { grid-template-columns: 1fr 1fr; }
     .tile { min-height: 130px; padding: 12px; }
-    .tabs button { padding: 6px 8px; }
+    .tabs button { padding: 5px 10px; }
     .brand small { display: none; }               /* room for the four tabs */
     .verdict { grid-template-columns: 1fr 1fr; }
     .verdict input { grid-column: 1 / -1; }
@@ -279,10 +289,11 @@
   <header>
     <div class="brand">Woodshed<small>v2</small></div>
     <nav class="tabs">
-      <button data-tab="program" class="active">Program</button>
-      <button data-tab="exercises">Exercises</button>
-      <button data-tab="journal">Journal</button>
-      <button data-tab="settings" aria-label="Settings" title="Settings">⚙</button>
+      <button data-tab="program" class="active" aria-label="Program" title="Program"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></button>
+      <button data-tab="exercises" aria-label="Exercises" title="Exercises"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
+      <button data-tab="journal" aria-label="Journal" title="Journal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/><circle cx="9" cy="10" r=".6"/><circle cx="13" cy="13" r=".6"/></svg></button>
+      <button data-tab="tools" aria-label="Tools" title="Tools"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8z"/></svg></button>
+      <button data-tab="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </nav>
   </header>
 
@@ -294,12 +305,12 @@
     </section>
     <section class="item" id="item">
       <div class="pick" id="pick">Pick an exercise, or add one.</div>
-      <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><div id="clock"></div><button id="itEdit" aria-label="Edit">✎</button></div>
+      <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><select id="timerSel" aria-label="How long" title="How long — picked at Start"></select><div id="clock"></div><button id="itEdit" aria-label="Edit">✎</button></div>
       <div class="notes" id="itNotes"></div>
       <div class="stage" id="itStage">
         <div class="cue" id="cue" hidden></div>
-        <!-- Under the cue: the key path, where it's at, Next key ›, ☆ into the program. -->
-        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="droneSel" aria-label="Drone"></select><span id="cueCount"></span><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+        <!-- Under the cue: what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
+        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
         <div id="bigClock"></div>
       </div>
@@ -336,6 +347,13 @@
     <div id="jBody"></div>
   </main>
 
+  <main class="view" id="toolsView" hidden>
+    <section class="list">
+      <div class="listhead"><div class="label">Tools</div></div>
+      <ol id="toolList" class="xlist"></ol>
+    </section>
+  </main>
+
   <main class="view" id="settingsView" hidden>
     <h2>Sync</h2>
     <div class="small-note">The same GitHub repo and token as the games — set once, here or there. The program goes to <code>v2/program.json</code>, the results to <code>v2/&lt;day&gt;.json</code>.</div>
@@ -353,15 +371,18 @@
 <dialog id="editor">
   <form method="dialog" id="edForm">
     <h2 id="edHead">New exercise</h2>
-    <input id="edTitle" placeholder="What — e.g. Long tones, low B♭ to high F" maxlength="80" required>
+    <div id="edKindRow"><div class="chips kinds" id="edKind"></div><div class="small-note" id="edKindWhat"></div></div>
+    <div id="edLibRow" class="edgroup"><div class="chips" id="edSet"></div><select id="edEx" aria-label="Exercise"></select></div>
+    <input id="edTitle" placeholder="Name" maxlength="80">
     <button type="button" id="edCell" hidden>Edit the cell's notes ›</button>
-    <textarea id="edNotes" placeholder="How — notes to yourself (optional)" maxlength="1000"></textarea>
-    <div class="label">Timer</div>
-    <div class="chips" id="edMinutes"></div>
-    <div class="two">
-      <div id="edClickRow"><div class="label">Metronome</div><div class="chips" id="edClick"><button type="button" data-click="1">On</button><button type="button" data-click="0">Off</button></div></div>
-      <div><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
+    <textarea id="edNotes" placeholder="Description — notes to yourself (optional)" maxlength="1000"></textarea>
+    <div id="edDroneRow" class="edgroup">
+      <div id="edKeyRow"><div class="label">Key</div><div class="chips keys" id="edKey"></div></div>
+      <div id="edSeqRow"><div class="label">Key path</div><div class="fieldrow"><select id="edPath" aria-label="Key path"></select><div class="chips" id="edBars"></div></div></div>
+      <div class="label">Drone</div><div class="chips" id="edHarm"></div>
+      <div id="edQualRow"><div class="chips" id="edQual"></div></div>
     </div>
+    <div id="edGoalRow"><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
     <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
   </form>
 </dialog>
@@ -374,7 +395,7 @@
     <div class="label">Notes — degree, and ▼ ● ▲ its octave from the root's</div>
     <div class="cenotes" id="ceNotes"></div>
     <div class="small-note" id="cePreview"></div>
-    <div class="actions"><button type="button" id="ceCancel">Cancel</button><button type="submit" class="save" id="ceSave">Save</button></div>
+    <div class="actions"><button type="button" id="ceListen">▶ Listen</button><button type="button" id="ceCancel">Cancel</button><button type="submit" class="save" id="ceSave">Save</button></div>
   </form>
 </dialog>
 
