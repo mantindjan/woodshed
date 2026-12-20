@@ -3,8 +3,10 @@
 // Program: his list (program.js) — free items and library exercises added
 // with ★ — dragged into order by the grip.
 // Exercises: the library (library.js, dashboard.js) — a tile per set, a tap
-// zooms into its exercises, ＋ New adds a scale or arpeggio from the menus;
-// an exercise plays from there or goes into the program.
+// zooms into its exercises, ＋ New adds a scale or arpeggio from the menus,
+// or a cell (the cell editor); an exercise plays from there or goes into
+// the program. Under a library exercise, a drone if he wants one (drone.js):
+// none, its root, or its chord, following the cue.
 // Either way one PANEL runs what's open: its cue if it has one (the key,
 // the chord, chord + degree — the smallest visual it needs), the beat,
 // the time in the corner, pause — and his verdict, any time: ✓ passed at
@@ -20,8 +22,12 @@ import { requestPersistence } from '../../js/events.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
-import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML } from './library.js';
+import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf,
+         CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
+import { setDrone, stopDrone, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
+import { CELL_DEGREES } from '../../js/celllib.js';
+import { QUALITY_ORDER, QUALITY_NAME, degreeLabel } from '../../js/music.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 
 const $ = s => document.querySelector(s);
@@ -33,6 +39,8 @@ let tab = 'program';
 let items = loadProgram();
 let openId = null;                             // the program item open
 let lib = loadLibrary();
+let cells = loadCells();                       // his cells (v2's list)
+useCells(cells);
 let libSet = null;                             // the set zoomed into (Exercises)
 let libItem = null;                            // the library exercise open, as an item (libItemFor)
 let showRetired = false;
@@ -47,7 +55,8 @@ function libItemFor(id) {
   const ex = exerciseOf(id);
   if (!ex) return null;
   const s = settingsOf(lib, id);
-  return { id, ex: id, lib: true, title: ex.title, notes: s.notes, minutes: s.minutes, click: true, bpm: s.bpm, goal: s.goal, path: s.path };
+  return { id, ex: id, lib: true, title: ex.title, notes: s.notes, minutes: s.minutes, click: true, bpm: s.bpm, goal: s.goal,
+           path: s.path, drone: s.drone };
 }
 
 // --- Saving: here, then a sync a moment later (edits come in bursts).
@@ -58,7 +67,7 @@ function saveLib() { saveLibrary(lib); syncLater(); }
 // An item's change kept where it lives: the program, or the library's settings.
 function persist(it) {
   if (!it.lib) return commit();
-  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, minutes: it.minutes, path: it.path, notes: it.notes };
+  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, minutes: it.minutes, path: it.path, notes: it.notes, drone: it.drone };
   saveLib();
 }
 
@@ -99,6 +108,8 @@ const tempo = mountTempo($('#tempo'), { value: 80, onChange: bpm => {
 } });
 const passLabel = () => (current()?.click ? `✓ Passed at ${tempo.get()}` : '✓ Passed');
 $('#pathSel').innerHTML = TEST_PATHS.map(id => `<option value="${id}">${KEY_PATHS[id].name}</option>`).join('');
+const DRONE_NAME = { none: 'No drone', root: 'Root drone', chord: 'Chord drone' };
+$('#droneSel').innerHTML = DRONES.map(d => `<option value="${d}">${DRONE_NAME[d]}</option>`).join('');
 
 // The panel lives in the tab on screen: the Program's, or the set's.
 function placePanel() {
@@ -123,11 +134,13 @@ function renderItem() {
   // A library exercise: its key path (not Degrees: random roots), ★ into the program.
   $('#pathSel').hidden = !ex || ex.set === 'degrees';
   $('#pathSel').value = it.path || DEFAULT_PATH;
+  $('#droneSel').value = it.drone || 'none';
   const inProgram = it.lib && items.some(i => i.ex === it.id);
   $('#itStar').hidden = !it.lib;
   $('#itStar').disabled = inProgram;
-  $('#itStar').textContent = inProgram ? '★ In the program' : '☆ Program';
+  $('#itStar').textContent = inProgram ? '★' : '☆';
   $('#itStar').title = inProgram ? 'In the program' : 'Add to the program';
+  $('#itStar').setAttribute('aria-label', $('#itStar').title);
   $('#itRetired').hidden = !(it.lib && lib.retired.includes(it.id));
   if (!run) tempo.set(it.bpm, false);
   $('#pass').textContent = passLabel();
@@ -185,6 +198,11 @@ function drawCue() {
 }
 function advanceCue() {
   if (!cue) return;
+  advanceStep();
+  drawCue();
+  applyDrone();
+}
+function advanceStep() {
   if (cue.ex.advance === 'tap') {
     if (cue.done) { cue.steps = cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key); cue.i = 0; cue.done = false; }
     else if (cue.i + 1 >= cue.steps.length) cue.done = true;
@@ -194,7 +212,15 @@ function advanceCue() {
     // Round and round: the next pass joins on before this one runs out.
     if (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key));
   }
-  drawCue();
+}
+
+// The drone follows the cue while a run plays (not paused); none when the
+// keys are done, or when he wants none.
+function applyDrone() {
+  const it = current();
+  if (!run || run.paused || !cue || cue.done || !it || (it.drone || 'none') === 'none') return stopDrone();
+  const d = droneOf(cue.ex, cue.steps[cue.i]);
+  setDrone(droneNotes(it.drone, d.root, d.quality));
 }
 $('#nextKey').addEventListener('click', advanceCue);
 $('#cue').addEventListener('click', () => cue?.ex.advance === 'tap' && advanceCue());
@@ -204,6 +230,14 @@ $('#pathSel').addEventListener('change', e => {
   it.path = e.target.value;
   persist(it);
   renderItem();
+  applyDrone();
+});
+$('#droneSel').addEventListener('change', e => {
+  const it = current();
+  if (!it) return;
+  it.drone = e.target.value;
+  persist(it);
+  applyDrone();
 });
 
 // --- A run: the timer and (if on) the metronome. Start → Pause / Stop;
@@ -249,6 +283,7 @@ async function startRun() {
   timeUp = false;
   run = { t0: performance.now(), acc: 0, paused: false, it, skip: true };
   if (it.click) metro.start(tempo.get());
+  applyDrone();
   run.tick = setInterval(() => {
     showClock();
     if (it.minutes && elapsed() >= it.minutes * 60) stopRun(true);
@@ -262,6 +297,7 @@ function pauseRun() {
   run.acc += performance.now() - run.t0;
   run.paused = true;
   metro.stop();
+  stopDrone();
   $$('#beats i').forEach(el => el.classList.remove('on'));
   showClock();
   showControls();
@@ -272,6 +308,7 @@ function resumeRun() {
   run.paused = false;
   run.skip = true;
   if (run.it.click) metro.start(tempo.get());
+  applyDrone();
   showControls();
 }
 
@@ -282,6 +319,7 @@ function stopRun(ended = false) {
   const { it } = run;
   clearInterval(run.tick);
   metro.stop();
+  stopDrone();
   run.wake?.release().catch(() => {});
   run = null;
   // The time played, for the journal's days (nothing asked).
@@ -315,7 +353,7 @@ $('#itStar').addEventListener('click', () => {
   const it = current();
   if (!it?.lib || items.some(i => i.ex === it.id)) return;
   items.push(normalise({ id: newId(), ex: it.id, title: it.title, notes: it.notes, minutes: it.minutes, click: true,
-                         bpm: it.bpm, goal: it.goal, path: it.path }));
+                         bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone }));
   commit();
   renderList();
   renderItem();
@@ -399,7 +437,9 @@ function openEditor(it) {
   editing = it;
   $('#edHead').textContent = it ? 'Edit exercise' : 'New exercise';
   $('#edTitle').value = it?.title || '';
-  $('#edTitle').disabled = !!it?.ex;
+  const isCell = !!it?.lib && exerciseOf(it.id)?.set === 'cells';
+  $('#edTitle').disabled = !!it?.ex && !isCell;     // a cell's name is his; a recipe's is built
+  $('#edCell').hidden = !isCell;
   $('#edNotes').value = it?.notes || '';
   $('#edGoal').value = it?.goal || '';
   edMinutes = it ? it.minutes : 10;
@@ -417,12 +457,19 @@ $('#itEdit').addEventListener('click', () => current() && openEditor(current()))
 $('#edCancel').addEventListener('click', () => $('#editor').close());
 $('#edForm').addEventListener('submit', e => {
   e.preventDefault();
-  const title = editing?.ex ? editing.title : $('#edTitle').value.trim();
+  const cell = editing?.lib && exerciseOf(editing.id)?.set === 'cells' ? cellById(exerciseOf(editing.id).cell.id) : null;
+  const title = editing?.ex && !cell ? editing.title : $('#edTitle').value.trim();
   if (!title) return;
   const fields = { title, notes: $('#edNotes').value.trim(), minutes: edMinutes, click: editing?.ex ? true : edClick,
                    goal: Number($('#edGoal').value) || null };
   $('#editor').close();
   if (editing?.lib) {
+    if (cell && cell.name !== title) {
+      cell.name = title;
+      saveCellsNow();
+      for (const i of items) if (i.ex === editing.id) i.title = title;
+      commit();
+    }
     Object.assign(editing, fields);
     persist(editing);
     return renderExercises();
@@ -442,7 +489,8 @@ $('#edDelete').addEventListener('click', () => {
     const id = editing.id;
     const del = !exerciseOf(id).builtin && !played(id);
     if (!confirm(del ? `Delete "${editing.title}"?` : `Retire "${editing.title}"? It leaves the list; its history stays, and Retired brings it back.`)) return;
-    if (del) lib.custom = lib.custom.filter(x => x !== id);
+    if (del && exerciseOf(id).set === 'cells') { cells = cells.filter(c => `cells:${c.id}` !== id); saveCellsNow(); }
+    else if (del) lib.custom = lib.custom.filter(x => x !== id);
     else lib.retired = [...new Set([...lib.retired, id])];
     saveLib();
     libItem = null;
@@ -473,7 +521,7 @@ function renderExercises() {
   const set = SETS.find(s => s.id === libSet);
   const { live, retired } = setExercises(libSet, lib);
   $('#xName').textContent = set.name;
-  $('#xNew').hidden = !['scales', 'arpeggios'].includes(libSet);
+  $('#xNew').hidden = !['scales', 'arpeggios', 'cells'].includes(libSet);
   const goals = Object.fromEntries(Object.entries(lib.settings).map(([id, s]) => [id, Number(s.goal) || null]));
   $('#xlist').innerHTML = setListHTML(live, retired, stand, { openId: libItem?.id, showRetired, goals });
   placePanel();
@@ -511,6 +559,7 @@ $('#xlist').addEventListener('click', e => {
 let nx = {};
 function chipsHTML(menu) { return Object.entries(menu).map(([id, m]) => `<button type="button" data-id="${id}">${m.name}</button>`).join(''); }
 $('#xNew').addEventListener('click', () => {
+  if (libSet === 'cells') return openCellEditor(null);
   const scales = libSet === 'scales';
   $('#nxHead').textContent = scales ? 'New scale exercise' : 'New arpeggio exercise';
   $('#nxA').innerHTML = scales ? chipsHTML(SCALE_MENU)
@@ -539,6 +588,57 @@ $('#nxForm').addEventListener('submit', e => {
   saveLib();
   $('#newEx').close();
   openLib(id);
+});
+
+// --- The cell editor: a name, the chord quality, 4 notes — each a degree
+// and its octave (▼ below the root's, ● the root's, ▲ above). Changing the
+// notes of a cell he has played makes a new cell (the old one keeps its
+// history); a new name only renames.
+function saveCellsNow() { saveCells(cells); useCells(cells); syncLater(); }
+let ce = null;                                    // {id?, name, quality, notes}
+$('#ceQ').innerHTML = QUALITY_ORDER.map(q => `<button type="button" data-q="${q}">${QUALITY_NAME[q]}</button>`).join('');
+$('#ceNotes').innerHTML = [0, 1, 2, 3].map(i => `<div class="ceslot" data-i="${i}"><span>${'abcd'[i]}</span>` +
+  `<select aria-label="Note ${'abcd'[i]}">${CELL_DEGREES.map(d => `<option value="${d}">${degreeLabel(d)}</option>`).join('')}</select>` +
+  `<div class="chips">${[[-1, '▼'], [0, '●'], [1, '▲']].map(([o, t]) => `<button type="button" data-oct="${o}">${t}</button>`).join('')}</div></div>`).join('');
+function ceShow() {
+  $$('#ceQ button').forEach(b => b.classList.toggle('on', b.dataset.q === ce.quality));
+  $$('#ceNotes .ceslot').forEach((slot, i) => {
+    slot.querySelector('select').value = ce.notes[i].deg;
+    slot.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.oct) === ce.notes[i].oct));
+  });
+  $('#cePreview').textContent = cellAutoName(ce);
+}
+function openCellEditor(cell) {
+  if ($('#editor').open) $('#editor').close();
+  ce = cell ? { id: cell.id, name: cell.name, quality: cell.quality, notes: cell.notes.map(n => ({ ...n })) }
+    : { name: '', quality: '7', notes: [{ deg: '5', oct: -1 }, { deg: '1', oct: 0 }, { deg: '3', oct: 0 }, { deg: '5', oct: 0 }] };
+  $('#ceHead').textContent = cell ? 'Edit cell' : 'New cell';
+  $('#ceName').value = ce.name;
+  ceShow();
+  $('#cellEd').showModal();
+}
+$('#edCell').addEventListener('click', () => openCellEditor(exerciseOf(editing.id).cell));
+$('#ceQ').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ce.quality = b.dataset.q; ceShow(); } });
+$('#ceNotes').addEventListener('change', e => { const s = e.target.closest('.ceslot'); if (s) { ce.notes[s.dataset.i].deg = e.target.value; ceShow(); } });
+$('#ceNotes').addEventListener('click', e => {
+  const b = e.target.closest('button[data-oct]');
+  if (b) { ce.notes[b.closest('.ceslot').dataset.i].oct = Number(b.dataset.oct); ceShow(); }
+});
+$('#ceCancel').addEventListener('click', () => $('#cellEd').close());
+$('#ceForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#ceName').value.trim() || cellAutoName(ce);
+  const old = ce.id && cells.find(c => c.id === ce.id);
+  const changed = old && (old.quality !== ce.quality || JSON.stringify(old.notes) !== JSON.stringify(ce.notes));
+  let cell;
+  if (old && !(changed && played(`cells:${old.id}`))) cell = Object.assign(old, { name, quality: ce.quality, notes: ce.notes });
+  else {
+    cell = { id: newCellId(), name, quality: ce.quality, notes: ce.notes, created: Date.now() };
+    cells.push(cell);
+  }
+  saveCellsNow();
+  $('#cellEd').close();
+  openLib(`cells:${cell.id}`);
 });
 
 // --- The journal, read again after any change; every view redrawn.
@@ -626,12 +726,22 @@ async function runSync() {
     items = loadProgram();                        // changed on another device
     if (!items.some(i => i.id === openId)) openId = null;
   }
+  if (!run && res.pulled?.includes(CELLS_KEY)) {
+    cells = loadCells();
+    useCells(cells);
+    if (libItem && !exerciseOf(libItem.id)) libItem = null;
+  }
   if (!run && res.pulled?.includes(LIBRARY_KEY)) {
     lib = loadLibrary();
     if (libItem) libItem = libItemFor(libItem.id);
   }
   if (res.added || res.pulled?.length) await reload();
 }
+// The instrument: the drone sounds concert pitch under written keys.
+$('#hornSel').innerHTML = Object.entries(HORNS).map(([id, h]) => `<option value="${id}">${h.name}</option>`).join('');
+$('#hornSel').value = horn();
+$('#hornSel').addEventListener('change', e => { try { localStorage.setItem(HORN_KEY, e.target.value); } catch { /* blocked */ } });
+
 $('#syncRepo').value = syncConfig().repo;
 $('#syncToken').value = syncConfig().token;
 $('#syncSave').addEventListener('click', () => {

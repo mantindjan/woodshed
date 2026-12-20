@@ -7,7 +7,7 @@
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
-//   cells      (next step: his cells, their own editor)
+//   cells      cells:<cell id>                 his cells (v2's own list, below)
 // The menus are fixed lists; a scale or pattern that isn't there is added
 // here when he asks — the app must know the notes to write, play and judge
 // them later, which free text can't give it.
@@ -17,13 +17,19 @@
 // `woodshed.v2.library`, synced both ways as v2/library.json.
 //
 // v1's modules are imported read-only for their music (levels, approach
-// kinds, key paths, note names); nothing of v1's history or state is read.
+// kinds, key paths, cell degrees, note names); nothing of v1's history is
+// read. One exception, asked for (boss, 2026-12-20: "add my cells"): v2's
+// cell list starts as a COPY of v1's (`woodshed.cells`), once, when v2 has
+// none — from then on they're separate.
+//
+// The cells: `woodshed.v2.cells` = [{id, name, quality, notes: [{deg, oct}
+// ×4], created}] (v1's shape), synced both ways as v2/cells.json.
 
 import { QUALITY_NAME, QUALITY_ORDER, degreeLabel } from '../../js/music.js';
 import { noteHTML, chordHTML } from '../../js/notation.js';
 import { LEVELS } from '../../js/levels.js';
 import { TYPES as AP_TYPES } from '../../js/approachlib.js';
-import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys } from '../../js/celllib.js';
+import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName, CELL_NOTES } from '../../js/celllib.js';
 
 export const LIBRARY_KEY = 'woodshed.v2.library';
 
@@ -32,27 +38,29 @@ export const SETS = [
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
-  { id: 'cells', name: 'Cells', what: 'Your 4-note cells over the chords.', soon: true },
+  { id: 'cells', name: 'Cells', what: 'Your 4-note cells, a chord a bar, round the keys.' },
 ];
 
 // The menus (steps in semitones above the root, for what comes later:
 // notation, Listen, the horn).
+// `chord`: the seventh chord a chord drone holds under the scale (none for
+// chromatic: the root only).
 export const SCALE_MENU = {
-  major: { name: 'Major', steps: [0, 2, 4, 5, 7, 9, 11] },
-  dorian: { name: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10] },
-  phrygian: { name: 'Phrygian', steps: [0, 1, 3, 5, 7, 8, 10] },
-  lydian: { name: 'Lydian', steps: [0, 2, 4, 6, 7, 9, 11] },
-  mixolydian: { name: 'Mixolydian', steps: [0, 2, 4, 5, 7, 9, 10] },
-  aeolian: { name: 'Natural minor', steps: [0, 2, 3, 5, 7, 8, 10] },
-  locrian: { name: 'Locrian', steps: [0, 1, 3, 5, 6, 8, 10] },
-  melodic: { name: 'Melodic minor', steps: [0, 2, 3, 5, 7, 9, 11] },
-  harmonic: { name: 'Harmonic minor', steps: [0, 2, 3, 5, 7, 8, 11] },
-  penta: { name: 'Major pentatonic', steps: [0, 2, 4, 7, 9] },
-  mpenta: { name: 'Minor pentatonic', steps: [0, 3, 5, 7, 10] },
-  blues: { name: 'Blues', steps: [0, 3, 5, 6, 7, 10] },
-  whole: { name: 'Whole tone', steps: [0, 2, 4, 6, 8, 10] },
-  dim: { name: 'Diminished (half–whole)', steps: [0, 1, 3, 4, 6, 7, 9, 10] },
-  chromatic: { name: 'Chromatic', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+  major: { name: 'Major', steps: [0, 2, 4, 5, 7, 9, 11], chord: 'maj7' },
+  dorian: { name: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10], chord: 'm7' },
+  phrygian: { name: 'Phrygian', steps: [0, 1, 3, 5, 7, 8, 10], chord: 'm7' },
+  lydian: { name: 'Lydian', steps: [0, 2, 4, 6, 7, 9, 11], chord: 'maj7' },
+  mixolydian: { name: 'Mixolydian', steps: [0, 2, 4, 5, 7, 9, 10], chord: '7' },
+  aeolian: { name: 'Natural minor', steps: [0, 2, 3, 5, 7, 8, 10], chord: 'm7' },
+  locrian: { name: 'Locrian', steps: [0, 1, 3, 5, 6, 8, 10], chord: 'm7b5' },
+  melodic: { name: 'Melodic minor', steps: [0, 2, 3, 5, 7, 9, 11], chord: 'm7' },
+  harmonic: { name: 'Harmonic minor', steps: [0, 2, 3, 5, 7, 8, 11], chord: 'm7' },
+  penta: { name: 'Major pentatonic', steps: [0, 2, 4, 7, 9], chord: 'maj7' },
+  mpenta: { name: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], chord: 'm7' },
+  blues: { name: 'Blues', steps: [0, 3, 5, 6, 7, 10], chord: '7' },
+  whole: { name: 'Whole tone', steps: [0, 2, 4, 6, 8, 10], chord: '7' },
+  dim: { name: 'Diminished (half–whole)', steps: [0, 1, 3, 4, 6, 7, 9, 10], chord: '7' },
+  chromatic: { name: 'Chromatic', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], chord: null },
 };
 export const SCALE_PATTERNS = {
   linear: { name: 'Linear' },
@@ -83,8 +91,18 @@ const DEG_GROUP = { chord: 'Chord tones · 3 5 7', upper: 'Upper structure · 9 
 
 // An exercise from its id: {id, set, title, sub, group, builtin, …recipe},
 // or null if the id means nothing (an old or broken one).
+// His cells (v2's list), set by main.js (useCells) after loading/syncing.
+let cellList = [];
+export const useCells = list => { cellList = list; };
+export const cellById = id => cellList.find(c => c.id === id) || null;
+
 export function exerciseOf(id) {
   const [set, a, b] = String(id).split(':');
+  if (set === 'cells') {
+    const c = cellById(a);
+    return c && { id, set, builtin: false, cell: c, title: c.name, sub: `${QUALITY_NAME[c.quality]} · ${degreesText(c)}`,
+                  group: QUALITY_NAME[c.quality], advance: 'bar' };
+  }
   const builtin = BUILTIN.includes(id);
   if (set === 'deg') {
     const l = LEVELS.find(x => x.id === a);
@@ -118,7 +136,11 @@ export function saveLibrary(lib) {
 
 // A set's exercises, in order: built-ins then his own; `retired` ones apart.
 export function setExercises(setId, lib) {
-  const ids = [...BUILTIN, ...lib.custom.filter(id => !BUILTIN.includes(id))];
+  // Cells grouped by chord quality (△ 7 − ø), oldest first within one.
+  const ids = setId === 'cells'
+    ? [...cellList].sort((a, b) => QUALITY_ORDER.indexOf(a.quality) - QUALITY_ORDER.indexOf(b.quality) || (a.created || 0) - (b.created || 0))
+      .map(c => `cells:${c.id}`)
+    : [...BUILTIN, ...lib.custom.filter(id => !BUILTIN.includes(id))];
   const all = ids.map(exerciseOf).filter(e => e && e.set === setId);
   return { live: all.filter(e => !lib.retired.includes(e.id)), retired: all.filter(e => lib.retired.includes(e.id)) };
 }
@@ -128,9 +150,43 @@ export const DEFAULT_PATH = 'cycle4';
 export function settingsOf(lib, id) {
   const s = lib.settings[id] || {};
   return { bpm: Number(s.bpm) || 80, goal: Number(s.goal) || null, minutes: Number(s.minutes) || 0,
-           path: TEST_PATHS.includes(s.path) ? s.path : DEFAULT_PATH, notes: String(s.notes || '') };
+           path: TEST_PATHS.includes(s.path) ? s.path : DEFAULT_PATH, notes: String(s.notes || ''),
+           drone: DRONES.includes(s.drone) ? s.drone : 'none' };
 }
 export { KEY_PATHS, TEST_PATHS };
+export const DRONES = ['none', 'root', 'chord'];
+
+// The drone under a step: {root (written pc), quality (null: root only)}.
+export function droneOf(ex, step) {
+  const quality = ex.set === 'degrees' ? step.quality : ex.set === 'scales' ? SCALE_MENU[ex.scale].chord
+    : ex.set === 'cells' ? ex.cell.quality : ex.quality;
+  return { root: step.key, quality };
+}
+
+// --- The cells (v2's list).
+export const CELLS_KEY = 'woodshed.v2.cells';
+const V1_CELLS_KEY = 'woodshed.cells';
+// v2's cells; the first time, a copy of v1's (4 notes each: a 6-note
+// a b c d c b written before cells were 4 notes keeps a b c d). Nothing is
+// written while both are empty — an empty list stored here would be pushed
+// over the one his other device synced.
+export function loadCells() {
+  try {
+    const mine = JSON.parse(localStorage.getItem(CELLS_KEY));
+    if (Array.isArray(mine)) return mine;
+    const v1 = JSON.parse(localStorage.getItem(V1_CELLS_KEY));
+    if (!Array.isArray(v1) || !v1.length) return [];
+    const copy = v1.map(c => ({ id: c.id, name: c.name, quality: c.quality, notes: c.notes.slice(0, CELL_NOTES).map(n => ({ deg: n.deg, oct: n.oct })),
+                                created: c.created || Date.now() }));
+    saveCells(copy);
+    return copy;
+  } catch { return []; }
+}
+export function saveCells(list) {
+  try { localStorage.setItem(CELLS_KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
+}
+export const cellAutoName = autoName;
+export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // --- The cue: what the stage shows while it runs — the smallest visual the
 // exercise needs (boss: "learn = look, play = listen"). A sequence of steps;
@@ -157,6 +213,12 @@ export function cueSteps(ex, path, prevLast = null) {
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)
 export function cueHTML(ex, step, next) {
+  // Cells: the chord, the next one, and the cell's degrees (small) — he
+  // plays it from memory, the degrees are there for a glance.
+  if (ex.set === 'cells')
+    return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, ex.cell.quality)}</div>` +
+      (next ? `<div class="cue-next"><span>next</span><div>${chordHTML(next.key, ex.cell.quality)}</div></div>` : '') + '</div>' +
+      `<div class="cue-cell">${degreesText(ex.cell)}</div>`;
   if (ex.set === 'degrees')
     return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, step.quality)}</div><div class="cue-deg">${degreeLabel(step.degree)}</div></div>`;
   if (ex.set === 'scales') return `<div class="cue-big">${noteHTML(step.key)}</div>`;

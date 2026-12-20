@@ -29,7 +29,7 @@ export const newId = () => `${Date.now().toString(36)}${Math.random().toString(3
 
 // An item with every field set, from whatever was stored (older or partial).
 export function normalise(it) {
-  const linked = it.ex ? { ex: String(it.ex), path: it.path || null } : {};
+  const linked = it.ex ? { ex: String(it.ex), path: it.path || null, drone: it.drone || 'none' } : {};
   return {
     ...linked,
     id: it.id || newId(),

@@ -105,9 +105,10 @@
   .stage.has-cue { gap: 6px; }
   .stage.has-cue .beats { gap: 12px; }
   .stage.has-cue .beats i { width: clamp(12px, 3vmin, 20px); }
-  #nextKey { padding: 5px 14px; color: var(--gold); border-color: var(--brass); }
-  .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; max-width: 128px; }
-  #itStar { padding: 5px 10px; font-size: 12px; color: var(--gold); border-color: var(--brass); }
+  #nextKey { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
+  .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; max-width: 116px; }
+  .cue-cell { font-size: 14px; color: var(--dim); letter-spacing: .12em; }
+  #itStar { padding: 2px 10px; font-size: 18px; line-height: 1.2; color: var(--gold); border-color: var(--brass); }
   #itStar:disabled { opacity: .6; color: var(--dim); border-color: var(--line); }
   #itRetired { padding: 5px 10px; font-size: 12px; color: var(--amber); }
 
@@ -226,6 +227,7 @@
   #settingsView h2 { margin: 6px 0 0; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   #settingsView a { color: var(--brass); }
   .fieldrow { display: flex; gap: 8px; }
+  #hornSel { font: inherit; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 
   /* The editor. */
   dialog { background: #161616; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
@@ -240,6 +242,12 @@
   .actions { display: flex; gap: 8px; margin-top: 4px; }
   .actions .save { background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; flex: 1; }
   .actions .del { color: #d65a5a; }
+  #edCell { align-self: flex-start; padding: 5px 12px; font-size: 13px; color: var(--gold); border-color: var(--brass); }
+  .cenotes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .ceslot { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; }
+  .ceslot > span { font-size: 11px; color: var(--dim); }
+  .ceslot select { font: inherit; font-size: 18px; font-weight: 700; color: var(--gold); background: #181818; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+  .ceslot .chips button { padding: 2px 7px; font-size: 12px; }
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
@@ -291,7 +299,7 @@
       <div class="stage" id="itStage">
         <div class="cue" id="cue" hidden></div>
         <!-- Under the cue: the key path, where it's at, Next key ›, ☆ into the program. -->
-        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><span id="cueCount"></span><button id="nextKey">Next key ›</button><button id="itStar">☆ Program</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="droneSel" aria-label="Drone"></select><span id="cueCount"></span><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
         <div id="bigClock"></div>
       </div>
@@ -334,6 +342,9 @@
     <div class="fieldrow"><input id="syncRepo" placeholder="you/woodshed-data" autocomplete="off" spellcheck="false"></div>
     <div class="fieldrow"><input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button id="syncSave">Save &amp; sync</button></div>
     <div class="small-note" id="syncStatus"></div>
+    <h2>Your horn</h2>
+    <div class="small-note">The drone sounds in concert pitch under the keys you read.</div>
+    <div class="fieldrow"><select id="hornSel" aria-label="Instrument"></select></div>
     <h2>The games</h2>
     <div class="small-note">Degrees, Scales, Cells and the rest, with the horn: <a href="../">Woodshed (the games) ›</a></div>
   </main>
@@ -343,6 +354,7 @@
   <form method="dialog" id="edForm">
     <h2 id="edHead">New exercise</h2>
     <input id="edTitle" placeholder="What — e.g. Long tones, low B♭ to high F" maxlength="80" required>
+    <button type="button" id="edCell" hidden>Edit the cell's notes ›</button>
     <textarea id="edNotes" placeholder="How — notes to yourself (optional)" maxlength="1000"></textarea>
     <div class="label">Timer</div>
     <div class="chips" id="edMinutes"></div>
@@ -351,6 +363,18 @@
       <div><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
     </div>
     <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="cellEd">
+  <form method="dialog" id="ceForm">
+    <h2 id="ceHead">New cell</h2>
+    <input id="ceName" placeholder="Name (optional)" maxlength="60">
+    <div class="chips" id="ceQ"></div>
+    <div class="label">Notes — degree, and ▼ ● ▲ its octave from the root's</div>
+    <div class="cenotes" id="ceNotes"></div>
+    <div class="small-note" id="cePreview"></div>
+    <div class="actions"><button type="button" id="ceCancel">Cancel</button><button type="submit" class="save" id="ceSave">Save</button></div>
   </form>
 </dialog>
 

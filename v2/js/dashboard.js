@@ -53,7 +53,7 @@ export function setListHTML(live, retired, stand, { openId, showRetired, goals }
       : s?.last ? `<div class="last not">not yet<small>${ago(s.last.t)}</small></div>`
       : '<div class="last">—</div>';
     return `<li class="xrow${e.id === openId ? ' open' : ''}" data-ex="${esc(e.id)}"><div class="what"><b>${esc(e.title)}</b>` +
-      `<span>${[e.sub, e.builtin ? '' : 'yours', goal ? `goal ${goal}` : ''].filter(Boolean).join(' · ')}</span></div>${right}</li>`;
+      `<span>${[e.sub, e.builtin || e.set === 'cells' ? '' : 'yours', goal ? `goal ${goal}` : ''].filter(Boolean).join(' · ')}</span></div>${right}</li>`;
   };
   let html = '', group = null;
   for (const e of live) {
