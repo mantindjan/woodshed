@@ -160,7 +160,7 @@ function renderItem() {
   $('#pick').hidden = !!it;
   $('#pick').textContent = tab === 'program' ? 'Pick an exercise, or add one.' : tab === 'tools' ? 'Pick a tool.' : 'Pick an exercise.';
   for (const id of ['#itTop', '#itNotes', '#itStage', '#itStrip', '#verdict', '#itHist']) $(id).hidden = !it;
-  if (!it) return;
+  if (!it) { $('#itOpts').hidden = true; return; }   // the options row is outside the stage: hidden with the rest
   const ex = cueOf(it);
   $('#verdict').hidden = $('#itHist').hidden = !!it.tool;      // a tool logs nothing
   $('#itEdit').hidden = !!it.tool;
@@ -210,7 +210,10 @@ function opened() {
   timeUp = false;
   document.body.classList.add('itemview');        // portrait: the exercise, full screen
 }
+// Tapping what's already open, mid-run (landscape: the list is beside it),
+// leaves the run alone — it used to stop and log it.
 function open(id) {
+  if (run && id === openId) return;
   opened();
   openId = id;
   ls(OPEN_KEY, id);
@@ -218,11 +221,13 @@ function open(id) {
   renderItem();
 }
 function openLib(id) {
+  if (run && libItem?.id === id) return;
   opened();
   libItem = libItemFor(id);
   renderExercises();
 }
 function openTool(id) {
+  if (run && toolId === id) return;
   opened();
   toolId = id;
   renderTools();
@@ -330,10 +335,14 @@ $('#listenBtn').addEventListener('click', () => hearCell(cueOf(current())?.cell)
 // --- A run: the timer and (if on) the metronome, the drone with it.
 // Start → Pause / Stop; paused, ▶ carries on (the click and the clock both
 // hold). The length is picked beside Start (∞ = count up).
-let run = null;                                   // {t0, acc, paused, it, tick, wake, skip, barN}
+let run = null;                                   // {t0, acc, paused, it, tick, skip, barN}
 let lastSecs = 0;                                 // the last run's length, for the journal
 let timeUp = false;                               // the countdown ran out: "Time" stays up
-const CHORD_GAP = 0.25;                           // s of silence before the next bar's chord
+// Silence before the next bar's chord: a quarter second (no overlap — boss,
+// 2026-12-20), but at most 8 % of the bar: a fixed gap reads as a hole at
+// fast tempos (v1's lesson, SOLVED.md "The gap at fast tempos"). The
+// Rhodes' release (τ 60 ms) has mostly died by then.
+const chordGap = barSec => Math.min(0.25, Math.max(0.1, barSec * 0.08));
 const metro = createMetronome({
   onBeat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
   // Each bar's 1, as scheduled: a bar-by-bar cue moves on (not the first
@@ -350,7 +359,7 @@ const metro = createMetronome({
     }
     // Rung to a quarter second before the next bar's 1, so its release has
     // died before the next chord (the Rhodes' fade, τ 60 ms) — no overlap.
-    strike(t, Math.max(0.3, barSec - CHORD_GAP));
+    strike(t, Math.max(0.3, barSec - chordGap(barSec)));
   },
 });
 
@@ -373,7 +382,7 @@ function showControls() {
   $('#itEdit').disabled = !!run;
 }
 
-async function startRun() {
+function startRun() {
   const it = current();
   if (!it) return;
   lastSecs = 0;
@@ -386,9 +395,28 @@ async function startRun() {
     if (timerMin && elapsed() >= timerMin * 60) stopRun(true);
   }, 200);
   showControls();
-  // Keep the screen on while practising (not every browser has it).
-  try { run.wake = await navigator.wakeLock?.request('screen'); } catch { /* refused: fine */ }
+  keepAwake();
 }
+
+// The screen stays on while a run is going (paused too — he's still at the
+// horn). The browser drops the lock when the page is hidden: it's asked for
+// again on return. A lock granted after Stop is let go at once.
+let wake = null;
+function keepAwake() {
+  navigator.wakeLock?.request('screen')
+    .then(l => { if (run) wake = l; else l.release().catch(() => {}); })
+    .catch(() => { /* refused or unsupported: fine */ });
+}
+function letSleep() { wake?.release().catch(() => {}); wake = null; }
+
+// Away from the app mid-run (another app, the screen off): the run pauses,
+// as v1 stops its rounds (drill.js) — the click and drone don't play on
+// unseen, and there's no burst of catch-up beats on return. He carries on
+// with ▶ Go on.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (run && !run.paused) pauseRun(); }
+  else if (run) keepAwake();
+});
 
 function pauseRun() {
   run.acc += performance.now() - run.t0;
@@ -415,8 +443,8 @@ function stopRun(ended = false) {
   const { it } = run;
   clearInterval(run.tick);
   metro.stop();
-  run.wake?.release().catch(() => {});
   run = null;
+  letSleep();
   // The time played, for the journal's days (nothing asked; tools log nothing).
   if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => e && reload());
   lastSecs = secs;
@@ -541,6 +569,7 @@ function edShow() {
   on('#edBars', 'bars', ed.bars);
   on('#edSet', 'set', ed.set);
   $('#edKindRow').hidden = isLibItem;
+  $('#edKind [data-kind="library"]').hidden = !!editing && editing.kind !== 'library';   // the picker is for new items
   $('#edKindWhat').textContent = {
     free: 'A name and a description — nothing plays.', metronome: 'The click under it.',
     drone: 'The click, and a root or chord held on a key.', sequence: 'The click, and the root or chord moving along a key path.',
@@ -627,8 +656,11 @@ $('#edForm').addEventListener('submit', e => {
                    ex: k === 'library' ? ed.ex || editing?.ex : undefined };
   $('#editor').close();
   if (editing) {
-    const i = items.indexOf(editing);
-    items[i] = normalise({ ...editing, ...fields, id: editing.id });
+    const i = items.findIndex(x => x.id === editing.id);
+    const it = normalise({ ...editing, ...fields, id: editing.id });
+    if (i >= 0) items[i] = it; else items.push(it);
+  } else if (k === 'library' && items.some(i => i.ex === ed.ex)) {
+    openId = items.find(i => i.ex === ed.ex).id;   // already in the program: one row per exercise
   } else {
     if (k === 'library') Object.assign(fields, { bpm: settingsOf(lib, ed.ex).bpm, path: settingsOf(lib, ed.ex).path, drone: settingsOf(lib, ed.ex).drone });
     const it = normalise({ id: newId(), bpm: 80, ...fields });
@@ -648,13 +680,19 @@ $('#edDelete').addEventListener('click', () => {
     else if (del) lib.custom = lib.custom.filter(x => x !== id);
     else lib.retired = [...new Set([...lib.retired, id])];
     saveLib();
+    if (del && items.some(i => i.ex === id)) {    // a deleted exercise leaves no dead row in the program
+      items = items.filter(i => i.ex !== id);
+      if (!items.some(i => i.id === openId)) openId = null;
+      commit();
+      renderList();
+    }
     libItem = null;
     document.body.classList.remove('itemview');
     $('#editor').close();
     return renderExercises();
   }
   if (!confirm(`${editing.ex ? 'Remove' : 'Delete'} "${editing.title}"${editing.ex ? ' from the program' : ''}? Its results stay in the journal.`)) return;
-  items = items.filter(i => i !== editing);
+  items = items.filter(i => i.id !== editing.id);
   if (openId === editing.id) { openId = null; document.body.classList.remove('itemview'); }
   commit();
   $('#editor').close();
@@ -794,6 +832,11 @@ $('#ceForm').addEventListener('submit', e => {
     cells.push(cell);
   }
   saveCellsNow();
+  if (items.some(i => i.ex === `cells:${cell.id}` && i.title !== name)) {   // the program's rows carry the name
+    for (const i of items) if (i.ex === `cells:${cell.id}`) i.title = name;
+    commit();
+    renderList();
+  }
   $('#cellEd').close();
   openLib(`cells:${cell.id}`);
 });
@@ -890,19 +933,24 @@ async function runSync() {
   const res = await sync();
   if (res.off) return;
   showSyncStatus(res);
-  if (!run && res.pulled?.includes(PROGRAM_KEY)) {
-    items = loadProgram();                        // changed on another device
-    if (!items.some(i => i.id === openId)) openId = null;
+  // What another device changed is taken at once, mid-run too: sync.js has
+  // already stored it and marked it synced, so a stale copy kept in memory
+  // would be saved over it at the next edit — and pushed. A run carries on
+  // with its item's fresh copy (same id).
+  if (res.pulled?.includes(PROGRAM_KEY)) {
+    items = loadProgram();
+    if (!items.some(i => i.id === openId) && !(run && !run.it.lib && !run.it.tool)) openId = null;
   }
-  if (!run && res.pulled?.includes(CELLS_KEY)) {
+  if (res.pulled?.includes(CELLS_KEY)) {
     cells = loadCells();
     useCells(cells);
-    if (libItem && !exerciseOf(libItem.id)) libItem = null;
+    if (libItem && !exerciseOf(libItem.id)) libItem = run?.it === libItem ? libItem : null;
   }
-  if (!run && res.pulled?.includes(LIBRARY_KEY)) {
+  if (res.pulled?.includes(LIBRARY_KEY)) {
     lib = loadLibrary();
-    if (libItem) libItem = libItemFor(libItem.id);
+    if (libItem && exerciseOf(libItem.id)) libItem = libItemFor(libItem.id);
   }
+  if (run) { const now = current(); if (now && now.id === run.it.id) run.it = now; }
   if (res.added || res.pulled?.length) await reload();
 }
 

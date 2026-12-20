@@ -23,7 +23,10 @@ export function createMetronome({ onBeat = () => {}, onBar = () => {} } = {}) {
   const lights = new Set();
 
   function schedule() {
-    const horizon = performance.now() + LOOKAHEAD_MS;
+    const now = performance.now(), horizon = now + LOOKAHEAD_MS;
+    // Timers held back (a busy or backgrounded page): pick up from now, not
+    // a burst of every missed beat.
+    if (next < now - 4 * TICK_MS) next = now + LEAD_MS;
     while (next < horizon) {
       const b = beat % bpb, at = next;
       const t = audioTimeAt(at);

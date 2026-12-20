@@ -76,7 +76,7 @@
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .top button { padding: 4px 10px; color: #aaa; }
   #back { display: none; }
-  .notes { font-size: 13px; color: #aaa; white-space: pre-wrap; max-height: 5.6em; overflow-y: auto; flex: none; }
+  .notes { font-size: 13px; color: #aaa; white-space: pre-wrap; max-height: 2.8em; overflow-y: auto; flex: none; }   /* landscape: two lines, it scrolls */
   .notes:empty { display: none; }
   /* The time in the corner (boss, 2026-12-20: not the centre), big and
      inverted — dark on light — so a glance finds it. */
@@ -90,7 +90,7 @@
      the options, which sit at the foot of the stage, clear of the beat. */
   .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; }
   .stage::before, .stage::after { content: ''; flex: 1 1 0; }
-  .stage::before { order: 0; } .cue { order: 1; } .beats, #bigClock { order: 2; } .stage::after { order: 3; } .cuefoot { order: 4; }
+  .stage::before { order: 0; } .cue { order: 1; } .beats, #bigClock { order: 2; } .stage::after { order: 3; }
   .beats { display: flex; gap: clamp(14px, 5vw, 34px); }
   .beats i { width: clamp(30px, 9vmin, 64px); aspect-ratio: 1; border-radius: 50%; background: #262626; transition: background .05s; }
   .beats i.on { background: var(--brass); box-shadow: 0 0 22px var(--brass); }
@@ -107,13 +107,13 @@
   .cue-next > span { font: 10px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--brass); color: var(--bg);
              display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
-  .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; font-size: 12px; color: var(--dim); }
+  .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; font-size: 12px; color: var(--dim); flex: none; }
   .cue-done { font: 800 30px/1.2 system-ui, sans-serif; color: var(--gold); text-align: center; }
   .cue-done small { display: block; font: 400 13px system-ui, sans-serif; color: var(--dim); }
   .stage { overflow: hidden; }
   .stage.has-cue .beats { gap: 14px; margin-top: 10px; }
   .stage.has-cue .beats i { width: clamp(14px, 4.4vmin, 24px); }
-  .cuefoot { margin-top: 18px; }                /* a clear line between the beat lights and the options */
+  .cuefoot { margin-top: 10px; }                /* a clear line between the beat lights and the options */
   #nextKey { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
   .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 4px; max-width: 112px; }
   .cue-cell { font-size: 15px; line-height: 1.2; color: #aaa; letter-spacing: .14em; }
@@ -268,6 +268,30 @@
   .ceslot select { font: inherit; font-size: 18px; font-weight: 700; color: var(--gold); background: #181818; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
   .ceslot .chips button { padding: 2px 7px; font-size: 12px; }
 
+  /* Short landscape — Chrome with its URL bar (~844 × 340), v1's other
+     target: everything a notch tighter so the strip and the verdict stay on
+     screen and the stage keeps its beat lights. */
+  @media (orientation: landscape) and (max-height: 370px) {
+    .app { gap: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    .tabs button { padding: 3px 12px; }
+    .item { gap: 5px; }
+    .item .top button, #timerSel { padding-top: 2px; padding-bottom: 2px; }
+    #clock { font-size: 18px; padding: 3px 8px; }
+    .notes { max-height: 1.4em; }
+    .stage { min-height: 0; }
+    .beats i { width: 26px; }
+    .cue-big { font-size: 40px; }
+    .cue-next { font-size: 24px; }
+    .cue-deg { width: 40px; font-size: 24px; }
+    .cue-cell { font-size: 13px; }
+    .stage.has-cue .beats { margin-top: 4px; }
+    .stage.has-cue .beats i { width: 12px; }
+    .cuefoot { margin-top: 0; }
+    .strip { padding: 4px 8px; }
+    #go, #stop { padding-top: 9px; padding-bottom: 9px; }
+    .verdict button { padding: 7px 0; }
+  }
+
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
     #programView, #setView, #toolsView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
@@ -283,7 +307,7 @@
     .beats i { width: clamp(40px, 15vmin, 76px); }
     .stage.has-cue .beats { gap: 18px; margin-top: 24px; }
     .stage.has-cue .beats i { width: clamp(20px, 7vmin, 32px); }
-    .cuefoot { gap: 10px; margin-top: 28px; margin-bottom: 4px; }
+    .cuefoot { gap: 10px; margin-top: 16px; }
     .cuefoot select { font-size: 14px; padding: 6px 6px; max-width: 150px; }
     #nextKey, #listenBtn { padding: 7px 14px; font-size: 14px; }
     /* The top in two rows: ‹ the title (two lines if it needs) ✎, then the
@@ -293,7 +317,7 @@
                display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     #back { order: 0; } #itEdit { order: 2; } #timerSel { order: 3; font-size: 15px; padding: 6px 6px; }
     .noclick { flex-basis: 100%; text-align: center; } #clock { order: 4; margin-left: auto; font-size: 26px; padding: 6px 12px; }
-    .notes { font-size: 14px; }
+    .notes { font-size: 14px; max-height: 7em; }
     .jrow { grid-template-columns: minmax(0, 1fr) auto; }
     .jrow .chart { grid-column: 1 / -1; grid-row: 2; }   /* not 1fr: a long title would widen it past the screen */
     body:not(.itemview) #item { display: none; }
@@ -334,11 +358,11 @@
       <div class="notes" id="itNotes"></div>
       <div class="stage" id="itStage">
         <div class="cue" id="cue" hidden></div>
-        <!-- Under the cue: what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
         <div id="bigClock"></div>
       </div>
+      <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <div class="strip" id="itStrip">
         <div id="tempo"></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>
