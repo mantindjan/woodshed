@@ -100,7 +100,7 @@
      in the Real Book hand; with a cue the beat lights shrink under it. */
   .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; user-select: none; }
   .stage { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* a tap pauses / carries on */
-  .cue-big { font-size: clamp(54px, 16vmin, 150px); line-height: 1.05; color: var(--ink); white-space: nowrap; }
+  .cue-big { font-size: clamp(48px, 14vmin, 150px); line-height: 1; color: var(--ink); white-space: nowrap; }
   .cue-sub { font-size: 13px; color: var(--dim); letter-spacing: .03em; }
   .cue-row { display: flex; align-items: center; gap: 26px; }
   .cue-next { display: flex; flex-direction: column; align-items: center; color: #777; font-size: clamp(30px, 8vmin, 56px); }
@@ -113,7 +113,7 @@
   .stage { overflow: hidden; }
   .stage.has-cue .beats { gap: 14px; margin-top: 10px; }
   .stage.has-cue .beats i { width: clamp(14px, 4.4vmin, 24px); }
-  .cuefoot { margin-top: 4px; }
+  .cuefoot { margin-top: 18px; }                /* a clear line between the beat lights and the options */
   #nextKey { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
   .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 4px; max-width: 112px; }
   .cue-cell { font-size: 15px; line-height: 1.2; color: #aaa; letter-spacing: .14em; }
@@ -283,7 +283,7 @@
     .beats i { width: clamp(40px, 15vmin, 76px); }
     .stage.has-cue .beats { gap: 18px; margin-top: 24px; }
     .stage.has-cue .beats i { width: clamp(20px, 7vmin, 32px); }
-    .cuefoot { gap: 10px; margin-bottom: 4px; }
+    .cuefoot { gap: 10px; margin-top: 28px; margin-bottom: 4px; }
     .cuefoot select { font-size: 14px; padding: 6px 6px; max-width: 150px; }
     #nextKey, #listenBtn { padding: 7px 14px; font-size: 14px; }
     /* The top in two rows: ‹ the title (two lines if it needs) ✎, then the
