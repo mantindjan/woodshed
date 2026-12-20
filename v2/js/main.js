@@ -357,13 +357,21 @@ let timeUp = false;                               // the countdown ran out: "Tim
 // Rhodes' release (τ 60 ms) has mostly died by then.
 const chordGap = barSec => Math.min(0.25, Math.max(0.1, barSec * 0.08));
 const metro = createMetronome({
-  // Each beat as heard: its light; on the last beat before the cue moves
-  // on, the next chord shows (small, at the left) if he wants it — gone
-  // again on the 1.
+  // Each beat as heard: its light. In the last bar before the cue moves on,
+  // the next chord (small, at the right) fades in over the third beat, so
+  // it's fully on at the fourth (boss, 2026-12-20) — in 2/4, over the
+  // second half of the last beat — and is gone on the 1.
   onBeat: b => {
     $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b));
-    const last = run && b === (run.it.bpb || 4) - 1 && cue?.ex.advance === 'bar' && run.barN + 1 >= (cue.ex.bars || 1);
-    $('#itStage').classList.toggle('next-on', !!last && showNext);
+    const bpb = run?.it.bpb || 4, from = Math.max(1, bpb - 2);
+    const coming = run && cue?.ex.advance === 'bar' && run.barN + 1 >= (cue.ex.bars || 1);
+    const stage = $('#itStage');
+    if (b === 0 || !coming || !showNext) return stage.classList.remove('next-on');
+    if (b === from && !stage.classList.contains('next-on')) {
+      const beat = 60 / tempo.get();
+      stage.style.setProperty('--fade', `${from === bpb - 1 ? beat / 2 : beat}s`);
+      stage.classList.add('next-on');
+    }
   },
   // Each bar's 1, as scheduled: a bar-by-bar cue moves on (not the first
   // bar after Start or Go on — that one plays what's on screen; then every
