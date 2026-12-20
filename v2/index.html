@@ -91,7 +91,8 @@
   #bigClock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   /* The cue (library.js cueHTML): the key, the chord, chord + degree — big,
      in the Real Book hand; with a cue the beat lights shrink under it. */
-  .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: default; user-select: none; }
+  .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; user-select: none; }
+  .stage { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* a tap pauses / carries on */
   .cue-big { font-size: clamp(54px, 16vmin, 150px); line-height: 1.05; color: var(--ink); white-space: nowrap; }
   .cue-sub { font-size: 13px; color: var(--dim); letter-spacing: .03em; }
   .cue-row { display: flex; align-items: center; gap: 26px; }

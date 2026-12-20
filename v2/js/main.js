@@ -29,7 +29,7 @@ import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTE
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
-import { setDrone, stopDrone, strike, strikeNow, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
+import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
@@ -264,16 +264,24 @@ function advanceStep() {
     if (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key));
   }
 }
-// "Next ›" or a tap on the cue: on at once, the drone struck anew.
+// "Next ›": on at once; the drone follows from the next bar's 1 (never a
+// second chord struck over the one ringing — boss, 2026-12-20: the chords
+// "overlap or sound for too long").
 function tapNext() {
   if (!cue || cue.ex.advance !== 'tap') return;
   advanceStep();
   drawCue();
   applyDrone();
-  if (run && !run.paused) strikeNow(metro.barSec);
 }
 $('#nextKey').addEventListener('click', tapNext);
-$('#cue').addEventListener('click', tapNext);
+
+// A tap anywhere on the stage pauses a run, another carries on (boss,
+// 2026-12-20: "when you tap on the screen, it should pause") — on every
+// screen that runs one. Its own controls (selects, buttons) don't count.
+$('#itStage').addEventListener('click', e => {
+  if (!run || e.target.closest('button, select')) return;
+  if (run.paused) resumeRun(); else pauseRun();
+});
 
 // The drone the cue asks for now (what the next strike plays); none when
 // the keys are done, or when he wants none.
@@ -283,7 +291,8 @@ function applyDrone() {
   const d = droneOf(cue.ex, cue.steps[cue.i]);
   setDrone(droneNotes(it.drone, d.root, d.quality));
 }
-// A change under the cue: kept, the cue rebuilt, the drone struck anew.
+// A change under the cue: kept, the cue rebuilt; the drone follows from
+// the next bar.
 function changeItem(change) {
   const it = current();
   if (!it) return;
@@ -292,7 +301,6 @@ function changeItem(change) {
   renderItem();
   if (tab === 'program') renderList();
   applyDrone();
-  if (run && !run.paused) strikeNow(metro.barSec);
 }
 $('#pathSel').addEventListener('change', e => changeItem({ path: e.target.value }));
 $('#droneSel').addEventListener('change', e => changeItem({ drone: e.target.value }));
@@ -325,6 +333,7 @@ $('#listenBtn').addEventListener('click', () => hearCell(cueOf(current())?.cell)
 let run = null;                                   // {t0, acc, paused, it, tick, wake, skip, barN}
 let lastSecs = 0;                                 // the last run's length, for the journal
 let timeUp = false;                               // the countdown ran out: "Time" stays up
+const CHORD_GAP = 0.25;                           // s of silence before the next bar's chord
 const metro = createMetronome({
   onBeat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
   // Each bar's 1, as scheduled: a bar-by-bar cue moves on (not the first
@@ -339,7 +348,9 @@ const metro = createMetronome({
       applyDrone();
       setTimeout(drawCue, Math.max(0, at - performance.now()));
     }
-    strike(t, barSec * 0.98);
+    // Rung to a quarter second before the next bar's 1, so its release has
+    // died before the next chord (the Rhodes' fade, τ 60 ms) — no overlap.
+    strike(t, Math.max(0.3, barSec - CHORD_GAP));
   },
 });
 

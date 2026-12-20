@@ -6,15 +6,17 @@
 //
 // A Rhodes fades, so the drone is STRUCK on every bar's 1 and rings the bar
 // (strike(), called by the metronome's scheduler with the bar's audio time,
-// so it lands with the click); a change of drone mid-bar strikes at once
-// (strikeNow). Stopping the metronome stops it (audio.js stopAll).
+// so it lands with the click), released a quarter second before the next
+// bar (main.js CHORD_GAP). A change mid-bar waits for the next bar's 1:
+// striking at once rang two chords together (boss, 2026-12-20: "overlap or
+// sound for too long"). Stopping the metronome stops it (audio.js stopAll).
 //
 // Pitches: the cue is WRITTEN (what he reads); the drone sounds CONCERT —
 // concert = written + the instrument's offset (tenor/soprano B♭: −2; alto
 // E♭: −9; C: 0). The instrument is a v2 setting (⚙ Your horn), tenor by
 // default: without the horn there's no calibration to tell.
 
-import { compChord, audioTimeAt } from '../../js/audio.js';
+import { compChord } from '../../js/audio.js';
 import { VOICING } from '../../js/music.js';
 
 export const HORN_KEY = 'woodshed.v2.horn';
@@ -49,8 +51,4 @@ export const current = () => [...notes];
 // Strike the drone at audio time `t`, ringing `dur` seconds (a bar).
 export function strike(t, dur) {
   if (notes.length) compChord(notes, t, dur, VEL);
-}
-// Strike now (a change mid-bar), ringing `dur`.
-export function strikeNow(dur) {
-  if (notes.length) compChord(notes, audioTimeAt(performance.now() + 30), dur, VEL);
 }
