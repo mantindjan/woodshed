@@ -6,10 +6,12 @@
 // `v2/program.json` (sync.js, a `follow` library), so the phone and the
 // iPad share one list.
 //
-// The journal: one event per result he gives himself — passed / not yet at
-// a tempo — in the shared IndexedDB event log, game `v2`, so sync files it
-// as `v2/<UTC day>.json` beside the old games' days. The old app skips
-// games it doesn't know.
+// The journal: events in the shared IndexedDB log, game `v2`, so sync files
+// them as `v2/<UTC day>.json` beside the old games' days (the old app skips
+// games it doesn't know). Two kinds: a VERDICT he gives himself — passed /
+// not yet at a tempo (`result` set) — and a RUN, logged quietly on Stop
+// (`kind: 'run'`, how long he played), so a day's practice time is true
+// with or without a verdict.
 
 import { addEvent, allEvents } from '../../js/events.js';
 
@@ -56,7 +58,20 @@ export async function logResult(item, { pass, bpm, secs, note }) {
   return e;
 }
 
-// Every v2 result, newest first.
+// A run shorter than this isn't logged (a mis-tap on Start).
+const MIN_RUN_S = 5;
+
+export async function logRun(item, { bpm, secs }) {
+  if (secs < MIN_RUN_S) return null;
+  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: item.id, title: item.title,
+              bpm, secs: Math.round(secs) };
+  await addEvent(e);
+  return e;
+}
+
+export const isVerdict = e => !!e.result;
+
+// Every v2 event (verdicts and runs), newest first.
 export async function journal() {
   return (await allEvents()).filter(e => e.game === GAME).sort((a, b) => b.t - a.t);
 }

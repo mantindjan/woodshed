@@ -25,7 +25,7 @@ const ASSETS = [
   'sounds/kit/kick.ogg', 'sounds/kit/snare.ogg', 'sounds/FLUIDR3-LICENSE.txt', 'fonts/realbook.woff2', 'fonts/symbols.woff2',
   'fonts/REALBOOK-LICENSE.txt', 'fonts/DEJAVU-LICENSE.txt', 'fonts/BRAVURA-LICENSE.txt',
   // Woodshed v2 (docs/v2.md): its own page, same worker and cache.
-  'v2/', 'v2/index.html', 'v2/manifest.webmanifest', 'v2/js/main.js', 'v2/js/program.js', 'v2/js/metronome.js',
+  'v2/', 'v2/index.html', 'v2/manifest.webmanifest', 'v2/js/main.js', 'v2/js/program.js', 'v2/js/metronome.js', 'v2/js/journal.js',
 ];
 
 self.addEventListener('install', e => {

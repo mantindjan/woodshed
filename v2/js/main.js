@@ -5,6 +5,7 @@
 // (down from its minutes, or up) in the corner, with pause — and his own
 // verdict, any time: ✓ passed at the tempo, or not yet, with an optional
 // note. That's the journal entry.
+// Journal: what he's done (journal.js).
 // Settings: GitHub sync (the same repo and token as the old app — one
 // site, one localStorage) and the way back to the games.
 
@@ -13,7 +14,8 @@ import { playPing } from '../../js/audio.js';
 import { sync, syncConfig, setSyncConfig, syncState } from '../../js/sync.js';
 import { requestPersistence } from '../../js/events.js';
 import { createMetronome } from './metronome.js';
-import { MINUTES, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, journal } from './program.js';
+import { MINUTES, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, journal, isVerdict } from './program.js';
+import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
@@ -22,7 +24,8 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 let items = loadProgram();
 let openId = null;
-let results = [];                              // the journal, newest first
+let events = [];                               // every v2 event, newest first
+let results = [];                              // the verdicts among them
 try { openId = localStorage.getItem(OPEN_KEY); } catch { /* blocked */ }
 const current = () => items.find(i => i.id === openId) || null;
 
@@ -93,6 +96,7 @@ function renderItem() {
 function open(id) {
   if (run) stopRun();
   lastSecs = 0;
+  timeUp = false;
   openId = id;
   try { localStorage.setItem(OPEN_KEY, id); } catch { /* blocked */ }
   document.body.classList.add('itemview');        // portrait: the exercise, full screen
@@ -104,6 +108,7 @@ function open(id) {
 // paused, ▶ carries on (the click and the clock both hold).
 let run = null;                                   // {t0, acc, paused, it, tick, wake}
 let lastSecs = 0;                                 // the last run's length, for the journal
+let timeUp = false;                               // the countdown ran out: "Time" stays up
 const metro = createMetronome({ onBeat: b => {
   $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b));
 } });
@@ -113,11 +118,11 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 // The time: in the corner, small — or big on the stage for an item with
 // the metronome off (no beat lights to show there). A countdown says what's
 // left; a count-up, how long.
-function showClock(text) {
+function showClock() {
   const it = current();
   if (!it) return;
   const secs = elapsed();
-  const t = text || (it.minutes ? `${fmt(Math.max(0, it.minutes * 60 - secs))} left` : fmt(secs));
+  const t = (timeUp ? 'Time' : it.minutes ? `${fmt(Math.max(0, it.minutes * 60 - secs))} left` : fmt(secs));
   $('#clock').textContent = t;
   $('#bigClock').textContent = t;
 }
@@ -133,6 +138,7 @@ async function startRun() {
   const it = current();
   if (!it) return;
   lastSecs = 0;
+  timeUp = false;
   run = { t0: performance.now(), acc: 0, paused: false, it };
   if (it.click) metro.start(tempo.get());
   run.tick = setInterval(() => {
@@ -164,15 +170,19 @@ function resumeRun() {
 function stopRun(ended = false) {
   if (!run) return;
   const secs = elapsed();
+  const { it } = run;
   clearInterval(run.tick);
   metro.stop();
   run.wake?.release().catch(() => {});
   run = null;
+  // The time played, for the journal's days (nothing asked).
+  logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => e && reload());
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   showControls();
+  timeUp = ended;
   if (ended) playPing(0);
-  showClock(ended ? 'Time' : '');
+  showClock();
 }
 
 $('#go').addEventListener('click', () => (!run ? startRun() : run.paused ? resumeRun() : pauseRun()));
@@ -185,9 +195,7 @@ async function verdict(pass) {
   if (!it) return;
   await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim() });
   $('#note').value = '';
-  results = await journal();
-  renderList();
-  renderItem();
+  await reload();
   runSync();
 }
 $('#pass').addEventListener('click', () => verdict(true));
@@ -298,12 +306,64 @@ $('#edDelete').addEventListener('click', () => {
   renderItem();
 });
 
+// --- The journal, read again after any change; every view redrawn.
+async function reload() {
+  events = await journal();
+  results = events.filter(isVerdict);
+  renderList();
+  renderItem();
+  renderJournal();
+}
+
 // --- Tabs.
 $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-  $('#programView').hidden = b.dataset.tab !== 'program';
-  $('#settingsView').hidden = b.dataset.tab !== 'settings';
+  for (const t of ['program', 'journal', 'settings']) $(`#${t}View`).hidden = b.dataset.tab !== t;
+  if (b.dataset.tab === 'journal') renderJournal();
 }));
+
+// --- Journal (journal.js): Exercises | Days, Program | Everything, a range;
+// a tap on an exercise opens it big. The choices stay on this device.
+const J_KEY = 'woodshed.v2.journalView';
+let jv = { view: 'ex', all: false, range: '3m' };
+try { jv = { ...jv, ...JSON.parse(localStorage.getItem(J_KEY)) }; } catch { /* none yet */ }
+let jDetail = null;                               // the exercise open big
+$('#jRange').innerHTML = RANGES.map(r => `<button data-range="${r.id}">${r.name}</button>`).join('');
+
+function renderJournal() {
+  if ($('#journalView').hidden) return;
+  $$('#jView button').forEach(b => b.classList.toggle('on', b.dataset.view === jv.view));
+  $$('#jAll button').forEach(b => b.classList.toggle('on', (b.dataset.all === '1') === jv.all));
+  $$('#jRange button').forEach(b => b.classList.toggle('on', b.dataset.range === jv.range));
+  $('#jAll').hidden = jv.view !== 'ex' || !!jDetail;
+  $('#jView').hidden = !!jDetail;
+  const shown = inRange(events, jv.range);
+  const body = $('#jBody');
+  const w = Math.floor(body.clientWidth);
+  if (jDetail) {
+    const row = exerciseRows(shown, items, true).find(r => r.id === jDetail)
+      || { id: jDetail, title: items.find(i => i.id === jDetail)?.title || '', goal: null, verdicts: [] };
+    body.innerHTML = detailHTML(row, w);
+    $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
+  } else if (jv.view === 'ex') {
+    // Landscape: the timeline beside the name; portrait: on a line of its own, full width.
+    const portrait = matchMedia('(orientation: portrait)').matches;
+    body.innerHTML = exercisesHTML(exerciseRows(shown, items, jv.all), portrait ? w - 8 : Math.max(80, Math.min(260, w - 300)));
+  } else body.innerHTML = daysHTML(shown);
+}
+function setJ(change) {
+  jv = { ...jv, ...change };
+  try { localStorage.setItem(J_KEY, JSON.stringify(jv)); } catch { /* blocked */ }
+  renderJournal();
+}
+$('#jView').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setJ({ view: b.dataset.view }); });
+$('#jAll').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setJ({ all: b.dataset.all === '1' }); });
+$('#jRange').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setJ({ range: b.dataset.range }); });
+$('#jBody').addEventListener('click', e => {
+  const row = e.target.closest('.jrow');
+  if (row) { jDetail = row.dataset.id; renderJournal(); }
+});
+addEventListener('resize', () => renderJournal());
 
 // --- Sync (the old app's sync.js: the journal as v2/<day>.json, the list
 // as v2/program.json, both ways).
@@ -324,7 +384,7 @@ async function runSync() {
     items = loadProgram();                        // changed on another device
     if (!current()) openId = null;
   }
-  if (res.added || res.pulled?.length) { results = await journal(); renderList(); renderItem(); }
+  if (res.added || res.pulled?.length) await reload();
 }
 $('#syncRepo').value = syncConfig().repo;
 $('#syncToken').value = syncConfig().token;
@@ -337,9 +397,7 @@ $('#syncSave').addEventListener('click', () => {
 // --- Start.
 (async () => {
   if (!current()) openId = null;
-  results = await journal();
-  renderList();
-  renderItem();
+  await reload();
   showSyncStatus();
   requestPersistence();
   runSync();

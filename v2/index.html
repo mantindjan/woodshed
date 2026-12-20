@@ -36,7 +36,7 @@
   .brand small { font: 600 10px/1 system-ui, sans-serif; color: var(--brass); border: 1px solid var(--brass);
                  border-radius: 6px; padding: 1px 4px; margin-left: 5px; vertical-align: 2px; }
   .tabs { display: flex; gap: 2px; background: #1b1b1b; border-radius: 10px; padding: 3px; margin-left: auto; }
-  .tabs button { border: none; padding: 6px 14px; font-size: 13px; color: var(--dim); }
+  .tabs button { border: none; padding: 6px 12px; font-size: 13px; color: var(--dim); }
   .tabs button.active { background: #2a2a2a; color: var(--ink); }
 
   .view { min-height: 0; }
@@ -113,6 +113,43 @@
   .hist b { color: var(--gold); font-weight: 600; } .hist em { font-style: normal; color: var(--amber); }
   .pick { margin: auto; color: var(--dim); font-size: 14px; }
 
+  /* Journal (journal.js). */
+  #journalView { display: flex; flex-direction: column; gap: 8px; }
+  .jbar { display: flex; gap: 10px; flex-wrap: wrap; flex: none; }
+  .jbar .chips:last-child { margin-left: auto; }
+  #jBody { flex: 1; min-height: 0; overflow-y: auto; }
+  .jrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center;
+          padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+  .jrow .what b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jrow .what span { font-size: 12px; color: var(--dim); }
+  .jrow .last { text-align: right; min-width: 58px; font: 800 15px/1.1 system-ui, sans-serif; color: var(--dim); }
+  .jrow .last small { display: block; font: 400 11px system-ui, sans-serif; color: var(--dim); }
+  .jrow .last.pass { color: var(--gold); } .jrow .last.not { color: var(--amber); }
+  .jrow.gone { opacity: .5; }
+  .chart { display: block; }
+  .chart circle.pass { fill: var(--gold); }
+  .chart circle.not { fill: none; stroke: var(--amber); stroke-width: 1.6; }
+  .chart .goal { stroke: var(--brass); stroke-dasharray: 4 4; opacity: .55; }
+  .chart .gap { stroke: #555; stroke-dasharray: 2 3; }
+  .chart .trend { fill: none; stroke: var(--brass); stroke-width: 1.4; opacity: .5; }
+  .chart text.ax { fill: var(--dim); font: 10px system-ui, sans-serif; }
+  .chart text.ax.goal { fill: var(--brass); stroke: none; opacity: .8; }
+  .jtop { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .jtop h2 { margin: 0; font: 700 17px/1.2 system-ui, sans-serif; color: var(--gold); }
+  .jtop button { padding: 2px 10px; color: var(--dim); }
+  .entries { margin-top: 8px; }
+  .entry { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .entry .when { color: var(--dim); min-width: 92px; font-size: 13px; }
+  .entry i, .dline i { color: #aaa; font-size: 13px; }
+  b.pass { color: var(--gold); } b.not { color: var(--amber); }
+  .day { padding: 8px 0; border-top: 1px solid var(--line); }
+  .dayhead { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
+  .dayhead span { color: var(--gold); font-weight: 700; }
+  .dline { display: grid; grid-template-columns: minmax(0, 1fr) 56px auto; gap: 4px 10px; padding: 2px 0 2px 10px; font-size: 14px; }
+  .dline .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dline .m { color: var(--dim); text-align: right; }
+  .dline i { grid-column: 1 / -1; }
+
   /* Settings. */
   #settingsView { overflow-y: auto; max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
   #settingsView h2 { margin: 6px 0 0; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
@@ -135,7 +172,10 @@
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
-    #programView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
+    #programView { grid-template-columns: minmax(0, 1fr); }
+    .tabs button { padding: 6px 9px; }
+    .jrow { grid-template-columns: minmax(0, 1fr) auto; }
+    .jrow .chart { grid-column: 1 / -1; grid-row: 2; }   /* not 1fr: a long title would widen it past the screen */
     body:not(.itemview) #item { display: none; }
     body.itemview .list { display: none; }
     .item { border-left: none; padding-left: 0; gap: 12px; }
@@ -155,6 +195,7 @@
     <div class="brand">Woodshed<small>v2</small></div>
     <nav class="tabs">
       <button data-tab="program" class="active">Program</button>
+      <button data-tab="journal">Journal</button>
       <button data-tab="settings">Settings</button>
     </nav>
   </header>
@@ -185,6 +226,15 @@
       </div>
       <div class="hist" id="itHist"></div>
     </section>
+  </main>
+
+  <main class="view" id="journalView" hidden>
+    <div class="jbar">
+      <div class="chips" id="jView"><button data-view="ex">Exercises</button><button data-view="days">Days</button></div>
+      <div class="chips" id="jAll"><button data-all="0">Program</button><button data-all="1">Everything</button></div>
+      <div class="chips" id="jRange"></div>
+    </div>
+    <div id="jBody"></div>
   </main>
 
   <main class="view" id="settingsView" hidden>

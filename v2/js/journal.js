@@ -1,0 +1,148 @@
+// Woodshed v2 — the Journal tab (docs/v2.md "Journal"): what he's done.
+//
+// Two views:
+//  - Exercises (the default): a row per exercise ever logged — the
+//    program's, or Everything (dropped ones greyed) — each with a tempo
+//    timeline; a tap opens it big with every entry.
+//  - Days: the diary, newest first — each day's time practised and, per
+//    exercise, its minutes, verdicts and notes.
+// A range (1 month · 3 months · All) applies to both.
+//
+// The timeline's x-axis is the days he PRACTISED that exercise, evenly
+// spaced — calendar time would turn a three-week break into half the chart
+// (boss, 2026-12-20). A gap over a week is a dashed break, labelled in the
+// big view. y = tempo, his own range plus the goal (dashed). Passes are
+// gold dots, not-yets hollow amber; an item without a metronome has no
+// tempo, so its dots sit on the middle line.
+
+import { isVerdict } from './program.js';
+
+const DAY = 864e5;
+export const RANGES = [{ id: '1m', name: '1 month', days: 31 }, { id: '3m', name: '3 months', days: 92 }, { id: 'all', name: 'All', days: Infinity }];
+const GAP_DAYS = 7;                     // a longer gap between practised days is marked
+
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayStart = key => new Date(`${key}T00:00:00`).getTime();
+const short = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const long = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+const minsOf = secs => (secs >= 60 ? `${Math.round(secs / 60)} min` : secs > 0 ? '<1 min' : '');
+const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}`;
+const gapText = days => (days < 14 ? `${days} d` : days < 60 ? `${Math.round(days / 7)} wk` : `${Math.round(days / 30)} mo`);
+
+export const inRange = (events, range, now = Date.now()) => {
+  const r = RANGES.find(x => x.id === range) || RANGES[2];
+  if (!Number.isFinite(r.days)) return events;
+  const from = dayStart(dayKey(now)) - (r.days - 1) * DAY;
+  return events.filter(e => e.t >= from);
+};
+
+// The exercises, from the program and the events: [{id, title, inProgram,
+// goal, verdicts (oldest first), last}]. `all`: dropped ones too.
+export function exerciseRows(events, items, all) {
+  const byId = new Map(items.map((it, i) => [it.id, { id: it.id, title: it.title, inProgram: true, goal: it.goal, order: i, verdicts: [] }]));
+  for (const e of [...events].sort((a, b) => a.t - b.t)) {
+    if (!isVerdict(e)) continue;
+    if (!byId.has(e.item)) byId.set(e.item, { id: e.item, title: e.title, inProgram: false, goal: null, order: Infinity, verdicts: [] });
+    const row = byId.get(e.item);
+    if (!row.inProgram) row.title = e.title;          // its last title
+    row.verdicts.push(e);
+  }
+  return [...byId.values()]
+    .filter(r => r.inProgram || (all && r.verdicts.length))
+    .map(r => ({ ...r, last: r.verdicts[r.verdicts.length - 1] || null }))
+    .sort((a, b) => (a.inProgram !== b.inProgram ? (a.inProgram ? -1 : 1)
+      : a.inProgram ? a.order - b.order : b.last.t - a.last.t));
+}
+
+// The timeline as SVG, `w` × `h` px. `big`: room for the axis labels.
+export function chart(verdicts, { w, h, goal = null, big = false }) {
+  const days = [...new Set(verdicts.map(e => dayKey(e.t)))].sort();
+  if (!days.length) return `<svg class="chart" width="${w}" height="${h}"></svg>`;
+  const tempos = verdicts.map(e => e.bpm).filter(Boolean);
+  if (goal) tempos.push(goal);
+  let lo = Math.min(...tempos), hi = Math.max(...tempos);
+  if (hi - lo < 10) { lo -= 5; hi += 5; }              // a flat line still reads as a line
+  const padL = big ? 34 : 6, padR = 8, padT = big ? 10 : 6, padB = big ? 20 : 6;
+  const slot = (w - padL - padR) / days.length;
+  const xOf = (i, k, n) => padL + slot * (i + 0.5 + (n > 1 ? (k / (n - 1) - 0.5) * 0.5 : 0));
+  const yOf = bpm => (tempos.length ? padT + (h - padT - padB) * (1 - (bpm - lo) / (hi - lo)) : h / 2);
+  const r = big ? 5 : 3.2;
+  let svg = '';
+  if (goal) svg += `<line class="goal" x1="${padL}" x2="${w - padR}" y1="${yOf(goal)}" y2="${yOf(goal)}"/>`;
+  if (big && tempos.length) {
+    for (const v of [lo, hi]) svg += `<text class="ax" x="${padL - 5}" y="${yOf(v) + 4}" text-anchor="end">${Math.round(v)}</text>`;
+    // Above its line, or under it when the goal is the top of the chart.
+    if (goal) svg += `<text class="ax goal" x="${w - padR}" y="${yOf(goal) < padT + 12 ? yOf(goal) + 13 : yOf(goal) - 4}" text-anchor="end">goal ${goal}</text>`;
+  }
+  // Breaks: more than GAP_DAYS between two practised days.
+  for (let i = 1; i < days.length; i++) {
+    const gap = Math.round((dayStart(days[i]) - dayStart(days[i - 1])) / DAY);
+    if (gap <= GAP_DAYS) continue;
+    const x = padL + slot * i;
+    svg += `<line class="gap" x1="${x}" x2="${x}" y1="${padT}" y2="${h - padB}"/>`;
+    if (big) svg += `<text class="ax" x="${x}" y="${h - 5}" text-anchor="middle">${gapText(gap)}</text>`;
+  }
+  if (big) {
+    svg += `<text class="ax" x="${padL}" y="${h - 5}">${short(dayStart(days[0]))}</text>`;
+    if (days.length > 1) svg += `<text class="ax" x="${w - padR}" y="${h - 5}" text-anchor="end">${short(dayStart(days[days.length - 1]))}</text>`;
+  }
+  // The line through each day's best pass, then the dots.
+  const best = days.map((d, i) => {
+    const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm);
+    return p.length ? [xOf(i, 0, 1), yOf(Math.max(...p.map(e => e.bpm)))] : null;
+  }).filter(Boolean);
+  if (best.length > 1) svg += `<polyline class="trend" points="${best.map(p => p.join(',')).join(' ')}"/>`;
+  days.forEach((d, i) => {
+    const today = verdicts.filter(e => dayKey(e.t) === d);
+    today.forEach((e, k) => {
+      const cy = e.bpm ? yOf(e.bpm) : h / 2;
+      svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}" cx="${xOf(i, k, today.length)}" cy="${cy}" r="${r}"/>`;
+    });
+  });
+  return `<svg class="chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${svg}</svg>`;
+}
+
+export function exercisesHTML(rows, w) {
+  if (!rows.length) return '<div class="empty">Nothing logged yet. Open an exercise and tap ✓ Passed or Not yet.</div>';
+  return rows.map(r => {
+    const last = r.last ? `<div class="last ${r.last.result === 'pass' ? 'pass' : 'not'}">${verdictText(r.last)}<small>${short(r.last.t)}</small></div>`
+      : '<div class="last">—<small>nothing yet</small></div>';
+    return `<div class="jrow${r.inProgram ? '' : ' gone'}" data-id="${esc(r.id)}">` +
+      `<div class="what"><b>${esc(r.title)}</b><span>${r.inProgram ? `${r.verdicts.length} logged${r.goal ? ` · goal ${r.goal}` : ''}` : 'not in the program'}</span></div>` +
+      `${chart(r.verdicts, { w, h: 40, goal: r.goal })}${last}</div>`;
+  }).join('');
+}
+
+// One exercise, big: the timeline and every entry, newest first.
+export function detailHTML(row, w) {
+  const list = [...row.verdicts].reverse().map(e =>
+    `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
+  return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2></div>` +
+    chart(row.verdicts, { w, h: 170, goal: row.goal, big: true }) +
+    `<div class="entries">${list || '<div class="empty">Nothing logged in this range.</div>'}</div>`;
+}
+
+// The diary: a block per day, newest first.
+export function daysHTML(events) {
+  const days = new Map();
+  for (const e of [...events].sort((a, b) => a.t - b.t)) {
+    const k = dayKey(e.t);
+    if (!days.has(k)) days.set(k, new Map());
+    const items = days.get(k);
+    if (!items.has(e.item)) items.set(e.item, { title: e.title, secs: 0, verdicts: [] });
+    const it = items.get(e.item);
+    it.title = e.title;
+    if (isVerdict(e)) it.verdicts.push(e); else it.secs += e.secs || 0;
+  }
+  if (!days.size) return '<div class="empty">Nothing yet. Stop a run or log a verdict and the day shows up here.</div>';
+  return [...days].reverse().map(([k, items]) => {
+    const total = [...items.values()].reduce((a, it) => a + it.secs, 0);
+    return `<div class="day"><div class="dayhead"><b>${long(dayStart(k))}</b><span>${minsOf(total)}</span></div>` +
+      [...items.values()].map(it =>
+        `<div class="dline"><span class="t">${esc(it.title)}</span><span class="m">${minsOf(it.secs)}</span>` +
+        `<span class="v">${it.verdicts.map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
+        `${it.verdicts.filter(e => e.note).map(e => `<i>${esc(e.note)}</i>`).join('')}</div>`).join('') +
+      '</div>';
+  }).join('');
+}
