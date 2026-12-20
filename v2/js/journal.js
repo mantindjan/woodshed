@@ -40,7 +40,7 @@ export const inRange = (events, range, now = Date.now()) => {
 // The exercises, from the program and the events: [{id, title, inProgram,
 // goal, verdicts (oldest first), last}]. `all`: dropped ones too.
 export function exerciseRows(events, items, all) {
-  const byId = new Map(items.map((it, i) => [it.id, { id: it.id, title: it.title, inProgram: true, goal: it.goal, order: i, verdicts: [] }]));
+  const byId = new Map(items.map((it, i) => [it.ex || it.id, { id: it.ex || it.id, title: it.title, inProgram: true, goal: it.goal, order: i, verdicts: [] }]));
   for (const e of [...events].sort((a, b) => a.t - b.t)) {
     if (!isVerdict(e)) continue;
     if (!byId.has(e.item)) byId.set(e.item, { id: e.item, title: e.title, inProgram: false, goal: null, order: Infinity, verdicts: [] });

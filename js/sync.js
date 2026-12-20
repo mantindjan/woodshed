@@ -42,6 +42,7 @@ const LIBRARIES = [
   { key: 'woodshed.cells', path: 'cells.json', old: 'patterns.json', state: 'library', what: 'cell library' },
   { key: 'woodshed.guideLib', path: 'guides.json', state: 'guideLib', what: 'guide-tone exercises' },
   { key: 'woodshed.v2.program', path: 'v2/program.json', state: 'v2program', what: 'v2 program', follow: true },
+  { key: 'woodshed.v2.library', path: 'v2/library.json', state: 'v2library', what: 'v2 library', follow: true },
 ];
 // The phone keeps six months (boss, 2026-09-30 — the ratings' best day
 // looks back that far); older days live on GitHub only.

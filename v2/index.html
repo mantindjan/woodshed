@@ -8,6 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="../icons/icon-192.png">
 <style>
+  @font-face { font-family: 'RealBook'; src: url(../fonts/realbook.woff2) format('woff2'); font-display: swap; }
+  @font-face { font-family: 'WSymbols'; src: url(../fonts/symbols.woff2) format('woff2'); font-weight: 700; font-display: swap; }
   /* Woodshed v2 (docs/v2.md): a practice list for any sax. The old app's
      palette and controls, laid out to stretch — phone either way round,
      iPad. Landscape: the list | the open exercise. Portrait: the list, or
@@ -40,7 +42,8 @@
   .tabs button.active { background: #2a2a2a; color: var(--ink); }
 
   .view { min-height: 0; }
-  #programView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; }
+  /* List | exercise: the Program, and a set of the library. */
+  #programView, #setView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; min-height: 0; height: 100%; }
 
   /* The list. A row: grip (drag to reorder), what, the last result. */
   .list { min-height: 0; display: flex; flex-direction: column; }
@@ -85,6 +88,74 @@
   .beats i.on { background: var(--brass); box-shadow: 0 0 22px var(--brass); }
   .beats i:first-child.on { background: var(--gold); box-shadow: 0 0 26px var(--gold); }
   #bigClock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  /* The cue (library.js cueHTML): the key, the chord, chord + degree — big,
+     in the Real Book hand; with a cue the beat lights shrink under it. */
+  .cue { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: default; user-select: none; }
+  .cue-big { font-size: clamp(54px, 16vmin, 150px); line-height: 1.05; color: var(--ink); white-space: nowrap; }
+  .cue-sub { font-size: 13px; color: var(--dim); letter-spacing: .03em; }
+  .cue-row { display: flex; align-items: center; gap: 26px; }
+  .cue-next { display: flex; flex-direction: column; align-items: center; color: #777; font-size: clamp(30px, 8vmin, 56px); }
+  .cue-next > span { font: 10px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--brass); color: var(--bg);
+             display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
+  .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 10px; font-size: 12px; color: var(--dim); }
+  .cue-done { font: 800 30px/1.2 system-ui, sans-serif; color: var(--gold); text-align: center; }
+  .cue-done small { display: block; font: 400 13px system-ui, sans-serif; color: var(--dim); }
+  .stage { overflow: hidden; }
+  .stage.has-cue { gap: 6px; }
+  .stage.has-cue .beats { gap: 12px; }
+  .stage.has-cue .beats i { width: clamp(12px, 3vmin, 20px); }
+  #nextKey { padding: 5px 14px; color: var(--gold); border-color: var(--brass); }
+  .cuefoot select { font: inherit; font-size: 12px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; max-width: 128px; }
+  #itStar { padding: 5px 10px; font-size: 12px; color: var(--gold); border-color: var(--brass); }
+  #itStar:disabled { opacity: .6; color: var(--dim); border-color: var(--line); }
+  #itRetired { padding: 5px 10px; font-size: 12px; color: var(--amber); }
+
+  /* Real Book notation (v1's notation.js; these rules copied from v1's
+     index.html, tuned there — docs/notation.md). */
+  .rb { font-family: 'RealBook', Georgia, serif; }
+  .acc, .q-maj7 { -webkit-text-stroke: .045em currentColor; }
+  .acc { font-family: 'WSymbols', serif; font-size: .72em; vertical-align: .3em; font-weight: 700; }
+  .acc-s { margin-left: .02em; margin-right: .02em; }
+  .acc-f { margin-left: 0; margin-right: -.02em; }
+  .q { font-family: 'WSymbols', serif; font-weight: 700; margin-left: .02em; }
+  .rb + .q { margin-left: .14em; }
+  .acc + .q { margin-left: .1em; }
+  .q-maj7 { font-size: .5em; vertical-align: .65em; }
+  .q-7 { font-family: 'RealBook', Georgia, serif; font-weight: 400; font-size: .62em; vertical-align: .24em; }
+  .q-m7, .q-m7b5 { font-family: 'RealBook', serif; font-weight: 400; }
+  .q-m7 { font-size: .9em; vertical-align: .06em; }
+  .q-m7b5 { font-size: .9em; vertical-align: -.24em; }
+  .rb + .q-m7, .acc + .q-m7, .rb + .q-m7b5, .acc + .q-m7b5 { margin-left: .04em; }
+
+  /* Exercises: the dashboard of sets, then a set (list | exercise). */
+  #exercisesView { min-height: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; overflow-y: auto; max-height: 100%; }
+  .tile { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; background: #171717; min-height: 118px; }
+  .tile b { font: 800 19px/1.1 system-ui, sans-serif; color: var(--gold); }
+  .tile .tw { font-size: 12px; color: #aaa; flex: 1; }
+  .tile .tn { font-size: 12px; color: var(--dim); }
+  .tile .bar { display: block; height: 5px; border-radius: 3px; background: #2a2a2a; overflow: hidden; }
+  .tile .bar i { display: block; height: 100%; background: var(--brass); }
+  .tile.soon { opacity: .45; }
+  #setView.zoom { animation: zoomin .22s ease-out; }
+  @keyframes zoomin { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+  .listhead button { padding: 3px 10px; font-size: 13px; color: var(--dim); }
+  #xNew { color: var(--gold); border-color: var(--brass); }
+  #xName { font-size: 12px; }
+  #xlist { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+  .xgroup { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding: 10px 4px 4px; }
+  .xgroup button { padding: 3px 8px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--dim); }
+  .xrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 8px; border-top: 1px solid var(--line); cursor: pointer; }
+  .xrow .what b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .xrow .what span { font-size: 11px; color: var(--dim); }
+  .xrow .last { text-align: right; font: 800 14px/1.1 system-ui, sans-serif; color: var(--dim); }
+  .xrow .last small { display: block; font: 400 11px system-ui, sans-serif; }
+  .xrow .last.pass { color: var(--gold); } .xrow .last.not { color: var(--amber); }
+  .xrow .last.there { text-shadow: 0 0 10px var(--brass); }
+  .xrow.open { background: rgba(217,164,65,.1); border-radius: 8px; border-top-color: transparent; }
+  .xrow.open .what b { color: var(--gold); }
+  .xrow.gone { opacity: .5; }
   /* The strip: tempo (the old app's control) · Start/Stop. */
   .strip { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; flex: none; }
   .strip .tempo { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 8px; align-items: center; }
@@ -104,8 +175,8 @@
   #go.running { background: #2a2a2a; color: var(--gold); }
   #stop { flex: none; padding: 12px 14px; color: var(--dim); }
   /* The verdict: only after a run. */
-  .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
-  .verdict input { grid-column: 1 / -1; padding: 6px 10px; font-size: 14px; }
+  .verdict { display: grid; grid-template-columns: minmax(0, .8fr) 1fr 1fr; gap: 8px; flex: none; }
+  .verdict input { padding: 6px 10px; font-size: 14px; }
   .verdict button { padding: 10px 0; font-weight: 700; }
   #pass { color: var(--gold); border-color: var(--brass); }
   #notYet { color: var(--amber); }
@@ -172,8 +243,14 @@
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
-    #programView { grid-template-columns: minmax(0, 1fr); }
-    .tabs button { padding: 6px 9px; }
+    #programView, #setView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .tile { min-height: 130px; padding: 12px; }
+    .tabs button { padding: 6px 8px; }
+    .brand small { display: none; }               /* room for the four tabs */
+    .verdict { grid-template-columns: 1fr 1fr; }
+    .verdict input { grid-column: 1 / -1; }
+    .cue-big { font-size: clamp(80px, 26vmin, 170px); }
     .jrow { grid-template-columns: minmax(0, 1fr) auto; }
     .jrow .chart { grid-column: 1 / -1; grid-row: 2; }   /* not 1fr: a long title would widen it past the screen */
     body:not(.itemview) #item { display: none; }
@@ -195,8 +272,9 @@
     <div class="brand">Woodshed<small>v2</small></div>
     <nav class="tabs">
       <button data-tab="program" class="active">Program</button>
+      <button data-tab="exercises">Exercises</button>
       <button data-tab="journal">Journal</button>
-      <button data-tab="settings">Settings</button>
+      <button data-tab="settings" aria-label="Settings" title="Settings">⚙</button>
     </nav>
   </header>
 
@@ -211,6 +289,9 @@
       <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><div id="clock"></div><button id="itEdit" aria-label="Edit">✎</button></div>
       <div class="notes" id="itNotes"></div>
       <div class="stage" id="itStage">
+        <div class="cue" id="cue" hidden></div>
+        <!-- Under the cue: the key path, where it's at, Next key ›, ☆ into the program. -->
+        <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><span id="cueCount"></span><button id="nextKey">Next key ›</button><button id="itStar">☆ Program</button><button id="itRetired" hidden>Retired — bring it back</button></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
         <div id="bigClock"></div>
       </div>
@@ -221,11 +302,21 @@
         <button id="go">▶ Start</button>
       </div>
       <div class="verdict" id="verdict">
-        <input id="note" placeholder="A note for today (optional)" maxlength="200">
+        <input id="note" placeholder="Note…" aria-label="A note (optional)" maxlength="200">
         <button id="pass">✓ Passed</button><button id="notYet">Not yet</button>
       </div>
       <div class="hist" id="itHist"></div>
     </section>
+  </main>
+
+  <main class="view" id="exercisesView" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div id="setView" hidden>
+      <section class="list">
+        <div class="listhead"><button id="xBack">‹ Sets</button><div class="label" id="xName"></div><button id="xNew">＋ New</button></div>
+        <ol id="xlist"></ol>
+      </section>
+    </div>
   </main>
 
   <main class="view" id="journalView" hidden>
@@ -256,10 +347,21 @@
     <div class="label">Timer</div>
     <div class="chips" id="edMinutes"></div>
     <div class="two">
-      <div><div class="label">Metronome</div><div class="chips" id="edClick"><button type="button" data-click="1">On</button><button type="button" data-click="0">Off</button></div></div>
+      <div id="edClickRow"><div class="label">Metronome</div><div class="chips" id="edClick"><button type="button" data-click="1">On</button><button type="button" data-click="0">Off</button></div></div>
       <div><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
     </div>
     <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="newEx">
+  <form method="dialog" id="nxForm">
+    <h2 id="nxHead">New exercise</h2>
+    <div class="chips" id="nxA"></div>
+    <div class="label">Pattern</div>
+    <div class="chips" id="nxB"></div>
+    <div class="small-note" id="nxName"></div>
+    <div class="actions"><button type="button" id="nxCancel">Cancel</button><button type="submit" class="save" id="nxAdd">Add</button></div>
   </form>
 </dialog>
 

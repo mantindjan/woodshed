@@ -1,7 +1,10 @@
 // Woodshed v2 — the program and the journal (docs/v2.md).
 //
-// The program: the list of exercises he's on, in his order, each a free
-// item he typed (title, notes, timer, metronome, goal tempo). Kept in
+// The program: the list of exercises he's on, in his order — free items he
+// typed (title, notes, timer, metronome, goal tempo), or a library exercise
+// added with ★ (`ex` = its id, library.js; its title is the exercise's).
+// Results are logged under the exercise's id when there is one (`logKey`),
+// so the same exercise has one history however it was opened. Kept in
 // localStorage under `woodshed.v2.program` and synced both ways as
 // `v2/program.json` (sync.js, a `follow` library), so the phone and the
 // iPad share one list.
@@ -26,7 +29,9 @@ export const newId = () => `${Date.now().toString(36)}${Math.random().toString(3
 
 // An item with every field set, from whatever was stored (older or partial).
 export function normalise(it) {
+  const linked = it.ex ? { ex: String(it.ex), path: it.path || null } : {};
   return {
+    ...linked,
     id: it.id || newId(),
     title: String(it.title || 'Untitled'),
     notes: String(it.notes || ''),
@@ -50,8 +55,11 @@ export function saveProgram(items) {
 
 // Log one result. `bpm` is null when the metronome was off (a long-tone
 // item has no tempo); `secs` = how long the run went.
+// The id results are kept under: the library exercise's, else the item's.
+export const logKey = it => it.ex || it.id;
+
 export async function logResult(item, { pass, bpm, secs, note }) {
-  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: item.id, title: item.title,
+  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
   if (note) e.note = note;
   await addEvent(e);
@@ -63,7 +71,7 @@ const MIN_RUN_S = 5;
 
 export async function logRun(item, { bpm, secs }) {
   if (secs < MIN_RUN_S) return null;
-  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: item.id, title: item.title,
+  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   await addEvent(e);
   return e;
