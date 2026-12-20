@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Woodshed</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+  /* Woodshed v2 (docs/v2.md): a practice list for any sax. The old app's
+     palette and controls, laid out to stretch — phone either way round,
+     iPad. Landscape: the list | the open exercise. Portrait: the list, or
+     the open exercise full screen (body.itemview). */
+  :root { color-scheme: dark; --bg: #111; --ink: #ddd; --dim: #888; --brass: #d9a441; --gold: #ffe2a8;
+          --amber: #e8b35a; --line: #333; --pad: 16px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+  button { font: inherit; color: var(--ink); background: transparent; cursor: pointer;
+           border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  button:disabled { opacity: .35; cursor: default; }
+  input, textarea { font: inherit; color: var(--ink); background: #181818; border: 1px solid var(--line);
+                    border-radius: 8px; padding: 8px 10px; width: 100%; }
+  textarea { resize: vertical; min-height: 64px; }
+  [hidden] { display: none !important; }
+  .label { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .small-note { font-size: 12px; color: var(--dim); }
+  .bad { color: #d65a5a; }
+
+  .app { height: 100dvh; display: grid; grid-template-rows: auto 1fr; gap: 10px;
+         padding: max(10px, env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right))
+                  max(10px, env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; gap: 10px; }
+  .brand { font: 800 17px/1 system-ui, sans-serif; color: var(--gold); }
+  .brand small { font: 600 10px/1 system-ui, sans-serif; color: var(--brass); border: 1px solid var(--brass);
+                 border-radius: 6px; padding: 1px 4px; margin-left: 5px; vertical-align: 2px; }
+  .tabs { display: flex; gap: 2px; background: #1b1b1b; border-radius: 10px; padding: 3px; margin-left: auto; }
+  .tabs button { border: none; padding: 6px 14px; font-size: 13px; color: var(--dim); }
+  .tabs button.active { background: #2a2a2a; color: var(--ink); }
+
+  .view { min-height: 0; }
+  #programView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; }
+
+  /* The list. A row: grip (drag to reorder), what, the last result. */
+  .list { min-height: 0; display: flex; flex-direction: column; }
+  .listhead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .listhead span { font-size: 12px; color: var(--dim); }
+  #items { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+  .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center;
+         padding: 9px 10px 9px 0; border-top: 1px solid var(--line); cursor: pointer; user-select: none; }
+  .row .grip { color: #555; font-size: 15px; text-align: center; letter-spacing: -2px; cursor: grab;
+               touch-action: none; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+  .row .what { min-width: 0; }
+  .row .what b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .what span { font-size: 12px; color: var(--dim); }
+  .row .last { text-align: right; font: 800 15px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .row .last small { display: block; font: 400 11px system-ui, sans-serif; color: var(--dim); }
+  .row .last.pass { color: var(--gold); }
+  .row .last.not { color: var(--amber); }
+  .row.open { background: rgba(217,164,65,.1); border-radius: 8px; border-top-color: transparent; }
+  .row.open .what b { color: var(--gold); }
+  .row.open + .row { border-top-color: transparent; }
+  .row.dragging { background: #222; border-radius: 8px; box-shadow: 0 4px 14px #000a; position: relative; z-index: 2; }
+  #add { margin-top: 8px; border-style: dashed; color: var(--dim); font-size: 14px; flex: none; }
+  .empty { color: var(--dim); font-size: 14px; padding: 18px 4px; }
+
+  /* The open exercise: title, notes, the stage, the strip, the verdict. */
+  .item { min-height: 0; display: flex; flex-direction: column; gap: 8px; border-left: 1px solid var(--line); padding-left: 14px; }
+  .item .top { display: flex; align-items: center; gap: 8px; }
+  .item h1 { margin: 0; font: 700 18px/1.2 system-ui, sans-serif; color: var(--gold); flex: 1; min-width: 0;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .top button { padding: 2px 10px; color: var(--dim); }
+  #back { display: none; }
+  .notes { font-size: 13px; color: #aaa; white-space: pre-wrap; max-height: 5.6em; overflow-y: auto; flex: none; }
+  .notes:empty { display: none; }
+  /* The stage: what the exercise shows. v1 items have no visual of their
+     own, so it's the timer, big, and the beat. */
+  .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  #clock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  #clock small { font: 400 14px system-ui, sans-serif; color: var(--dim); margin-left: 6px; }
+  #clock.done { color: var(--gold); }
+  .beats { display: flex; gap: 8px; }
+  .beats i { width: 10px; height: 10px; border-radius: 50%; background: #333; }
+  .beats i.on { background: var(--brass); box-shadow: 0 0 8px var(--brass); }
+  .beats i.on.one { background: var(--gold); }
+  /* The strip: tempo (the old app's control) · Start/Stop. */
+  .strip { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; flex: none; }
+  .strip .tempo { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 8px; align-items: center; }
+  .tempo .bpm { grid-row: span 2; text-align: center; min-width: 54px; }
+  .tempo .bpm-val { display: block; font: 800 24px/1 system-ui, sans-serif; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .tempo .bpm small { font-size: 10px; color: var(--dim); }
+  .scrub { position: relative; height: 24px; border-radius: 7px; background: #181818; border: 1px solid var(--line);
+           overflow: hidden; cursor: ew-resize; touch-action: none; user-select: none; }
+  .scrub::after { content: ''; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 2px; transform: translateX(-50%);
+                  background: var(--brass); opacity: .75; border-radius: 2px; }
+  .scrubticks { position: absolute; inset: 0; background-image: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 14px); }
+  .scrub.dragging { border-color: var(--brass); background: rgba(217,164,65,.08); }
+  .nudge { display: flex; gap: 4px; }
+  .nudge button { flex: 1; padding: 3px 0; font-size: 12px; color: var(--brass); }
+  .noclick { flex: 1; font-size: 13px; color: var(--dim); }
+  #go { flex: none; background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; padding: 12px 18px; min-width: 104px; }
+  #go.stop { background: #2a2a2a; color: var(--gold); }
+  /* The verdict: only after a run. */
+  .verdict { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; flex: none; }
+  .verdict input { grid-column: 1 / -1; padding: 6px 10px; font-size: 14px; }
+  .verdict button { padding: 10px 0; font-weight: 700; }
+  #pass { color: var(--gold); border-color: var(--brass); }
+  #notYet { color: var(--amber); }
+  #skip { padding: 10px 12px; color: var(--dim); font-weight: 400; }
+  .hist { font-size: 12px; color: var(--dim); display: flex; gap: 12px; flex-wrap: wrap; flex: none; min-height: 1.4em; }
+  .hist b { color: var(--gold); font-weight: 600; } .hist em { font-style: normal; color: var(--amber); }
+  .pick { margin: auto; color: var(--dim); font-size: 14px; }
+
+  /* Settings. */
+  #settingsView { overflow-y: auto; max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
+  #settingsView h2 { margin: 6px 0 0; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  #settingsView a { color: var(--brass); }
+  .fieldrow { display: flex; gap: 8px; }
+
+  /* The editor. */
+  dialog { background: #161616; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+           width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  dialog::backdrop { background: #000a; }
+  dialog form { display: flex; flex-direction: column; gap: 8px; }
+  dialog h2 { margin: 0; font: 700 16px/1.2 system-ui, sans-serif; color: var(--gold); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chips button { padding: 5px 10px; font-size: 13px; color: var(--dim); }
+  .chips button.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .actions { display: flex; gap: 8px; margin-top: 4px; }
+  .actions .save { background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; flex: 1; }
+  .actions .del { color: #d65a5a; }
+
+  /* Portrait: one column — the list, or (itemview) the open exercise. */
+  @media (orientation: portrait) {
+    #programView { grid-template-columns: 1fr; }
+    body:not(.itemview) #item { display: none; }
+    body.itemview .list { display: none; }
+    .item { border-left: none; padding-left: 0; gap: 12px; }
+    #back { display: inline-block; }
+    #clock { font-size: 88px; }
+    .strip { flex-wrap: wrap; padding: 10px; }
+    .strip .tempo { flex-basis: 100%; }
+    #go { flex: 1; padding: 16px; font-size: 17px; }
+    .verdict button { padding: 16px 0; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">Woodshed<small>v2</small></div>
+    <nav class="tabs">
+      <button data-tab="program" class="active">Program</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+  </header>
+
+  <main class="view" id="programView">
+    <section class="list">
+      <div class="listhead"><div class="label">Program</div><span id="count"></span></div>
+      <ol id="items"></ol>
+      <button id="add">＋ Add an exercise</button>
+    </section>
+    <section class="item" id="item">
+      <div class="pick" id="pick">Pick an exercise, or add one.</div>
+      <div class="top" id="itTop"><button id="back" aria-label="Back to the list">‹</button><h1 id="itTitle"></h1><button id="itEdit" aria-label="Edit">✎</button></div>
+      <div class="notes" id="itNotes"></div>
+      <div class="stage" id="itStage">
+        <div id="clock"></div>
+        <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="strip" id="itStrip">
+        <div id="tempo"></div>
+        <div class="noclick" id="noClick">No metronome — the timer only.</div>
+        <button id="go">▶ Start</button>
+      </div>
+      <div class="verdict" id="verdict" hidden>
+        <input id="note" placeholder="A note for today (optional)" maxlength="200">
+        <button id="pass">✓ Passed</button><button id="notYet">Not yet</button><button id="skip" aria-label="Don't log">✕</button>
+      </div>
+      <div class="hist" id="itHist"></div>
+    </section>
+  </main>
+
+  <main class="view" id="settingsView" hidden>
+    <h2>Sync</h2>
+    <div class="small-note">The same GitHub repo and token as the games — set once, here or there. The program goes to <code>v2/program.json</code>, the results to <code>v2/&lt;day&gt;.json</code>.</div>
+    <div class="fieldrow"><input id="syncRepo" placeholder="you/woodshed-data" autocomplete="off" spellcheck="false"></div>
+    <div class="fieldrow"><input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button id="syncSave">Save &amp; sync</button></div>
+    <div class="small-note" id="syncStatus"></div>
+    <h2>The games</h2>
+    <div class="small-note">Degrees, Scales, Cells and the rest, with the horn: <a href="../">Woodshed (the games) ›</a></div>
+  </main>
+</div>
+
+<dialog id="editor">
+  <form method="dialog" id="edForm">
+    <h2 id="edHead">New exercise</h2>
+    <input id="edTitle" placeholder="What — e.g. Long tones, low B♭ to high F" maxlength="80" required>
+    <textarea id="edNotes" placeholder="How — notes to yourself (optional)" maxlength="1000"></textarea>
+    <div class="label">Timer</div>
+    <div class="chips" id="edMinutes"></div>
+    <div class="two">
+      <div><div class="label">Metronome</div><div class="chips" id="edClick"><button type="button" data-click="1">On</button><button type="button" data-click="0">Off</button></div></div>
+      <div><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
+    </div>
+    <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
