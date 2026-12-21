@@ -17,7 +17,8 @@
 // (the drone's concert pitch), the way back to the games.
 
 import { mountTempo } from './tempo.js';
-import { playPing, playPreview, initAudio } from './audio.js';
+import { playPing, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
+import { lineOf } from './lines.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -26,7 +27,7 @@ import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey } from './keys.js';
-import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES,
+import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
@@ -52,6 +53,7 @@ let showRetired = false;
 let events = [];                               // every v2 event, newest first
 let results = [];                              // the verdicts among them
 let timerMin = MINUTES.includes(Number(ls(TIMER_KEY))) ? Number(ls(TIMER_KEY)) : 0;
+let listen = null;                             // ▶ Listen playing a line: {it, max, timers, line: {sig, buf}}
 
 // The tools: items like the program's, kept on this device, never logged.
 const TOOL_DEFAULTS = [
@@ -190,7 +192,9 @@ function renderItem() {
   $('#barsSel').hidden = it.kind !== 'sequence';
   $('#barsSel').value = it.bars || 1;
   $('#droneSel').value = it.drone || 'none';
-  $('#listenBtn').hidden = ex?.set !== 'cells';
+  $('#listenBtn').hidden = !['cells', 'scales', 'arpeggios'].includes(ex?.set);
+  if (listen && listen.it !== it) stopListen();     // another exercise on screen: its example stops
+  showListen();
   const inProgram = it.lib && inProgramAs(it);
   $('#itStar').hidden = !it.lib;
   $('#itStar').disabled = inProgram;
@@ -296,6 +300,7 @@ function tapNext() {
   advanceStep();
   drawCue();
   applyDrone();
+  if (listen) listenPass();                       // the example moves to the new key at once
 }
 $('#nextKey').addEventListener('click', tapNext);
 
@@ -349,7 +354,71 @@ function hearCell(cell) {
   initAudio();
   playPreview(0, cell.quality, cell.notes.map(n => 72 + noteSemis(cell.quality, n)), 60 / Math.max(60, tempo.get()));
 }
-$('#listenBtn').addEventListener('click', () => hearCell(cueOf(current())?.cell));
+// ▶ Listen on a scale or arpeggio (boss, 2026-12-21: "hear an example of
+// the broken thirds, the fourths, the arpeggios … across the range of a
+// standard horn"): v1's Listen (scales.js), taken — a count-in, then the
+// exercise's line (lines.js) corner to corner from the lowest root, on the
+// Rhodes at the pitch the horn sounds (⚙ Your horn), over the click, in
+// the key on screen at the tempo on the strip; round again, count-in and
+// all, until Stop — or by itself after a minute, if he walks away. Next ›
+// moves it to the next key at once; a new tempo is heard from the next
+// pass. Nothing is logged. The line is rendered once per key and tempo
+// (audio.js renderLine), as v1's.
+const LISTEN_MAX_MS = 60000;
+const COUNT_IN = 4;
+const listenKey = () => (cue ? cue.steps[Math.min(cue.i, cue.steps.length - 1)].key : 0);
+function showListen() {
+  $('#listenBtn').textContent = listen ? '■ Stop' : '▶ Listen';
+  $('#listenBtn').classList.toggle('on', !!listen);
+}
+function startListen() {
+  const it = current();
+  if (!it || run) return;
+  initAudio();
+  listen = { it, timers: [], line: null, max: setTimeout(stopListen, LISTEN_MAX_MS) };
+  showListen();
+  keepAwake();
+  listenPass();
+}
+function listenPass() {
+  const mine = listen;
+  if (!mine) return;
+  mine.timers.forEach(clearTimeout);
+  mine.timers = [];
+  stopAll();
+  const ex = cueOf(mine.it);
+  const key = listenKey();
+  const line = lineOf(ex, key);
+  if (!line) return stopListen();
+  const bpm = tempo.get(), beat = 60000 / bpm, bpb = mine.it.bpb || 4;
+  const t0 = performance.now() + 150;
+  const beats = COUNT_IN + Math.ceil(line.notes.length / line.perBeat);
+  for (let b = 0; b < beats; b++) {
+    click(audioTimeAt(t0 + beat * b), b % bpb === 0);
+    mine.timers.push(setTimeout(() => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b % bpb)), t0 + beat * b - performance.now()));
+  }
+  const sig = `${ex.id}|${key}|${bpm}|${horn()}`;
+  if (mine.line?.sig !== sig) {
+    mine.line = { sig, buf: renderLine(line.notes.map(w => w + HORNS[horn()].sounding), beat / line.perBeat / 1000) };
+  }
+  mine.line.buf.then(buf => { if (listen === mine) playLine(buf, audioTimeAt(t0 + beat * COUNT_IN)); });
+  mine.timers.push(setTimeout(listenPass, t0 + beat * beats - performance.now()));
+}
+function stopListen() {
+  if (!listen) return;
+  listen.timers.forEach(clearTimeout);
+  clearTimeout(listen.max);
+  listen = null;
+  stopAll();
+  $$('#beats i').forEach(el => el.classList.remove('on'));
+  if (!run) letSleep();
+  showListen();
+}
+$('#listenBtn').addEventListener('click', () => {
+  const ex = cueOf(current());
+  if (ex?.set === 'cells') return hearCell(ex.cell);
+  if (listen) stopListen(); else startListen();
+});
 
 // --- A run: the timer and (if on) the metronome, the drone with it.
 // Start → Pause / Stop; paused, ▶ carries on (the click and the clock both
@@ -419,6 +488,7 @@ function showControls() {
 function startRun() {
   const it = current();
   if (!it) return;
+  stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
   run = { t0: performance.now(), acc: 0, paused: false, it, skip: true, barN: 0 };
@@ -438,7 +508,7 @@ function startRun() {
 let wake = null;
 function keepAwake() {
   navigator.wakeLock?.request('screen')
-    .then(l => { if (run) wake = l; else l.release().catch(() => {}); })
+    .then(l => { if (run || listen) wake = l; else l.release().catch(() => {}); })
     .catch(() => { /* refused or unsupported: fine */ });
 }
 function letSleep() { wake?.release().catch(() => {}); wake = null; }
@@ -450,7 +520,7 @@ function letSleep() { wake?.release().catch(() => {}); wake = null; }
 // Back in the app: a sync, so what the iPad changed meanwhile shows
 // (an unchanged repo costs one request).
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (run && !run.paused) pauseRun(); return; }
+  if (document.hidden) { stopListen(); if (run && !run.paused) pauseRun(); return; }
   if (run) keepAwake();
   runSync();
 });
@@ -912,8 +982,14 @@ $('#xNew').addEventListener('click', () => {
   $('#newEx').showModal();
 });
 function nxShow() {
+  // A pattern the picked scale can't take (the 7th arpeggios on a scale
+  // without 7 notes) is greyed, and dropped if it was picked.
+  if (libSet === 'scales' && nx.a && nx.b && !patternFits(nx.a, nx.b)) nx.b = null;
   $$('#nxA button').forEach(b => b.classList.toggle('on', b.dataset.id === nx.a));
-  $$('#nxB button').forEach(b => b.classList.toggle('on', b.dataset.id === nx.b));
+  $$('#nxB button').forEach(b => {
+    b.classList.toggle('on', b.dataset.id === nx.b);
+    b.disabled = libSet === 'scales' && !!nx.a && !patternFits(nx.a, b.dataset.id);
+  });
   const id = nx.a && nx.b ? (libSet === 'scales' ? scaleId(nx.a, nx.b) : arpId(nx.a, nx.b)) : null;
   $('#nxName').textContent = id ? exerciseOf(id).title : 'Pick one of each.';
   $('#nxAdd').disabled = !id;
@@ -1012,6 +1088,7 @@ async function reload() {
 $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab === tab) return;
   if (run) stopRun();
+  stopListen();
   tab = b.dataset.tab;
   $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
   for (const t of ['program', 'exercises', 'journal', 'tools', 'settings']) $(`#${t}View`).hidden = tab !== t;

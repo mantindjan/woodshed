@@ -29,11 +29,15 @@ import { compChord, bassNote, loadTrio } from './audio.js';
 import { VOICING } from './music.js';
 
 export const HORN_KEY = 'woodshed.v2.horn';
+// `offset`: written → concert pitch class (the drone sits in its own
+// octave); `sounding`: written → concert MIDI, the octave included — what
+// the horn really sounds (▶ Listen plays a line there, as v1's Listen did
+// through the horn's calibration: tenor a major 9th down).
 export const HORNS = {
-  tenor: { name: 'Tenor (B♭)', offset: -2 },
-  alto: { name: 'Alto (E♭)', offset: -9 },
-  soprano: { name: 'Soprano (B♭)', offset: -2 },
-  c: { name: 'C instrument', offset: 0 },
+  tenor: { name: 'Tenor (B♭)', offset: -2, sounding: -14 },
+  alto: { name: 'Alto (E♭)', offset: -9, sounding: -9 },
+  soprano: { name: 'Soprano (B♭)', offset: -2, sounding: -2 },
+  c: { name: 'C instrument', offset: 0, sounding: 0 },
 };
 export function horn() {
   try { return HORNS[localStorage.getItem(HORN_KEY)] ? localStorage.getItem(HORN_KEY) : 'tenor'; } catch { return 'tenor'; }

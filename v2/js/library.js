@@ -79,7 +79,14 @@ export const SCALE_PATTERNS = {
   groups4: { name: 'Groups of 4' },
   fourths: { name: 'In 4ths' },
   triplets: { name: 'Triplets' },
+  // Each degree's seventh chord, 1357 2461 … (boss, 2026-12-21); a
+  // 7-note scale's (`notes`). The notes of every pattern: lines.js.
+  sevenUp: { name: '7th arpeggios ascending', notes: 7 },
+  sevenDown: { name: '7th arpeggios descending', notes: 7 },
 };
+// Whether a scale takes a pattern (the 7th arpeggios: 7-note scales only).
+export const patternFits = (scale, pattern) =>
+  !SCALE_PATTERNS[pattern]?.notes || SCALE_MENU[scale]?.steps.length === SCALE_PATTERNS[pattern].notes;
 export const ARP_QUALITIES = QUALITY_ORDER;                // maj7 7 m7 m7b5 (the chord symbols we draw)
 export const ARP_PATTERNS = {
   mastery: { name: 'Arpeggio mastery' },                   // v1's: four inversions up, then down
@@ -91,7 +98,8 @@ const ARP_NAME = { maj7: 'Major 7', 7: 'Dominant 7', m7: 'Minor 7', m7b5: 'Half-
 // The built-ins: what v1 had, under the same names.
 const BUILTIN = [
   ...LEVELS.map(l => `deg:${l.id}`),
-  'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:penta:linear',
+  'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
+  'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
   ...AP_TYPES.flatMap(t => t.qualities.map(q => `approach:${t.id}:${q}`)),
 ];
@@ -117,7 +125,7 @@ export function exerciseOf(id) {
     const l = LEVELS.find(x => x.id === a);
     return l && { id, set: 'degrees', builtin, level: l, title: `${l.name} · ${l.degrees}`, sub: l.num, group: DEG_GROUP[l.unit], advance: 'bar' };
   }
-  if (set === 'scales' && SCALE_MENU[a] && SCALE_PATTERNS[b])
+  if (set === 'scales' && SCALE_MENU[a] && SCALE_PATTERNS[b] && patternFits(a, b))
     return { id, set, builtin, scale: a, pattern: b, title: `${SCALE_MENU[a].name} · ${SCALE_PATTERNS[b].name.toLowerCase()}`, sub: '', group: SCALE_MENU[a].name, advance: 'tap' };
   if (set === 'arpeggios' && ARP_QUALITIES.includes(a) && ARP_PATTERNS[b])
     return { id, set, builtin, quality: a, pattern: b, title: `${ARP_NAME[a]} · ${ARP_PATTERNS[b].name.toLowerCase()}`, sub: '', group: ARP_NAME[a], advance: 'tap' };
