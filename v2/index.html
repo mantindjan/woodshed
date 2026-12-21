@@ -91,8 +91,12 @@
   .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; }
   .stage::before, .stage::after { content: ''; flex: 1 1 0; }
   .stage::before { order: 0; } .cue { order: 1; } .beats, #bigClock { order: 2; } .stage::after { order: 3; }
-  .beats { display: flex; gap: clamp(14px, 5vw, 34px); }
-  .beats i { width: clamp(30px, 9vmin, 64px); aspect-ratio: 1; border-radius: 50%; background: #262626; transition: background .05s; }
+  /* 5–7 beats (Tools' metronome, a 7/4 item) at full size don't fit a phone's
+     width: the row never runs past the stage, the lights shrink to fit
+     (flex-shrink, kept round by aspect-ratio) — boss, 2026-12-21: 6 beats
+     cut off at both edges in portrait. */
+  .beats { display: flex; gap: clamp(14px, 5vw, 34px); max-width: 100%; }
+  .beats i { flex: 0 1 auto; min-width: 0; width: clamp(30px, 9vmin, 64px); aspect-ratio: 1; border-radius: 50%; background: #262626; transition: background .05s; }
   .beats i.on { background: var(--brass); box-shadow: 0 0 22px var(--brass); }
   .beats i:first-child.on { background: var(--gold); box-shadow: 0 0 26px var(--gold); }
   #bigClock { font: 800 64px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
