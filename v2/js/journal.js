@@ -10,16 +10,22 @@
 //
 // The timeline's x-axis is the days he PRACTISED that exercise, evenly
 // spaced — calendar time would turn a three-week break into half the chart
-// (boss, 2026-12-20). A gap over a week is a dashed break, labelled in the
-// big view. y = tempo, his own range plus the goal (dashed). Passes are
-// gold dots, not-yets hollow amber; an item without a metronome has no
-// tempo, so its dots sit on the middle line.
+// (boss, 2026-12-20). Each day is ONE column: its entries all sit at the
+// day's x, at their tempo, and ones that would cover each other (the same
+// tempo, or near) sit side by side, touching, centred on the column, in the
+// order played — spread across the day they read as separate attempts on
+// the axis (boss, 2026-12-21). A gap over a week is a dashed break,
+// labelled in the big view. y = tempo, his own range plus the goal
+// (dashed); a faint line through each day's best pass. Passes are gold
+// dots, not-yets hollow amber; an item without a metronome has no tempo,
+// so its dots sit on the middle line.
 
 import { isVerdict } from './program.js';
 
 const DAY = 864e5;
 export const RANGES = [{ id: '1m', name: '1 month', days: 31 }, { id: '3m', name: '3 months', days: 92 }, { id: 'all', name: 'All', days: Infinity }];
 const GAP_DAYS = 7;                     // a longer gap between practised days is marked
+const DATE_ROOM = 46;                   // px a day's column needs for its date under it (big view)
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -65,7 +71,7 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
   if (hi - lo < 10) { lo -= 5; hi += 5; }              // a flat line still reads as a line
   const padL = big ? 34 : 6, padR = 8, padT = big ? 10 : 6, padB = big ? 20 : 6;
   const slot = (w - padL - padR) / days.length;
-  const xOf = (i, k, n) => padL + slot * (i + 0.5 + (n > 1 ? (k / (n - 1) - 0.5) * 0.5 : 0));
+  const xOf = i => padL + slot * (i + 0.5);            // a day's column
   const yOf = bpm => (tempos.length ? padT + (h - padT - padB) * (1 - (bpm - lo) / (hi - lo)) : h / 2);
   const r = big ? 5 : 3.2;
   let svg = '';
@@ -81,24 +87,41 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
     if (gap <= GAP_DAYS) continue;
     const x = padL + slot * i;
     svg += `<line class="gap" x1="${x}" x2="${x}" y1="${padT}" y2="${h - padB}"/>`;
-    if (big) svg += `<text class="ax" x="${x}" y="${h - 5}" text-anchor="middle">${gapText(gap)}</text>`;
+    if (big) svg += `<text class="ax" x="${x}" y="${padT + 9}" text-anchor="middle">${gapText(gap)}</text>`;
   }
-  if (big) {
+  // Dates under the columns: each day's when there's room, else the first
+  // and the last at the chart's ends.
+  if (big && slot >= DATE_ROOM) {
+    days.forEach((d, i) => { svg += `<text class="ax" x="${xOf(i)}" y="${h - 5}" text-anchor="middle">${short(dayStart(d))}</text>`; });
+  } else if (big) {
     svg += `<text class="ax" x="${padL}" y="${h - 5}">${short(dayStart(days[0]))}</text>`;
     if (days.length > 1) svg += `<text class="ax" x="${w - padR}" y="${h - 5}" text-anchor="end">${short(dayStart(days[days.length - 1]))}</text>`;
   }
   // The line through each day's best pass, then the dots.
   const best = days.map((d, i) => {
     const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm);
-    return p.length ? [xOf(i, 0, 1), yOf(Math.max(...p.map(e => e.bpm)))] : null;
+    return p.length ? [xOf(i), yOf(Math.max(...p.map(e => e.bpm)))] : null;
   }).filter(Boolean);
   if (best.length > 1) svg += `<polyline class="trend" points="${best.map(p => p.join(',')).join(' ')}"/>`;
   days.forEach((d, i) => {
-    const today = verdicts.filter(e => dayKey(e.t) === d);
-    today.forEach((e, k) => {
-      const cy = e.bpm ? yOf(e.bpm) : h / 2;
-      svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}" cx="${xOf(i, k, today.length)}" cy="${cy}" r="${r}"/>`;
-    });
+    // The day's entries by height; a run of ones closer than a dot's width
+    // is one stack, laid side by side in the order played — squeezed (they
+    // overlap) rather than spill into the next day when a day has many.
+    const dots = verdicts.filter(e => dayKey(e.t) === d).map(e => ({ e, y: e.bpm ? yOf(e.bpm) : h / 2 }))
+      .sort((a, b) => a.y - b.y || a.e.t - b.e.t);
+    const stacks = [];
+    for (const dot of dots) {
+      const top = stacks[stacks.length - 1];
+      if (top && dot.y - top[top.length - 1].y < 2 * r + 1) top.push(dot); else stacks.push([dot]);
+    }
+    for (const stack of stacks) {
+      stack.sort((a, b) => a.e.t - b.e.t);
+      const step = stack.length > 1 ? Math.min(2 * r + 1.5, (slot * 0.8) / (stack.length - 1)) : 0;
+      stack.forEach(({ e, y }, k) => {
+        const cx = xOf(i) + (k - (stack.length - 1) / 2) * step;
+        svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}" cx="${cx}" cy="${y}" r="${r}" data-day="${d}"/>`;
+      });
+    }
   });
   return `<svg class="chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${svg}</svg>`;
 }
