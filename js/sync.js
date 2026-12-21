@@ -36,14 +36,9 @@ const SETTINGS_PATH = 'settings.json';
 // item): the cells (Cells; patterns.json before 2026-09-27, still read on
 // a restore — migrate.js) and the guide-tone exercises (2026-09-28).
 // `state` = where this device keeps the text it last synced.
-// `follow`: also take the other device's changes (the v2 program, edited
-// on the phone and the iPad alike) — see step 3b.
 const LIBRARIES = [
   { key: 'woodshed.cells', path: 'cells.json', old: 'patterns.json', state: 'library', what: 'cell library' },
   { key: 'woodshed.guideLib', path: 'guides.json', state: 'guideLib', what: 'guide-tone exercises' },
-  { key: 'woodshed.v2.program', path: 'v2/program.json', state: 'v2program', what: 'v2 program', follow: true },
-  { key: 'woodshed.v2.library', path: 'v2/library.json', state: 'v2library', what: 'v2 library', follow: true },
-  { key: 'woodshed.v2.cells', path: 'v2/cells.json', state: 'v2cells', what: 'v2 cells', follow: true },
 ];
 // The phone keeps six months (boss, 2026-09-30 — the ratings' best day
 // looks back that far); older days live on GitHub only.
@@ -180,7 +175,7 @@ async function writeFile(path, text, sha, message) {
 let running = null;
 
 // Sync now. Resolves to {ok, added, uploaded, pruned, settingsRestored,
-// pulled (keys of `follow` libraries taken from GitHub), message}. Concurrent calls share one run. Does nothing if not set up.
+// message}. Concurrent calls share one run. Does nothing if not set up.
 export function sync() {
   if (!isConfigured()) return Promise.resolve({ ok: false, off: true, message: 'Not set up.' });
   // Asked to slow down: no request at all until then (kept across reloads).
@@ -192,7 +187,7 @@ export function sync() {
 
 async function run() {
   const state = loadState();
-  const result = { ok: true, added: 0, uploaded: 0, pruned: 0, settingsRestored: false, pulled: [] };
+  const result = { ok: true, added: 0, uploaded: 0, pruned: 0, settingsRestored: false };
   try {
     const now = Date.now();
     const windowStart = dayStart(utcDay(now)) - WINDOW_DAYS * DAY_MS;
@@ -273,31 +268,8 @@ async function run() {
 
     // 3b. The libraries: restore each on a device that has none, else push
     // it when it changed.
-    // A `follow` library goes both ways: GitHub's copy is taken when it
-    // changed there and not here since the last sync; changed here, this
-    // device's copy is written (it wins if both changed). Its key is listed
-    // in `pulled` — never settingsRestored, which reloads the old app.
     for (const L of LIBRARIES) {
       const lib = ls(L.key);
-      if (L.follow) {
-        const text = lib === null ? null : `${JSON.stringify(JSON.parse(lib), null, 2)}\n`;
-        const changedHere = text !== null && text !== state[L.state];
-        const shaKey = `${L.state}Sha`;
-        if (!changedHere && remote.has(L.path) && remote.get(L.path) !== state[shaKey]) {
-          const file = await readFile(L.path);
-          if (file) {
-            ls(L.key, JSON.stringify(JSON.parse(file.text)));
-            state[L.state] = `${JSON.stringify(JSON.parse(file.text), null, 2)}\n`;
-            state[shaKey] = file.sha;
-            result.pulled.push(L.key);
-          }
-        } else if (changedHere) {
-          const sha = await writeFile(L.path, text, remote.get(L.path), `woodshed: ${L.what}`)
-            ?? await writeFile(L.path, text, (await readFile(L.path))?.sha, `woodshed: ${L.what}`);
-          if (sha) { state[L.state] = text; state[shaKey] = sha; }
-        }
-        continue;
-      }
       const libPath = remote.has(L.path) ? L.path : L.old && remote.has(L.old) ? L.old : null;
       if (lib === null && libPath) {
         const file = await readFile(libPath);

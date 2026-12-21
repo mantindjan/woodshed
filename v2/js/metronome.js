@@ -11,7 +11,7 @@
 // ahead) — `t` its audio time, `at` its page time — so the drone can be
 // struck with the click and the cue changed when it's heard.
 
-import { initAudio, click, audioTimeAt, stopAll } from '../../js/audio.js';
+import { initAudio, click, audioTimeAt, stopAll } from './audio.js';
 
 const LOOKAHEAD_MS = 150;   // schedule clicks this far ahead
 const TICK_MS = 25;         // how often the scheduler runs

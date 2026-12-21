@@ -16,22 +16,30 @@
 // and each exercise's own settings (tempo, goal, timer, key path) — is
 // `woodshed.v2.library`, synced both ways as v2/library.json.
 //
-// v1's modules are imported read-only for their music (levels, approach
-// kinds, key paths, cell degrees, note names); nothing of v1's history is
-// read. One exception, asked for (boss, 2026-12-20: "add my cells"): v2's
-// cell list starts as a COPY of v1's (`woodshed.cells`), once, when v2 has
-// none — from then on they're separate.
+// The music (levels, key paths, cell degrees, note names) is v2's own copy
+// of v1's (music.js, levels.js, celllib.js …, taken 2026-12-21); nothing of
+// v1's is imported, read or written (CLAUDE.md "V2 is V2"). His cells were
+// copied from v1's list once (2026-12-20) and live in v2's own since.
 //
 // The cells: `woodshed.v2.cells` = [{id, name, quality, notes: [{deg, oct}
 // ×4], created}] (v1's shape), synced both ways as v2/cells.json.
 
-import { QUALITY_NAME, QUALITY_ORDER, degreeLabel } from '../../js/music.js';
-import { noteHTML, chordHTML } from '../../js/notation.js';
-import { LEVELS } from '../../js/levels.js';
-import { TYPES as AP_TYPES } from '../../js/approachlib.js';
-import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName, CELL_NOTES } from '../../js/celllib.js';
+import { QUALITY_NAME, QUALITY_ORDER, degreeLabel } from './music.js';
+import { noteHTML, chordHTML } from './notation.js';
+import { LEVELS } from './levels.js';
+import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
 
 export const LIBRARY_KEY = 'woodshed.v2.library';
+
+// The approach kinds, taken from v1's approachlib.js (TYPES, as of 2166337):
+// each over the chords it suits.
+const AP_TYPES = [
+  { id: 'root-below', name: 'Root from below', deg: '1', dir: -1, qualities: QUALITY_ORDER },
+  { id: '3-above', name: '3rd from above', deg: '3', dir: 1, qualities: ['maj7', '7'] },
+  { id: '3-below', name: '3rd from below', deg: '3', dir: -1, qualities: ['m7', 'm7b5'] },
+  { id: '5-below', name: '5th from below', deg: '5', dir: -1, qualities: QUALITY_ORDER },
+  { id: '7-below', name: '7th from below', deg: '7', dir: -1, qualities: ['7', 'm7'] },
+];
 
 export const SETS = [
   { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note. A new one every bar.' },
@@ -166,21 +174,13 @@ export function droneOf(ex, step) {
 
 // --- The cells (v2's list).
 export const CELLS_KEY = 'woodshed.v2.cells';
-const V1_CELLS_KEY = 'woodshed.cells';
-// v2's cells; the first time, a copy of v1's (4 notes each: a 6-note
-// a b c d c b written before cells were 4 notes keeps a b c d). Nothing is
-// written while both are empty — an empty list stored here would be pushed
-// over the one his other device synced.
+// v2's cells (none until he makes one, or sync brings his list). Nothing is
+// written on load — an empty list stored here would be pushed over the one
+// his other device synced.
 export function loadCells() {
   try {
     const mine = JSON.parse(localStorage.getItem(CELLS_KEY));
-    if (Array.isArray(mine)) return mine;
-    const v1 = JSON.parse(localStorage.getItem(V1_CELLS_KEY));
-    if (!Array.isArray(v1) || !v1.length) return [];
-    const copy = v1.map(c => ({ id: c.id, name: c.name, quality: c.quality, notes: c.notes.slice(0, CELL_NOTES).map(n => ({ deg: n.deg, oct: n.oct })),
-                                created: c.created || Date.now() }));
-    saveCells(copy);
-    return copy;
+    return Array.isArray(mine) ? mine : [];
   } catch { return []; }
 }
 export function saveCells(list) {

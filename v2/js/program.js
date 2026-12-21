@@ -16,14 +16,13 @@
 // `v2/program.json` (sync.js, a `follow` library), so the phone and the
 // iPad share one list.
 //
-// The journal: events in the shared IndexedDB log, game `v2`, so sync files
-// them as `v2/<UTC day>.json` beside the old games' days (the old app skips
-// games it doesn't know). Two kinds: a VERDICT he gives himself — passed /
+// The journal: events in v2's own IndexedDB (events.js, `woodshed-v2`),
+// game `v2`, synced as `v2/journal/<UTC day>.json` (sync.js). Two kinds: a VERDICT he gives himself — passed /
 // not yet at a tempo (`result` set) — and a RUN, logged quietly on Stop
 // (`kind: 'run'`, how long he played), so a day's practice time is true
 // with or without a verdict.
 
-import { addEvent, allEvents } from '../../js/events.js';
+import { addEvent, allEvents } from './events.js';
 
 export const PROGRAM_KEY = 'woodshed.v2.program';
 export const GAME = 'v2';

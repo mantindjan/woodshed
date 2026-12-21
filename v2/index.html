@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#111111">
 <title>Woodshed</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="../icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
 <style>
-  @font-face { font-family: 'RealBook'; src: url(../fonts/realbook.woff2) format('woff2'); font-display: swap; }
-  @font-face { font-family: 'WSymbols'; src: url(../fonts/symbols.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+  @font-face { font-family: 'RealBook'; src: url(fonts/realbook.woff2) format('woff2'); font-display: swap; }
+  @font-face { font-family: 'WSymbols'; src: url(fonts/symbols.woff2) format('woff2'); font-weight: 700; font-display: swap; }
   /* Woodshed v2 (docs/v2.md): a practice list for any sax. The old app's
      palette and controls, laid out to stretch — phone either way round,
      iPad. Landscape: the list | the open exercise. Portrait: the list, or
@@ -422,7 +422,7 @@
 
   <main class="view" id="settingsView" hidden>
     <h2>Sync</h2>
-    <div class="small-note">The same GitHub repo and token as the games — set once, here or there. The program goes to <code>v2/program.json</code>, the results to <code>v2/&lt;day&gt;.json</code>.</div>
+    <div class="small-note">Your private GitHub repo (the games' one: taken from there if they're set up on this device). The program, your exercises and cells go to <code>v2/*.json</code>, the journal to <code>v2/journal/&lt;day&gt;.json</code>.</div>
     <div class="fieldrow"><input id="syncRepo" placeholder="you/woodshed-data" autocomplete="off" spellcheck="false"></div>
     <div class="fieldrow"><input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button id="syncSave">Save &amp; sync</button></div>
     <div class="small-note" id="syncStatus"></div>

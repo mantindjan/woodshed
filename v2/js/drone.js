@@ -25,8 +25,8 @@
 // E♭: −9; C: 0). The instrument is a v2 setting (⚙ Your horn), tenor by
 // default: without the horn there's no calibration to tell.
 
-import { compChord, bassNote, loadTrio } from '../../js/audio.js';
-import { VOICING } from '../../js/music.js';
+import { compChord, bassNote, loadTrio } from './audio.js';
+import { VOICING } from './music.js';
 
 export const HORN_KEY = 'woodshed.v2.horn';
 export const HORNS = {

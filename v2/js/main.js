@@ -16,12 +16,12 @@
 // Settings: GitHub sync (the same repo and token as the old app), his horn
 // (the drone's concert pitch), the way back to the games.
 
-import { mountTempo } from '../../js/tempo.js';
-import { playPing, playPreview, initAudio } from '../../js/audio.js';
-import { sync, syncConfig, setSyncConfig, syncState } from '../../js/sync.js';
-import { requestPersistence } from '../../js/events.js';
-import { CELL_DEGREES, noteSemis } from '../../js/celllib.js';
-import { NOTES, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from '../../js/music.js';
+import { mountTempo } from './tempo.js';
+import { playPing, playPreview, initAudio } from './audio.js';
+import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
+import { requestPersistence, takeJournalFromV1 } from './events.js';
+import { CELL_DEGREES, noteSemis } from './celllib.js';
+import { NOTES, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
@@ -441,9 +441,12 @@ function letSleep() { wake?.release().catch(() => {}); wake = null; }
 // as v1 stops its rounds (drill.js) — the click and drone don't play on
 // unseen, and there's no burst of catch-up beats on return. He carries on
 // with ▶ Go on.
+// Back in the app: a sync, so what the iPad changed meanwhile shows
+// (an unchanged repo costs one request).
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (run && !run.paused) pauseRun(); }
-  else if (run) keepAwake();
+  if (document.hidden) { if (run && !run.paused) pauseRun(); return; }
+  if (run) keepAwake();
+  runSync();
 });
 
 function pauseRun() {
@@ -475,7 +478,9 @@ function stopRun(ended = false) {
   run = null;
   letSleep();
   // The time played, for the journal's days (nothing asked; tools log nothing).
-  if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => e && reload());
+  // Synced at once, like v1 after every round: closed without a verdict,
+  // the minutes would wait on the phone till the next open.
+  if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => { if (e) { reload(); runSync(); } });
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -948,8 +953,8 @@ $('#jBody').addEventListener('click', e => {
 });
 addEventListener('resize', () => renderJournal());
 
-// --- Sync (the old app's sync.js: the journal as v2/<day>.json, the list,
-// the library and the cells as v2/*.json, both ways).
+// --- Sync (v2's own sync.js: the journal as v2/journal/<day>.json, the
+// list, the library and the cells as v2/*.json, both ways).
 function showSyncStatus(res) {
   const el = $('#syncStatus');
   const ss = syncState();
@@ -1000,9 +1005,11 @@ $('#syncSave').addEventListener('click', () => {
 // --- Start.
 (async () => {
   if (!items.some(i => i.id === openId)) openId = null;
+  await takeJournalFromV1().catch(() => {});   // once per device: the journal v2 kept in v1's database
   await reload();
   showSyncStatus();
   requestPersistence();
   runSync();
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js');
+// v2's own service worker (public/v2/sw.js): offline, scoped to v2.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

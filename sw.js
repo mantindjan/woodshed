@@ -24,12 +24,6 @@ const ASSETS = [
   'sounds/bass/bass-46.ogg', 'sounds/bass/bass-54.ogg', 'sounds/kit/ride.ogg', 'sounds/kit/hatfoot.ogg',
   'sounds/kit/kick.ogg', 'sounds/kit/snare.ogg', 'sounds/FLUIDR3-LICENSE.txt', 'fonts/realbook.woff2', 'fonts/symbols.woff2',
   'fonts/REALBOOK-LICENSE.txt', 'fonts/DEJAVU-LICENSE.txt', 'fonts/BRAVURA-LICENSE.txt',
-  // Woodshed v2 (docs/v2.md): its own page, same worker and cache.
-  'v2/', 'v2/index.html', 'v2/manifest.webmanifest', 'v2/js/main.js', 'v2/js/program.js', 'v2/js/metronome.js', 'v2/js/journal.js', 'v2/js/library.js', 'v2/js/dashboard.js', 'v2/js/drone.js',
-  // The trio samples again for v2: audio.js loadTrio fetches sounds/… relative to the PAGE, so v2 needs them under v2/.
-  'v2/sounds/bass/bass-28.ogg', 'v2/sounds/bass/bass-29.ogg', 'v2/sounds/bass/bass-36.ogg', 'v2/sounds/bass/bass-41.ogg',
-  'v2/sounds/bass/bass-46.ogg', 'v2/sounds/bass/bass-54.ogg', 'v2/sounds/kit/ride.ogg', 'v2/sounds/kit/hatfoot.ogg',
-  'v2/sounds/kit/kick.ogg', 'v2/sounds/kit/snare.ogg', 'v2/sounds/FLUIDR3-LICENSE.txt',
 ];
 
 self.addEventListener('install', e => {
