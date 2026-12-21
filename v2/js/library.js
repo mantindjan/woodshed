@@ -91,7 +91,10 @@ export const ARP_QUALITIES = QUALITY_ORDER;                // maj7 7 m7 m7b5 (th
 export const ARP_PATTERNS = {
   mastery: { name: 'Arpeggio mastery' },                   // v1's: four inversions up, then down
   root: { name: 'Root position, up and down' },
-  inversions: { name: 'Inversions, up and down' },     // up in rising groups, down in falling ones (lines.js)
+  // An inversion there and back from each chord tone (lines.js). The id
+  // `inversions` is kept: his library has one.
+  inversions: { name: 'Inversion sequence up' },          // 1357 531 · 3571 753 …
+  inversionsDown: { name: 'Inversion sequence down' },    // 1753 571 · 7531 357 …
 };
 const ARP_NAME = { maj7: 'Major 7', 7: 'Dominant 7', m7: 'Minor 7', m7b5: 'Half-diminished' };
 

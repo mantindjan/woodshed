@@ -19,10 +19,12 @@
 //                     keep their direction; descending = each one down from
 //                     its 7th, 7531 1642 … — 7-note scales only.
 //   root position     an arpeggio's chord tones, linear
-//   inversions        4 chord tones from each in turn, up: 1357 3571 5713 …
-//                     then down, each group falling (boss, 2026-12-21: "the
-//                     first inversion 3 5 7 1, and then down 1 7 5 3"):
-//                     … 1753 7531 5317 … — groups of 4 over the chord tones
+//   inversion sequence up / down (boss, 2026-12-21 — rising groups up and
+//                     falling ones down was "the same thing as the arpeggio
+//                     mastery"): from each chord tone in turn, an inversion
+//                     there and back — up 1357 531 · 3571 753 · 5713 175 …,
+//                     down 1753 571 · 7531 357 …; each keeps its shape both
+//                     ways, as v1's thirds do
 // `perBeat`: notes a click — 16ths, four (boss, 2026-12-21: "it should be
 // 4 notes per beat … it's 16ths that we do the scales in"; v1 played two),
 // triplets for the pattern named so.
@@ -37,6 +39,9 @@ const run = (from, to, step) => {
 };
 // A group from each start: `shape` = offsets from it ([0, 2] a third up).
 const groups = (starts, shape) => starts.flatMap(j => shape.map(o => j + o));
+
+const INV_UP = [0, 1, 2, 3, 2, 1, 0];      // 1 3 5 7 5 3 1
+const INV_DOWN = [0, -1, -2, -3, -2, -1, 0]; // 1 7 5 3 5 7 1
 
 const PATTERNS = {
   // v1's, as they were.
@@ -53,7 +58,8 @@ const PATTERNS = {
   sevenDown: (i, n) => (i + 6 < n ? [...groups(run(i, n - 7, 1), [6, 4, 2, 0]), ...groups(run(n - 8, 0, -1), [6, 4, 2, 0])] : []),
   // Arpeggios, over the chord tones (4 an octave).
   root: (i, n) => (i + 1 < n ? [...run(i, n - 1, 1), ...run(n - 2, 0, -1)] : []),
-  inversions: (i, n) => PATTERNS.groups4(i, n),
+  inversions: (i, n) => (i + 3 < n ? [...groups(run(i, n - 4, 1), INV_UP), ...groups(run(n - 5, 0, -1), INV_UP)] : []),
+  inversionsDown: (i, n) => (i >= 3 && i < n ? [...groups(run(i, n - 1, 1), INV_DOWN), ...groups(run(n - 2, 3, -1), INV_DOWN)] : []),
   // v1's Arpeggio mastery: up through the four inversions, then down from
   // the highest root at or below high D, then back up to the nearest root;
   // groups that run off the horn dropped.
