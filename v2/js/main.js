@@ -25,8 +25,9 @@ import { NOTES, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
+import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
@@ -73,7 +74,7 @@ function libItemFor(id) {
   if (!ex) return null;
   const s = settingsOf(lib, id);
   return { id, ex: id, lib: true, kind: 'library', title: ex.title, notes: s.notes, click: true, bpm: s.bpm, bpb: 4, goal: s.goal,
-           path: s.path, drone: s.drone };
+           path: s.path, drone: s.drone, keys: s.keys };
 }
 // The cue of an item: a library exercise's, a drone/sequence item's, or none.
 const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
@@ -87,11 +88,11 @@ function saveLib() { saveLibrary(lib); syncLater(); }
 // settings, or the tools'.
 function persist(it) {
   if (it.tool) {
-    toolSaved[it.id] = { bpm: it.bpm, bpb: it.bpb, key: it.key, quality: it.quality, drone: it.drone, path: it.path, bars: it.bars };
+    toolSaved[it.id] = { bpm: it.bpm, bpb: it.bpb, key: it.key, quality: it.quality, drone: it.drone, path: it.path, bars: it.bars, keys: it.keys };
     return ls(TOOLS_KEY, JSON.stringify(toolSaved));
   }
   if (!it.lib) return commit();
-  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone };
+  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone, keys: normKeys(it.keys) };
   saveLib();
 }
 
@@ -103,13 +104,16 @@ function ago(t) {
 }
 const dayMonth = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const resultText = e => (e.result === 'pass' ? `${e.bpm ? `${e.bpm} ` : ''}✓` : `${e.bpm ? `${e.bpm} ` : ''}✗`);
+// The keys a verdict went through, when not all 12 ("E♭ B♭"), else nothing.
+const keysOf = e => (allKeys(e) ? '' : keysLabel(e.keys));
 const setName = id => SETS.find(s => s.id === exerciseOf(id)?.set)?.name;
 const QSYM = { maj7: '△', 7: '7', m7: '−', m7b5: 'ø' };
 // What an item is, in a few words (the list's second line).
 function kindText(it) {
-  if (it.kind === 'library') return setName(it.ex) || 'Library';
+  const keys = normKeys(it.keys) ? ` · ${keysLabel(it.keys)}` : '';   // picked keys, said where it's listed
+  if (it.kind === 'library') return `${setName(it.ex) || 'Library'}${keys}`;
   if (it.kind === 'drone') return `Drone · ${NOTES[it.key]}${it.drone === 'chord' ? QSYM[it.quality] : ''}`;
-  if (it.kind === 'sequence') return `${KEY_PATHS[it.path].name} · ${it.drone === 'root' ? 'roots' : QUALITY_NAME[it.quality]}`;
+  if (it.kind === 'sequence') return `${KEY_PATHS[it.path].name} · ${it.drone === 'root' ? 'roots' : QUALITY_NAME[it.quality]}${keys}`;
   return KIND_NAME[it.kind];
 }
 
@@ -122,8 +126,8 @@ function renderList() {
     const what = kindText(it);
     const sub = [what === it.title ? KIND_NAME[it.kind] : what, it.goal ? `goal ${it.goal}` : ''].filter(Boolean).join(' · ');
     const right = !e ? '<div class="last">—<small>new</small></div>'
-      : e.result === 'pass' ? `<div class="last pass">${e.bpm ? `${e.bpm} ` : ''}✓<small>${ago(e.t)}</small></div>`
-      : `<div class="last not">${e.bpm ? `${e.bpm} ` : ''}not yet<small>${ago(e.t)}</small></div>`;
+      : e.result === 'pass' ? `<div class="last pass${allKeys(e) ? '' : ' part'}">${e.bpm ? `${e.bpm} ` : ''}✓<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`
+      : `<div class="last not">${e.bpm ? `${e.bpm} ` : ''}not yet<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`;
     return `<li class="row${it.id === openId ? ' open' : ''}" data-id="${it.id}"><div class="grip" aria-label="Drag to reorder">⋮⋮</div>` +
            `<div class="what"><b>${esc(it.title)}</b><span>${sub}</span></div>${right}</li>`;
   }).join('') : '<li class="empty">Nothing here yet. ＋ adds an exercise — free, with the metronome, a drone, a drone sequence, or one from the library.</li>';
@@ -176,8 +180,9 @@ function renderItem() {
   $('#clock').hidden = !it.click;
   // Under the cue: what this kind lets him change.
   const own = it.kind === 'drone' || it.kind === 'sequence';
-  $('#pathSel').hidden = !ex || ex.advance === 'none' || ex.set === 'degrees';
+  $('#pathSel').hidden = $('#keysBtn').hidden = !hasKeys(ex);
   $('#pathSel').value = it.path || DEFAULT_PATH;
+  $('#keysBtn').textContent = keysLabel(it.keys);
   $('#keySel').hidden = it.kind !== 'drone';
   $('#keySel').value = it.key ?? 0;
   $('#qualSel').hidden = !own;
@@ -186,7 +191,7 @@ function renderItem() {
   $('#barsSel').value = it.bars || 1;
   $('#droneSel').value = it.drone || 'none';
   $('#listenBtn').hidden = ex?.set !== 'cells';
-  const inProgram = it.lib && items.some(i => i.ex === it.id);
+  const inProgram = it.lib && inProgramAs(it);
   $('#itStar').hidden = !it.lib;
   $('#itStar').disabled = inProgram;
   $('#itStar').textContent = inProgram ? '★' : '☆';
@@ -200,7 +205,7 @@ function renderItem() {
   drawCue();
   if (it.tool) return;
   const mine = results.filter(e => e.item === logKey(it)).slice(0, 6);
-  $('#itHist').innerHTML = mine.map(e => `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${dayMonth(e.t)}</span>`).join('') +
+  $('#itHist').innerHTML = mine.map(e => `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
     (it.goal ? `<span>goal ${it.goal}</span>` : '');
 }
 
@@ -237,13 +242,14 @@ function openTool(id) {
 // Scales and arpeggios move on with "Next ›" (or a tap on the cue) and say
 // when the keys are done; Degrees, Approach, Cells and a drone sequence
 // move on with the bars of the click, round and round; a drone holds.
-let cue = null;                                   // {for, ex, path, steps, i, done}
+let cue = null;                                   // {for, ex, path, keys, steps, i, done}
 function ensureCue(it, ex) {
   if (!ex) { cue = null; return; }
-  const key = `${logKey(it)}|${it.path || DEFAULT_PATH}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
+  const keys = normKeys(it.keys);
+  const key = `${logKey(it)}|${it.path || DEFAULT_PATH}|${keys}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
   if (cue?.for === key) { cue.ex = ex; return; }
   const path = it.path || DEFAULT_PATH;
-  cue = { for: key, ex, path, steps: cueSteps(ex, path), i: 0, done: false };
+  cue = { for: key, ex, path, keys, steps: cueSteps(ex, path, null, keys), i: 0, done: false };
 }
 function drawCue() {
   $('#cue').hidden = !cue;
@@ -256,19 +262,19 @@ function drawCue() {
   if (!cue) return;
   const n = cue.steps.length;
   $('#cue').innerHTML = cue.done
-    ? `<div class="cue-done">All ${n} keys ✓<small>Next › goes round again</small></div>`
+    ? `<div class="cue-done">${cue.keys ? keysLabel(cue.keys) : `All ${n} keys`} ✓<small>Next › goes round again</small></div>`
     : cueHTML(cue.ex, cue.steps[cue.i], cue.ex.advance === 'none' ? null : cue.steps[cue.i + 1]);
   $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${n}`;
 }
 function advanceStep() {
   if (cue.ex.advance === 'tap') {
-    if (cue.done) { cue.steps = cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key); cue.i = 0; cue.done = false; }
+    if (cue.done) { cue.steps = cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys); cue.i = 0; cue.done = false; }
     else if (cue.i + 1 >= cue.steps.length) cue.done = true;
     else cue.i++;
   } else if (cue.ex.advance === 'bar') {
     cue.i++;
     // Round and round: the next pass joins on before this one runs out.
-    if (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key));
+    if (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys));
   }
 }
 // "Next ›": on at once; the drone follows from the next bar's 1 (never a
@@ -506,11 +512,49 @@ async function verdict(pass) {
 $('#pass').addEventListener('click', () => verdict(true));
 $('#notYet').addEventListener('click', () => verdict(false));
 
-// ☆: a library exercise into the program, with its settings.
+// The keys picker: all 12, or the few he's on (keys.js). Each tap applies
+// at once (the cue rebuilds); none picked isn't kept — it says so, and the
+// keys stay as they were. Under each key, its best pass on this exercise.
+let kpPick = [];
+function drawKeys() {
+  const it = current();
+  if (!it) return;
+  const best = bestByKey(results.filter(e => e.item === logKey(it)));
+  $('#kpWhat').textContent = `${it.title} — the keys to go through, along the key path. Under each, its best pass.`;
+  $('#kpKeys').innerHTML = ALL_KEYS.map(k => `<button type="button" data-k="${k}" class="${kpPick.includes(k) ? 'on' : ''}">` +
+    `<b>${NOTES[k]}</b><i>${best[k] ? (best[k].bpm || '✓') : '·'}</i></button>`).join('');
+  $('#kpHint').textContent = !kpPick.length ? 'Pick at least one key.'
+    : kpPick.length === 12 ? 'All 12 keys.' : `${kpPick.length} key${kpPick.length > 1 ? 's' : ''}: a pass counts for these only.`;
+}
+function pickKeys(pick) {
+  kpPick = [...pick].sort((a, b) => a - b);
+  if (kpPick.length) changeItem({ keys: normKeys(kpPick) });
+  drawKeys();
+}
+$('#keysBtn').addEventListener('click', () => {
+  const it = current();
+  if (!it) return;
+  kpPick = normKeys(it.keys) || [...ALL_KEYS];
+  drawKeys();
+  $('#keysDlg').showModal();
+});
+$('#kpKeys').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b) return;
+  const k = Number(b.dataset.k);
+  pickKeys(kpPick.includes(k) ? kpPick.filter(x => x !== k) : [...kpPick, k]);
+});
+$('#kpAll').addEventListener('click', () => pickKeys(ALL_KEYS));
+$('#kpNone').addEventListener('click', () => pickKeys([]));
+
+// ☆: a library exercise into the program, with its settings — its keys
+// too: "Major · linear" in all 12 and in E♭ B♭ (for a tune) are two rows,
+// one history (boss, 2026-12-21).
+const inProgramAs = it => items.some(i => i.ex === it.id && sameKeys(i.keys, it.keys));
 $('#itStar').addEventListener('click', () => {
   const it = current();
-  if (!it?.lib || items.some(i => i.ex === it.id)) return;
-  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone }));
+  if (!it?.lib || inProgramAs(it)) return;
+  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone, keys: it.keys }));
   commit();
   renderList();
   renderItem();
@@ -694,10 +738,14 @@ $('#edForm').addEventListener('submit', e => {
     const i = items.findIndex(x => x.id === editing.id);
     const it = normalise({ ...editing, ...fields, id: editing.id });
     if (i >= 0) items[i] = it; else items.push(it);
-  } else if (k === 'library' && items.some(i => i.ex === ed.ex)) {
-    openId = items.find(i => i.ex === ed.ex).id;   // already in the program: one row per exercise
+  } else if (k === 'library' && items.some(i => i.ex === ed.ex && sameKeys(i.keys, settingsOf(lib, ed.ex).keys))) {
+    // Already in the program with these keys: one row per exercise × keys.
+    openId = items.find(i => i.ex === ed.ex && sameKeys(i.keys, settingsOf(lib, ed.ex).keys)).id;
   } else {
-    if (k === 'library') Object.assign(fields, { bpm: settingsOf(lib, ed.ex).bpm, path: settingsOf(lib, ed.ex).path, drone: settingsOf(lib, ed.ex).drone });
+    if (k === 'library') {
+      const st = settingsOf(lib, ed.ex);
+      Object.assign(fields, { bpm: st.bpm, path: st.path, drone: st.drone, keys: st.keys });
+    }
     const it = normalise({ id: newId(), bpm: 80, ...fields });
     items.push(it);
     openId = it.id;
@@ -931,7 +979,8 @@ function renderJournal() {
   if (jDetail) {
     const row = exerciseRows(shown, items, true).find(r => r.id === jDetail)
       || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [] };
-    body.innerHTML = detailHTML(row, w);
+    const it = items.find(i => logKey(i) === jDetail);
+    body.innerHTML = detailHTML(row, w, { keyed: hasKeys(exerciseOf(jDetail) || (it && itemCue(it))) });
     $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
   } else if (jv.view === 'ex') {
     // Landscape: the timeline beside the name; portrait: on a line of its own, full width.

@@ -228,6 +228,7 @@
   .chart { display: block; }
   .chart circle.pass { fill: var(--gold); }
   .chart circle.not { fill: none; stroke: var(--amber); stroke-width: 1.6; }
+  .chart circle.part { opacity: .75; }       /* a few keys (keys.js): smaller, set by journal.js */
   .chart .goal { stroke: var(--brass); stroke-dasharray: 4 4; opacity: .55; }
   .chart .gap { stroke: #555; stroke-dasharray: 2 3; }
   .chart .trend { fill: none; stroke: var(--brass); stroke-width: 1.4; opacity: .5; }
@@ -276,6 +277,24 @@
   #ceListen { color: var(--gold); border-color: var(--brass); }
   #timerSel { flex: none; font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 5px 4px; }
   #listenBtn { padding: 5px 8px; color: var(--gold); border-color: var(--brass); }
+  /* The keys (keys.js): the button on the options row, its picker — 12
+     chromatic toggles, each with its best pass — and the Journal's strip. */
+  #keysBtn { padding: 5px 8px; font-size: 12px; color: var(--ink); max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #keysDlg { width: min(420px, calc(100vw - 24px)); }
+  .keypick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .keypick button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 4px; color: var(--dim); }
+  .keypick button b { font-size: 16px; font-weight: 700; }
+  .keypick button i { font-style: normal; font-size: 11px; color: var(--dim); }
+  .keypick button.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
+  .keypick button.on i { color: var(--ink); }
+  #kpHint { min-height: 1.3em; }
+  .keystrip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin: 8px 0 4px; }
+  .keystrip span { display: flex; flex-direction: column; align-items: center; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 11px; }
+  .keystrip span b { font-size: 12px; }
+  .keystrip span i { font-style: normal; }
+  .keystrip span.pass { color: var(--gold); border-color: var(--brass); }
+  .keystrip span.there { background: rgba(217,164,65,.16); }
+  .last.part { opacity: .8; }
   #toolsView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; min-height: 0; height: 100%; }
   #toolList { list-style: none; margin: 0; padding: 0; }
   #edCell { align-self: flex-start; padding: 5px 12px; font-size: 13px; color: var(--gold); border-color: var(--brass); }
@@ -379,7 +398,7 @@
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <div class="strip" id="itStrip">
         <div id="tempo"></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>
@@ -450,6 +469,18 @@
     </div>
     <div id="edGoalRow"><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
     <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+  </form>
+</dialog>
+
+<!-- The keys of an exercise (keys.js): all 12, or the few he's on. -->
+<dialog id="keysDlg">
+  <form method="dialog">
+    <h2>Keys</h2>
+    <div class="small-note" id="kpWhat"></div>
+    <div class="keypick" id="kpKeys"></div>
+    <div class="fieldrow"><button type="button" id="kpAll">All</button><button type="button" id="kpNone">None</button></div>
+    <div class="small-note" id="kpHint"></div>
+    <div class="actions"><button type="submit" class="save" id="kpDone">Done</button></div>
   </form>
 </dialog>
 

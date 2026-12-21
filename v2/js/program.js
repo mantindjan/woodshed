@@ -23,6 +23,7 @@
 // with or without a verdict.
 
 import { addEvent, allEvents } from './events.js';
+import { normKeys } from './keys.js';
 
 export const PROGRAM_KEY = 'woodshed.v2.program';
 export const GAME = 'v2';
@@ -52,12 +53,14 @@ export function normalise(it) {
     goal: Number(it.goal) > 0 ? Math.round(Number(it.goal)) : null,
     bpb: [2, 3, 4, 5, 6, 7].includes(Number(it.bpb)) ? Number(it.bpb) : 4,
   };
-  if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none' };
+  // `keys`: the keys it runs through (keys.js) — null = all 12.
+  if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none', keys: normKeys(it.keys) };
   if (kind === 'drone' || kind === 'sequence') {
     return { ...base, key: Number.isInteger(it.key) && it.key >= 0 && it.key < 12 ? it.key : 0,
              quality: QUALITIES.includes(it.quality) ? it.quality : '7',
              drone: ['root', 'chord', 'none'].includes(it.drone) ? it.drone : 'chord',
-             ...(kind === 'sequence' ? { path: PATHS.includes(it.path) ? it.path : 'cycle4', bars: [1, 2, 4].includes(Number(it.bars)) ? Number(it.bars) : 1 } : {}) };
+             ...(kind === 'sequence' ? { path: PATHS.includes(it.path) ? it.path : 'cycle4', bars: [1, 2, 4].includes(Number(it.bars)) ? Number(it.bars) : 1,
+                                         keys: normKeys(it.keys) } : {}) };
   }
   return base;
 }
@@ -74,13 +77,15 @@ export function saveProgram(items) {
 }
 
 // Log one result. `bpm` is null when the metronome was off (a long-tone
-// item has no tempo); `secs` = how long the run went.
+// item has no tempo); `secs` = how long the run went; `keys` = the keys it
+// went through when not all 12 (keys.js) — it counts for those only.
 // The id results are kept under: the library exercise's, else the item's.
 export const logKey = it => it.ex || it.id;
 
 export async function logResult(item, { pass, bpm, secs, note }) {
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
+  if (normKeys(item.keys)) e.keys = normKeys(item.keys);
   if (note) e.note = note;
   await addEvent(e);
   return e;
@@ -93,6 +98,7 @@ export async function logRun(item, { bpm, secs }) {
   if (secs < MIN_RUN_S) return null;
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
+  if (normKeys(item.keys)) e.keys = normKeys(item.keys);
   await addEvent(e);
   return e;
 }

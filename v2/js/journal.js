@@ -18,9 +18,12 @@
 // labelled in the big view. y = tempo, his own range plus the goal
 // (dashed); a faint line through each day's best pass. Passes are gold
 // dots, not-yets hollow amber; an item without a metronome has no tempo,
-// so its dots sit on the middle line.
+// so its dots sit on the middle line. A verdict over a few keys (keys.js)
+// is a smaller dot and stays off the line: it's those keys at that tempo,
+// not the exercise (boss, 2026-12-21).
 
 import { isVerdict } from './program.js';
+import { allKeys, keysLabel, keyStripHTML } from './keys.js';
 
 const DAY = 864e5;
 export const RANGES = [{ id: '1m', name: '1 month', days: 31 }, { id: '3m', name: '3 months', days: 92 }, { id: 'all', name: 'All', days: Infinity }];
@@ -33,7 +36,7 @@ const dayStart = key => new Date(`${key}T00:00:00`).getTime();
 const short = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const long = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const minsOf = secs => (secs >= 60 ? `${Math.round(secs / 60)} min` : secs > 0 ? '<1 min' : '');
-const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}`;
+const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
 const gapText = days => (days < 14 ? `${days} d` : days < 60 ? `${Math.round(days / 7)} wk` : `${Math.round(days / 30)} mo`);
 
 export const inRange = (events, range, now = Date.now()) => {
@@ -97,9 +100,9 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
     svg += `<text class="ax" x="${padL}" y="${h - 5}">${short(dayStart(days[0]))}</text>`;
     if (days.length > 1) svg += `<text class="ax" x="${w - padR}" y="${h - 5}" text-anchor="end">${short(dayStart(days[days.length - 1]))}</text>`;
   }
-  // The line through each day's best pass, then the dots.
+  // The line through each day's best pass over all its keys, then the dots.
   const best = days.map((d, i) => {
-    const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm);
+    const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm && allKeys(e));
     return p.length ? [xOf(i), yOf(Math.max(...p.map(e => e.bpm)))] : null;
   }).filter(Boolean);
   if (best.length > 1) svg += `<polyline class="trend" points="${best.map(p => p.join(',')).join(' ')}"/>`;
@@ -119,7 +122,8 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
       const step = stack.length > 1 ? Math.min(2 * r + 1.5, (slot * 0.8) / (stack.length - 1)) : 0;
       stack.forEach(({ e, y }, k) => {
         const cx = xOf(i) + (k - (stack.length - 1) / 2) * step;
-        svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}" cx="${cx}" cy="${y}" r="${r}" data-day="${d}"/>`;
+        const part = !allKeys(e);
+        svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}${part ? ' part' : ''}" cx="${cx}" cy="${y}" r="${part ? r * 0.6 : r}" data-day="${d}"/>`;
       });
     }
   });
@@ -137,12 +141,14 @@ export function exercisesHTML(rows, w) {
   }).join('');
 }
 
-// One exercise, big: the timeline and every entry, newest first.
-export function detailHTML(row, w) {
+// One exercise, big: the timeline, its 12 keys' best passes (`keyed`: it
+// goes along a key path) and every entry, newest first.
+export function detailHTML(row, w, { keyed = false } = {}) {
   const list = [...row.verdicts].reverse().map(e =>
     `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
   return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2></div>` +
     chart(row.verdicts, { w, h: 170, goal: row.goal, big: true }) +
+    (keyed ? keyStripHTML(row.verdicts, row.goal) : '') +
     `<div class="entries">${list || '<div class="empty">Nothing logged in this range.</div>'}</div>`;
 }
 

@@ -28,6 +28,7 @@ import { QUALITY_NAME, QUALITY_ORDER, degreeLabel } from './music.js';
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
+import { normKeys } from './keys.js';
 
 export const LIBRARY_KEY = 'woodshed.v2.library';
 
@@ -160,7 +161,7 @@ export function settingsOf(lib, id) {
   const s = lib.settings[id] || {};
   return { bpm: Number(s.bpm) || 80, goal: Number(s.goal) || null,
            path: TEST_PATHS.includes(s.path) ? s.path : DEFAULT_PATH, notes: String(s.notes || ''),
-           drone: DRONES.includes(s.drone) ? s.drone : 'none' };
+           drone: DRONES.includes(s.drone) ? s.drone : 'none', keys: normKeys(s.keys) };
 }
 export { KEY_PATHS, TEST_PATHS };
 export const DRONES = ['none', 'root', 'chord'];
@@ -204,7 +205,9 @@ export function itemCue(it) {
   return null;
 }
 
-export function cueSteps(ex, path, prevLast = null) {
+// `keys`: the keys to go through (null = all 12) — the path's order, the
+// others left out (v1's pathKeys).
+export function cueSteps(ex, path, prevLast = null, keys = null) {
   if (ex.set === 'drone') return [{ key: ex.key }];
   if (ex.set === 'degrees') {
     // 12 questions: a random root, a cell of the level (never the same
@@ -219,8 +222,12 @@ export function cueSteps(ex, path, prevLast = null) {
     }
     return out;
   }
-  return exerciseKeys(path, prevLast).map(key => ({ key }));
+  const among = normKeys(keys);
+  return exerciseKeys(path, prevLast).filter(k => !among || among.includes(k)).map(key => ({ key }));
 }
+// Whether an exercise (or a drone sequence) goes along a key path, so its
+// keys can be picked: Degrees draws its own roots, a drone holds one.
+export const hasKeys = ex => !!ex && ex.advance !== 'none' && ex.set !== 'degrees';
 
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)

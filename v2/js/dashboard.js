@@ -4,6 +4,7 @@
 // wires them.
 
 import { SETS } from './library.js';
+import { allKeys } from './keys.js';
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const DAY = 864e5;
@@ -13,13 +14,16 @@ const ago = t => {
 };
 
 // Per exercise id, from the verdicts: {best (the highest passed tempo's
-// verdict, or a pass without tempo), last (the latest verdict)}.
+// verdict over all its keys, or a pass without tempo), keys (the keys
+// passed in passes over a few — keys.js), last (the latest verdict)}. Only
+// a pass over all the keys passes the exercise.
 export function standing(verdicts) {
   const out = new Map();
   for (const e of [...verdicts].sort((a, b) => a.t - b.t)) {
-    const s = out.get(e.item) || { best: null, last: null };
+    const s = out.get(e.item) || { best: null, keys: new Set(), last: null };
     s.last = e;
-    if (e.result === 'pass' && (!s.best || (e.bpm || 0) >= (s.best.bpm || 0))) s.best = e;
+    if (e.result === 'pass' && !allKeys(e)) e.keys.forEach(k => s.keys.add(k));
+    else if (e.result === 'pass' && (!s.best || (e.bpm || 0) >= (s.best.bpm || 0))) s.best = e;
     out.set(e.item, s);
   }
   return out;
@@ -50,6 +54,7 @@ export function setListHTML(live, retired, stand, { openId, showRetired, goals }
     const goal = goals[e.id];
     const right = s?.best
       ? `<div class="last pass${goal && s.best.bpm >= goal ? ' there' : ''}">${s.best.bpm ? `${s.best.bpm} ` : ''}✓<small>${ago(s.best.t)}</small></div>`
+      : s?.keys.size ? `<div class="last pass part">${s.keys.size}/12 keys<small>${ago(s.last.t)}</small></div>`
       : s?.last ? `<div class="last not">not yet<small>${ago(s.last.t)}</small></div>`
       : '<div class="last">—</div>';
     return `<li class="xrow${e.id === openId ? ' open' : ''}" data-ex="${esc(e.id)}"><div class="what"><b>${esc(e.title)}</b>` +
