@@ -19,9 +19,13 @@
 //                     keep their direction; descending = each one down from
 //                     its 7th, 7531 1642 … — 7-note scales only.
 //   root position     an arpeggio's chord tones, linear
-//   inversions up     4 chord tones from each in turn, up: 1357 3571 5713 …
-// `perBeat`: notes a click — eighths (v1's two), triplets for groups of 3
-// and the triads.
+//   inversions        4 chord tones from each in turn, up: 1357 3571 5713 …
+//                     then down, each group falling (boss, 2026-12-21: "the
+//                     first inversion 3 5 7 1, and then down 1 7 5 3"):
+//                     … 1753 7531 5317 … — groups of 4 over the chord tones
+// `perBeat`: notes a click — 16ths, four (boss, 2026-12-21: "it should be
+// 4 notes per beat … it's 16ths that we do the scales in"; v1 played two),
+// triplets for the pattern named so.
 
 import { SCALES, SAX_RANGE, HORN_MIDDLE } from './music.js';
 import { SCALE_MENU, patternFits } from './library.js';
@@ -49,7 +53,7 @@ const PATTERNS = {
   sevenDown: (i, n) => (i + 6 < n ? [...groups(run(i, n - 7, 1), [6, 4, 2, 0]), ...groups(run(n - 8, 0, -1), [6, 4, 2, 0])] : []),
   // Arpeggios, over the chord tones (4 an octave).
   root: (i, n) => (i + 1 < n ? [...run(i, n - 1, 1), ...run(n - 2, 0, -1)] : []),
-  inversions: (i, n) => (i + 3 < n ? [...groups(run(i, n - 4, 1), [0, 1, 2, 3]), ...groups(run(n - 5, 0, -1), [0, 1, 2, 3])] : []),
+  inversions: (i, n) => PATTERNS.groups4(i, n),
   // v1's Arpeggio mastery: up through the four inversions, then down from
   // the highest root at or below high D, then back up to the nearest root;
   // groups that run off the horn dropped.
@@ -67,7 +71,7 @@ const PATTERNS = {
     return out;
   },
 };
-const PER_BEAT = { groups3: 3, triplets: 3 };
+const PER_BEAT = { triplets: 3 };
 const MIN_RUN = 4;                 // the start has at least this many notes ahead (v1)
 
 // The semitones of what's played over: a scale exercise's scale, an
@@ -87,5 +91,5 @@ export function lineOf(ex, key) {
   const isRoot = w => (((w - key) % 12) + 12) % 12 === 0;
   const i = notes.findIndex((w, j) => isRoot(w) && pattern(j, notes.length, notes).length >= MIN_RUN);
   if (i < 0) return null;
-  return { notes: pattern(i, notes.length, notes).map(j => notes[j]), perBeat: PER_BEAT[ex.pattern] || 2 };
+  return { notes: pattern(i, notes.length, notes).map(j => notes[j]), perBeat: PER_BEAT[ex.pattern] || 4 };
 }
