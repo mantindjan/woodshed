@@ -19,7 +19,7 @@ const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/main.js', 'js/program.js', 'js/library.js', 'js/dashboard.js', 'js/journal.js', 'js/drone.js', 'js/metronome.js',
-  'js/sync.js', 'js/events.js', 'js/keys.js', 'js/lines.js', 'js/music.js', 'js/notation.js', 'js/levels.js', 'js/celllib.js', 'js/audio.js', 'js/tempo.js',
+  'js/sync.js', 'js/events.js', 'js/keys.js', 'js/lines.js', 'js/quiz.js', 'js/music.js', 'js/notation.js', 'js/levels.js', 'js/celllib.js', 'js/audio.js', 'js/tempo.js',
   'fonts/realbook.woff2', 'fonts/symbols.woff2', 'fonts/REALBOOK-LICENSE.txt', 'fonts/DEJAVU-LICENSE.txt',
   'sounds/bass/bass-28.ogg', 'sounds/bass/bass-29.ogg', 'sounds/bass/bass-36.ogg', 'sounds/bass/bass-41.ogg',
   'sounds/bass/bass-46.ogg', 'sounds/bass/bass-54.ogg', 'sounds/kit/ride.ogg', 'sounds/kit/hatfoot.ogg',

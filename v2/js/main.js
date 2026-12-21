@@ -17,18 +17,19 @@
 // (the drone's concert pitch), the way back to the games.
 
 import { mountTempo } from './tempo.js';
-import { playPing, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
+import { playPing, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf } from './lines.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, startQuiz, score, scoreText } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
-import { NOTES, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
+import { NOTES, concertPc, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys, isQuiz,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
@@ -80,6 +81,9 @@ function libItemFor(id) {
 }
 // The cue of an item: a library exercise's, a drone/sequence item's, or none.
 const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
+
+// Whether an item runs on the click: a quiz (Degrees) has its own clock.
+const clicks = it => !!it?.click && !isQuiz(cueOf(it));
 
 // --- Saving: here, then a sync a moment later (edits come in bursts).
 let syncSoon = null;
@@ -164,7 +168,7 @@ const tempo = mountTempo($('#tempo'), { value: 80, onChange: bpm => {
 // What ✓ says it's for: the key(s) it counts for, and the tempo.
 const passLabel = () => {
   const it = current(), keys = judgedKeys();
-  if (!it?.click) return '✓ Passed';
+  if (!clicks(it)) return '✓ Passed';
   return keys ? `✓ ${keysLabel(keys)} at ${tempo.get()}` : `✓ Passed at ${tempo.get()}`;
 };
 // Short labels: four selects share one line under the cue in landscape.
@@ -195,14 +199,17 @@ function renderItem() {
   $('#itEdit').hidden = !!it.tool;
   $('#itTitle').textContent = it.title;
   $('#itNotes').textContent = it.notes;
-  $('#tempo').hidden = !it.click;
-  $('#noClick').hidden = it.click;
-  $('#beats').hidden = !it.click;
+  const click = clicks(it), quiz = isQuiz(ex);
+  $('#item').classList.toggle('quiz', quiz);
+  $('#sax').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = !quiz;
+  $('#tempo').hidden = !click;
+  $('#noClick').hidden = click || quiz;
+  $('#beats').hidden = !click;
   $('#beats').innerHTML = '<i></i>'.repeat(it.bpb || 4);
   $('#bpbSel').hidden = it.kind !== 'metronome';
   $('#bpbSel').value = it.bpb || 4;
-  $('#bigClock').hidden = it.click;
-  $('#clock').hidden = !it.click;
+  $('#bigClock').hidden = click || quiz;
+  $('#clock').hidden = $('#bigClock').hidden === false;
   // Under the cue: what this kind lets him change.
   const own = it.kind === 'drone' || it.kind === 'sequence';
   $('#pathSel').hidden = $('#keysBtn').hidden = !hasKeys(ex);
@@ -231,9 +238,9 @@ function renderItem() {
   drawCue();
   $('#itHist').hidden = !!it.tool || !!standsAt(it);    // the board says it, key by key
   if ($('#itHist').hidden) return;
-  const mine = results.filter(e => e.item === logKey(it)).slice(0, 6);
-  $('#itHist').innerHTML = mine.map(e => `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
-    (it.goal ? `<span>goal ${it.goal}</span>` : '');
+  const mine = events.filter(e => e.item === logKey(it) && (e.result || e.answers)).slice(0, 6);
+  $('#itHist').innerHTML = mine.map(e => e.answers ? `<span>${scoreText(e.answers)} ${dayMonth(e.t)}</span>` : `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
+    (it.goal && click ? `<span>goal ${it.goal}</span>` : '');
 }
 
 function opened() {
@@ -281,7 +288,7 @@ function goingRound(it) {
   return normKeys(onlyLeft && s?.left.length ? s.left : it.keys);
 }
 function ensureCue(it, ex) {
-  if (!ex) { cue = null; return; }
+  if (!ex || isQuiz(ex)) { cue = null; return; }
   const keys = goingRound(it);
   const path = it.path || DEFAULT_PATH;
   const key = `${logKey(it)}|${path}|${normKeys(it.keys)}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
@@ -311,6 +318,7 @@ function aimCue(key) {
   cue.moved = true;
 }
 function drawCue() {
+  if (isQuiz(cueOf(current()))) return drawQuiz();
   $('#cue').hidden = !cue;
   $('#itOpts').hidden = !cue && current()?.kind !== 'metronome';
   $('#itStage').classList.toggle('has-cue', !!cue);
@@ -445,6 +453,66 @@ function cueMoved() {
   drawCue();
   applyDrone();
   if (listen) listenPass();                       // the example moves to the new key at once
+}
+
+// --- The quiz (Degrees; quiz.js): the chord over its degree, the 12 notes
+// at the left. Start asks; a tap on a note answers; out of time, or "Show",
+// the answer comes up — named, heard, and filled gold on the notes, the
+// chord's own notes outlined in gold around it, the rest plain white. A
+// wrong tap isn't marked there (boss, 2026-12-21: red "is confusing"): the
+// picture is the chord and the answer, nothing else.
+const ANSWER_KEY = 'woodshed.v2.answerSecs';      // this device
+let answerSecs = (() => { const v = ls(ANSWER_KEY); return v !== null && ANSWER_SECS.includes(Number(v)) ? Number(v) : DEFAULT_SECS; })();
+let quizDone = null;                              // {it, answers}: the last round, for its result till the next
+$('#ansSel').innerHTML = ANSWER_SECS.map(s => `<option value="${s}">${s ? `${s} s to answer` : 'No limit'}</option>`).join('');
+$('#ansSel').value = answerSecs;
+$('#ansSel').addEventListener('change', e => {     // from the next question
+  answerSecs = Number(e.target.value);
+  ls(ANSWER_KEY, String(answerSecs));
+});
+$('#sax').innerHTML = saxHTML();
+$('#sax').addEventListener('pointerdown', e => {
+  const note = run?.quiz && noteAt($('#sax svg'), e);
+  if (Number.isInteger(note)) run.quiz.tap(note);
+});
+$('#qShow').addEventListener('click', () => run?.quiz?.skip());
+function drawQuiz() {
+  const quiz = run?.quiz, q = quiz?.q, a = quiz?.answer;
+  for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel']) $(id).hidden = true;
+  drawBoard();
+  $('#itOpts').hidden = $('#cue').hidden = false;
+  $('#itStage').classList.add('has-cue');
+  $('#qShow').disabled = !quiz || quiz.paused;
+  $('#qShow').textContent = a ? 'Next ›' : 'Show';
+  const chord = a ? chordTones(q) : [];
+  $('#sax').classList.toggle('told', !!a);
+  $$('#sax [data-pc]').forEach(g => {
+    const note = Number(g.dataset.pc);
+    g.classList.toggle('answer', !!a && note === a.targetWritten);
+    g.classList.toggle('tone', chord.includes(note));
+  });
+  if (!quiz) {
+    const done = quizDone?.it === current()?.id && quizDone.answers.length ? score(quizDone.answers) : null;
+    $('#cue').innerHTML = done
+      ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not tapped` : ''}` : 'Tap the notes to have them counted'}</small></div>`
+      : '<div class="q-idle">A chord, and a degree of it. Play the note, or tap it.</div>';
+    $('#qTold').innerHTML = $('#qBar').innerHTML = '';
+    return;
+  }
+  $('#cue').innerHTML = questionHTML(q);
+  $('#qTold').innerHTML = a ? toldHTML(a) : '';
+  // The time left, draining: started once per question, held by a pause.
+  const bar = $('#qBar');
+  if (a || !quiz.limit) bar.innerHTML = '';
+  else if (bar.dataset.n !== String(quiz.answers.length) || !bar.firstChild) bar.innerHTML = `<i style="animation-duration:${quiz.limit}s"></i>`;
+  bar.dataset.n = quiz.answers.length;
+  bar.classList.toggle('held', quiz.paused);
+}
+// The answer heard: its chord, and the note over it, at the horn's pitch.
+function soundAnswer(q) {
+  const { offset } = HORNS[horn()];
+  playChord(concertPc(q.root, offset), q.quality, 0.9);
+  playPing(concertPc(q.target, offset));
 }
 
 // "Next ›": on at once; the drone follows from the next bar's 1 (never a
@@ -647,6 +715,7 @@ function showControls() {
   $('#go').textContent = !run ? '▶ Start' : run.paused ? '▶ Go on' : '⏸ Pause';
   $('#go').classList.toggle('running', !!run && !run.paused);
   $('#stop').hidden = !run;
+  document.body.classList.toggle('quizrun', !!run && isQuiz(cueOf(run.it)));
   $('#itEdit').disabled = !!run;
 }
 
@@ -659,7 +728,11 @@ function startRun() {
   run = { t0: performance.now(), acc: 0, paused: false, it, skip: true, barN: 0, keys: new Set() };
   if (cue) drawCue();                             // the first key counts as gone through
   applyDrone();
-  if (it.click) metro.start(tempo.get(), it.bpb || 4);
+  if (isQuiz(cueOf(it))) {
+    initAudio();
+    startQuiz(cueOf(it).level.cells, { secs: () => answerSecs, told: soundAnswer, changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
+  }
+  if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
     showClock();
     if (timerMin && elapsed() >= timerMin * 60) stopRun(true);
@@ -694,6 +767,7 @@ document.addEventListener('visibilitychange', () => {
 function pauseRun() {
   run.acc += performance.now() - run.t0;
   run.paused = true;
+  run.quiz?.pause();
   metro.stop();
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -706,7 +780,8 @@ function resumeRun() {
   run.paused = false;
   run.skip = true;
   run.barN = 0;
-  if (run.it.click) metro.start(tempo.get(), run.it.bpb || 4);
+  run.quiz?.resume();
+  if (clicks(run.it)) metro.start(tempo.get(), run.it.bpb || 4);
   showControls();
 }
 
@@ -716,14 +791,17 @@ function stopRun(ended = false) {
   const secs = elapsed();
   const { it } = run;
   const keys = run.keys.size ? [...run.keys] : null;
+  const answers = run.quiz?.answers;
+  run.quiz?.stop();
   clearInterval(run.tick);
   metro.stop();
   run = null;
   letSleep();
+  if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
   // The time played, for the journal's days (nothing asked; tools log nothing).
   // Synced at once, like v1 after every round: closed without a verdict,
   // the minutes would wait on the phone till the next open.
-  if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs, keys }).then(e => { if (e) { reload(); runSync(); } });
+  if (!it.tool) logRun(it, { bpm: clicks(it) ? tempo.get() : null, secs, keys, answers }).then(e => { if (e) { reload(); runSync(); } });
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -746,7 +824,7 @@ async function verdict(pass, keys = judgedKeys()) {
   judging = true;
   if (cue) cue.moved = true;                      // graded: the key on screen stays until moveOn, whatever is left now
   try {
-    await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys });
+    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys });
     $('#note').value = '';
     await reload();
     if (current() === it) moveOn(it, keys);
@@ -967,7 +1045,7 @@ function edShow() {
   $('#edSeqRow').hidden = k !== 'sequence';
   $('#edQualRow').hidden = ed.drone === 'root';
   $('#edLibRow').hidden = isLibItem || k !== 'library' || !!editing;
-  $('#edGoalRow').hidden = k === 'free';
+  $('#edGoalRow').hidden = k === 'free' || isQuiz(exerciseOf(isLibItem ? editing.id : k === 'library' ? ed.ex : null));   // no tempo in a quiz
   const cellEx = isLibItem && exerciseOf(editing.id)?.set === 'cells';
   $('#edTitle').disabled = isLibItem ? !cellEx : k === 'library';
   $('#edCell').hidden = !cellEx;

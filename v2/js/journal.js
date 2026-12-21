@@ -29,6 +29,7 @@
 
 import { isVerdict } from './program.js';
 import { NOTES } from './music.js';
+import { scoreText } from './quiz.js';
 import { ALL_KEYS, allKeys, normKeys, keysLabel, keyStripHTML, newTally, addToTally, bestOfTally, levelOf } from './keys.js';
 
 const DAY = 864e5;
@@ -191,10 +192,10 @@ export function daysHTML(events) {
     const k = dayKey(e.t);
     if (!days.has(k)) days.set(k, new Map());
     const items = days.get(k);
-    if (!items.has(e.item)) items.set(e.item, { title: e.title, secs: 0, verdicts: [] });
+    if (!items.has(e.item)) items.set(e.item, { title: e.title, secs: 0, verdicts: [], answers: [] });
     const it = items.get(e.item);
     it.title = e.title;
-    if (isVerdict(e)) it.verdicts.push(e); else it.secs += e.secs || 0;
+    if (isVerdict(e)) it.verdicts.push(e); else { it.secs += e.secs || 0; it.answers.push(...(e.answers || [])); }
   }
   if (!days.size) return '<div class="empty">Nothing yet. Stop a run or log a verdict and the day shows up here.</div>';
   return [...days].reverse().map(([k, items]) => {
@@ -202,7 +203,7 @@ export function daysHTML(events) {
     return `<div class="day"><div class="dayhead"><b>${long(dayStart(k))}</b><span>${minsOf(total)}</span></div>` +
       [...items.values()].map(it =>
         `<div class="dline"><span class="t">${esc(it.title)}</span><span class="m">${minsOf(it.secs)}</span>` +
-        `<span class="v">${gather(it.verdicts).map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
+        `<span class="v">${it.answers.length ? `${scoreText(it.answers)} ` : ''}${gather(it.verdicts).map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
         `${it.verdicts.filter(e => e.note).map(e => `<i>${esc(e.note)}</i>`).join('')}</div>`).join('') +
       '</div>';
   }).join('');

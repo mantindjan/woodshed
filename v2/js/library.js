@@ -43,7 +43,7 @@ const AP_TYPES = [
 ];
 
 export const SETS = [
-  { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note. A new one every bar.' },
+  { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note, or tap it on the horn. Then the answer.' },
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
@@ -126,7 +126,7 @@ export function exerciseOf(id) {
   const builtin = BUILTIN.includes(id);
   if (set === 'deg') {
     const l = LEVELS.find(x => x.id === a);
-    return l && { id, set: 'degrees', builtin, level: l, title: `${l.name} · ${l.degrees}`, sub: l.num, group: DEG_GROUP[l.unit], advance: 'bar' };
+    return l && { id, set: 'degrees', builtin, level: l, title: `${l.name} · ${l.degrees}`, sub: l.num, group: DEG_GROUP[l.unit], advance: 'quiz' };
   }
   if (set === 'scales' && SCALE_MENU[a] && SCALE_PATTERNS[b] && patternFits(a, b))
     return { id, set, builtin, scale: a, pattern: b, title: `${SCALE_MENU[a].name} · ${SCALE_PATTERNS[b].name.toLowerCase()}`, sub: '', group: SCALE_MENU[a].name, advance: 'tap' };
@@ -179,7 +179,7 @@ export const DRONES = ['none', 'root', 'chord'];
 
 // The drone under a step: {root (written pc), quality (null: root only)}.
 export function droneOf(ex, step) {
-  const quality = ex.set === 'degrees' ? step.quality : ex.set === 'scales' ? SCALE_MENU[ex.scale].chord
+  const quality = ex.set === 'scales' ? SCALE_MENU[ex.scale].chord
     : ex.set === 'cells' ? ex.cell.quality : ex.quality;
   return { root: step.key, quality };
 }
@@ -205,7 +205,8 @@ export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toStr
 // exercise needs (boss: "learn = look, play = listen"). A sequence of steps;
 // `cueSteps` gives one pass, `cueHTML` one step.
 //   tap  (scales, arpeggios): one key per step, "Next key ›" moves on.
-//   bar  (degrees, approach): a new step every bar on the click.
+//   bar  (approach, cells): a new step every bar on the click.
+//   quiz (degrees): no cue here — questions and answers, quiz.js.
 // The cue of a program item of kind drone/sequence (or a Tools item):
 // an exercise-like object for cueSteps / cueHTML / droneOf.
 //   drone     one key, held: no stepping
@@ -220,25 +221,13 @@ export function itemCue(it) {
 // others left out (v1's pathKeys).
 export function cueSteps(ex, path, prevLast = null, keys = null) {
   if (ex.set === 'drone') return [{ key: ex.key }];
-  if (ex.set === 'degrees') {
-    // 12 questions: a random root, a cell of the level (never the same
-    // degree twice in a row when the level has several).
-    const out = [];
-    let last = null;
-    for (let i = 0; i < 12; i++) {
-      const pool = ex.level.cells.filter(c => ex.level.cells.length < 2 || `${c.quality}|${c.degree}` !== last);
-      const c = pool[Math.floor(Math.random() * pool.length)];
-      last = `${c.quality}|${c.degree}`;
-      out.push({ key: Math.floor(Math.random() * 12), quality: c.quality, degree: c.degree });
-    }
-    return out;
-  }
   const among = normKeys(keys);
   return exerciseKeys(path, prevLast).filter(k => !among || among.includes(k)).map(key => ({ key }));
 }
 // Whether an exercise (or a drone sequence) goes along a key path, so its
 // keys can be picked: Degrees draws its own roots, a drone holds one.
-export const hasKeys = ex => !!ex && ex.advance !== 'none' && ex.set !== 'degrees';
+export const isQuiz = ex => ex?.advance === 'quiz';
+export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex);
 
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)
@@ -254,8 +243,6 @@ export function cueHTML(ex, step, next) {
     return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, ex.cell.quality)}</div>` +
       (next ? `<div class="cue-next"><span>next</span><div>${chordHTML(next.key, ex.cell.quality)}</div></div>` : '') + '</div>' +
       `<div class="cue-cell">${degreesText(ex.cell)}</div>`;
-  if (ex.set === 'degrees')
-    return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, step.quality)}</div><div class="cue-deg">${degreeLabel(step.degree)}</div></div>`;
   if (ex.set === 'scales') return `<div class="cue-big">${noteHTML(step.key)}</div>`;
   if (ex.set === 'arpeggios') return `<div class="cue-big">${chordHTML(step.key, ex.quality)}</div>`;
   // Approach: the approach note goes on the beat BEFORE the chord, so the
