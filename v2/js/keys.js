@@ -7,7 +7,15 @@
 // `keys` on an item, a library setting or a verdict: written roots (0 = C),
 // sorted, 1–11 of them; absent (null) = all 12. Every verdict logged
 // before 2026-12-21 has none: it was all 12. A verdict with keys counts for
-// those keys only — never as a pass of the exercise at that tempo.
+// those keys only. The exercise itself is passed at a tempo once all 12
+// keys are, however many days and verdicts that took (boss, 2026-12-21:
+// "see the 12 keys … which one have passed at the tempo I'm at … and when").
+//
+// Where a key STANDS: its passes, less the ones a later "not yet" took back
+// — the latest verdict wins: not yet at 80 takes back a pass at 80 or
+// faster, never a slower one. A not-yet over several keys doesn't say which
+// one failed, so it only takes back passes given over at least those keys
+// (a round of 12, not E♭ passed on its own).
 
 import { NOTES } from './music.js';
 
@@ -32,12 +40,30 @@ export const keysLabel = keys => {
 export const allKeys = e => !normKeys(e.keys);
 export const covers = (e, key) => allKeys(e) || e.keys.includes(key);
 
-// Per key (0–11), the verdict of its best pass (highest tempo, then latest),
-// from verdicts of one exercise; null where none passed.
-export function bestByKey(verdicts) {
-  return ALL_KEYS.map(k => verdicts.filter(e => e.result === 'pass' && covers(e, k))
-    .reduce((best, e) => (!best || (e.bpm || 0) > (best.bpm || 0) || ((e.bpm || 0) === (best.bpm || 0) && e.t > best.t) ? e : best), null));
+// The standing passes per key, built up verdict by verdict, oldest first.
+export const newTally = () => ALL_KEYS.map(() => []);
+export function addToTally(tally, e) {
+  const within = p => (allKeys(e) ? allKeys(p) : e.keys.every(k => covers(p, k)));
+  for (const k of ALL_KEYS) {
+    if (!covers(e, k)) continue;
+    if (e.result === 'pass') tally[k].push(e);
+    else tally[k] = tally[k].filter(p => (p.bpm || 0) < (e.bpm || 0) || !within(p));
+  }
 }
+// Per key (0–11), its best standing pass (highest tempo, then latest), or null.
+export const bestOfTally = tally => tally.map(passes =>
+  passes.reduce((best, e) => (!best || (e.bpm || 0) >= (best.bpm || 0) ? e : best), null));
+export function bestByKey(verdicts) {
+  const tally = newTally();
+  for (const e of [...verdicts].sort((a, b) => a.t - b.t)) addToTally(tally, e);
+  return bestOfTally(tally);
+}
+// The exercise as a whole, from its keys' best passes: the tempo all 12
+// stand at and when the last of them got there; null if one never passed.
+export const levelOf = best => (best.every(Boolean)
+  ? { bpm: Math.min(...best.map(e => e.bpm || 0)) || null, t: Math.max(...best.map(e => e.t)) } : null);
+// The keys among `keys` not passed yet at `bpm`.
+export const keysLeft = (best, keys, bpm) => (normKeys(keys) || ALL_KEYS).filter(k => !best[k] || (best[k].bpm || 0) < (bpm || 0));
 
 // The 12 keys as a strip (chromatic, as the picker): each its best pass's
 // tempo (✓ when it had none), dim where none. `goal` lights the ones there.

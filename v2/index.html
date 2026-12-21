@@ -299,6 +299,25 @@
   .keypick button.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
   .keypick button.on i { color: var(--ink); }
   #kpHint { min-height: 1.3em; }
+  /* The board: 12 keys in a row (portrait: two rows of 6). Lit = passed at
+     the tempo on the strip; the light frame = the key on screen; a thick
+     one = held there. */
+  .board { flex: none; display: flex; flex-direction: column; gap: 5px; }
+  .bdkeys { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .bdkeys button { display: flex; flex-direction: column; align-items: center; padding: 3px 0 2px; border-radius: 6px; color: var(--dim); line-height: 1.1; touch-action: manipulation; }
+  .bdkeys b { font-size: 13px; color: var(--ink); }
+  .bdkeys i { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .bdkeys small { font-size: 9px; min-height: 1.1em; }
+  .bdkeys .there { border-color: var(--brass); background: rgba(217,164,65,.2); }
+  .bdkeys .there b, .bdkeys .there i { color: var(--gold); }
+  .bdkeys .out { opacity: .4; }
+  .bdkeys .on { border-color: #eee; }
+  .bdkeys .held { box-shadow: 0 0 0 2px #eee; }
+  .bdfoot { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .bdfoot b { color: var(--gold); margin-right: auto; font-size: 13px; }
+  .bdfoot button { padding: 2px 9px; font-size: 12px; color: var(--dim); }
+  #bdLeft.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
+  #bdAll.armed { color: var(--bg); background: var(--brass); border-color: var(--brass); font-weight: 700; }
   .keystrip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin: 8px 0 4px; }
   .keystrip span { display: flex; flex-direction: column; align-items: center; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 11px; }
   .keystrip span b { font-size: 12px; }
@@ -339,6 +358,24 @@
     .verdict button { padding: 7px 0; }
   }
 
+  /* A phone on its side with the board up: no height for it under the cue,
+     so it sits beside it (two rows of 6), and the options keep to one line,
+     their selects shrinking. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .item.keyed { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; column-gap: 12px; }
+    .keyed > * { grid-column: 1 / -1; }
+    .keyed > .notes { grid-column: 1; grid-row: 2; max-height: 1.4em; }
+    .keyed > .stage { grid-column: 1; grid-row: 3; min-height: 0; }
+    .keyed > .board { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
+    .keyed .bdkeys { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .keyed .bdfoot { gap: 5px; } .keyed .bdfoot button { padding: 2px 6px; font-size: 11px; }
+    .keyed .cuefoot { flex-wrap: nowrap; gap: 5px; margin-top: 0; }
+    .keyed .cuefoot select { flex: 0 1 auto; min-width: 0; }
+    .keyed .cuefoot button { flex: none; white-space: nowrap; }
+    .keyed #cueCount { display: none; }          /* the board has the count */
+    .keyed .stage.has-cue .beats { margin-top: 6px; }
+  }
+
   /* Portrait: one column — the list, or (itemview) the open exercise. */
   @media (orientation: portrait) {
     #programView, #setView, #toolsView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
@@ -377,6 +414,24 @@
     #go { flex: 1; padding: 16px; font-size: 17px; }
     #stop { padding: 16px; }
     .verdict button { padding: 16px 0; font-size: 16px; }
+    .bdkeys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .bdkeys button { padding: 6px 0 4px; }
+    .bdkeys b { font-size: 16px; } .bdkeys i { font-size: 14px; } .bdkeys small { font-size: 11px; }
+    .bdfoot button { padding: 7px 12px; font-size: 14px; } .bdfoot b { font-size: 15px; }
+    .keyed .cue-big { font-size: clamp(72px, 23vmin, 170px); }   /* the board takes some of the stage */
+    .keyed .notes { max-height: 2.8em; }
+  }
+  /* A phone upright in a browser tab (its bars take ~130 px): tighter still. */
+  @media (orientation: portrait) and (max-height: 860px) {
+    .item.keyed { gap: 8px; }
+    .keyed .notes { max-height: 1.4em; }
+    .keyed .cue-big { font-size: 60px; }
+    .keyed .stage.has-cue .beats { margin-top: 8px; }
+    .keyed .stage.has-cue .beats i { width: 20px; }
+    .keyed .cuefoot { margin-top: 0; gap: 6px; }
+    .keyed .bdkeys button { padding: 3px 0 2px; }
+    .keyed .strip { padding: 6px 8px; }
+    .keyed #go, .keyed #stop, .keyed .verdict button { padding-top: 10px; padding-bottom: 10px; }
   }
 </style>
 </head>
@@ -410,6 +465,11 @@
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
       <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><span id="cueCount"></span><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <!-- The 12 keys: each one's best pass and when, lit at this tempo; a tap goes to it. -->
+      <div class="board" id="board" hidden>
+        <div class="bdkeys" id="bdKeys"></div>
+        <div class="bdfoot"><b id="bdCount"></b><button id="bdLeft" title="Skip the keys passed at this tempo">Only what's left</button><button id="bdAll" title="Pass every key at this tempo"></button></div>
+      </div>
       <div class="strip" id="itStrip">
         <div id="tempo"></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>

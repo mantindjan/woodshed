@@ -26,7 +26,7 @@ import { NOTES, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
-import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey } from './keys.js';
+import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
@@ -119,15 +119,31 @@ function kindText(it) {
   return KIND_NAME[it.kind];
 }
 
-// --- The program list.
+// Where an item that goes round the keys stands at a tempo: {best (per key,
+// its best standing pass), picked (its keys), left (those not passed at
+// `bpm` yet)}; null for one without keys, and for a tool (nothing logged).
+function standsAt(it, bpm) {
+  if (!it || it.tool || !hasKeys(cueOf(it))) return null;
+  const best = bestByKey(results.filter(e => e.item === logKey(it)));
+  return { best, picked: normKeys(it.keys) || ALL_KEYS, left: keysLeft(best, it.keys, bpm) };
+}
+
+// --- The program list. An exercise that goes round the keys says how many
+// are passed at its tempo, and which are left when that's a few.
+const NAMED_LEFT = 4;
 function renderList() {
   const last = new Map();
   for (const e of results) if (!last.has(e.item)) last.set(e.item, e);
   $('#items').innerHTML = items.length ? items.map(it => {
     const e = last.get(logKey(it));
     const what = kindText(it);
-    const sub = [what === it.title ? KIND_NAME[it.kind] : what, it.goal ? `goal ${it.goal}` : ''].filter(Boolean).join(' · ');
+    const s = e && standsAt(it, it.bpm);
+    const done = s ? s.picked.length - s.left.length : 0;
+    const left = done && s.left.length && s.left.length <= NAMED_LEFT ? `left: ${s.left.map(k => NOTES[k]).join(' ')}` : '';
+    const sub = [what === it.title ? KIND_NAME[it.kind] : what, it.goal ? `goal ${it.goal}` : '', left].filter(Boolean).join(' · ');
     const right = !e ? '<div class="last">—<small>new</small></div>'
+      : s ? (s.left.length ? `<div class="last${done ? ' pass part' : ''}">${done}/${s.picked.length}<small>at ${it.bpm} · ${ago(e.t)}</small></div>`
+        : `<div class="last pass">${it.bpm} ✓<small>${ago(Math.max(...s.picked.map(k => s.best[k].t)))}</small></div>`)
       : e.result === 'pass' ? `<div class="last pass${allKeys(e) ? '' : ' part'}">${e.bpm ? `${e.bpm} ` : ''}✓<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`
       : `<div class="last not">${e.bpm ? `${e.bpm} ` : ''}not yet<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`;
     return `<li class="row${it.id === openId ? ' open' : ''}" data-id="${it.id}"><div class="grip" aria-label="Drag to reorder">⋮⋮</div>` +
@@ -141,9 +157,16 @@ const tempo = mountTempo($('#tempo'), { value: 80, onChange: bpm => {
   const it = current();
   if (it) { it.bpm = bpm; persist(it); }
   metro.setBpm(bpm);
-  $('#pass').textContent = passLabel();
+  // The board is about this tempo: other keys may be left at it.
+  if (it) { ensureCue(it, cueOf(it)); drawCue(); }
+  if (it && tab === 'program') renderList();
 } });
-const passLabel = () => (current()?.click ? `✓ Passed at ${tempo.get()}` : '✓ Passed');
+// What ✓ says it's for: the key(s) it counts for, and the tempo.
+const passLabel = () => {
+  const it = current(), keys = judgedKeys();
+  if (!it?.click) return '✓ Passed';
+  return keys ? `✓ ${keysLabel(keys)} at ${tempo.get()}` : `✓ Passed at ${tempo.get()}`;
+};
 // Short labels: four selects share one line under the cue in landscape.
 const DRONE_NAME = { none: 'No drone', root: 'Root', chord: 'Chord' };
 $('#pathSel').innerHTML = TEST_PATHS.map(id => `<option value="${id}">${KEY_PATHS[id].name}</option>`).join('');
@@ -203,11 +226,11 @@ function renderItem() {
   $('#itStar').setAttribute('aria-label', $('#itStar').title);
   $('#itRetired').hidden = !(it.lib && lib.retired.includes(it.id));
   if (!run) tempo.set(it.bpm, false);
-  $('#pass').textContent = passLabel();
   showClock();
   ensureCue(it, ex);
   drawCue();
-  if (it.tool) return;
+  $('#itHist').hidden = !!it.tool || !!standsAt(it);    // the board says it, key by key
+  if ($('#itHist').hidden) return;
   const mine = results.filter(e => e.item === logKey(it)).slice(0, 6);
   $('#itHist').innerHTML = mine.map(e => `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
     (it.goal ? `<span>goal ${it.goal}</span>` : '');
@@ -246,41 +269,184 @@ function openTool(id) {
 // Scales and arpeggios move on with "Next ›" (or a tap on the cue) and say
 // when the keys are done; Degrees, Approach, Cells and a drone sequence
 // move on with the bars of the click, round and round; a drone holds.
-let cue = null;                                   // {for, ex, path, keys, steps, i, done}
+//
+// `keys`: the ones it goes round — with "Only what's left" on, those not
+// passed at the tempo on the strip (all he picked once none is left). They
+// change under it with a verdict or the tempo: the key on screen stays, the
+// rest follow. `hold`: a key he tapped on the board while the chords move
+// with the bars: it stays there till he taps it again.
+let cue = null;                                   // {for, ex, path, keys, steps, i, done, hold, moved}
+function goingRound(it) {
+  const s = standsAt(it, tempo.get());
+  return normKeys(onlyLeft && s?.left.length ? s.left : it.keys);
+}
 function ensureCue(it, ex) {
   if (!ex) { cue = null; return; }
-  const keys = normKeys(it.keys);
-  const key = `${logKey(it)}|${it.path || DEFAULT_PATH}|${keys}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
-  if (cue?.for === key) { cue.ex = ex; return; }
+  const keys = goingRound(it);
   const path = it.path || DEFAULT_PATH;
-  cue = { for: key, ex, path, keys, steps: cueSteps(ex, path, null, keys), i: 0, done: false };
+  const key = `${logKey(it)}|${path}|${normKeys(it.keys)}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
+  if (cue?.for === key) {
+    cue.ex = ex;
+    if (sameKeys(cue.keys, keys)) return;
+    cue.keys = keys;
+    if (cue.hold !== null) return;
+    if (cue.done || cue.moved || run || listen) {
+      if (cue.done && !standsAt(it, tempo.get())?.left.length) return;   // all passed: it says so
+      if (!cue.done) return aimCue(cue.steps[cue.i].key);
+    }
+  }
+  cue = { for: key, ex, path, keys, steps: cueSteps(ex, path, null, keys), i: 0, done: false, hold: null, moved: false };
+}
+// The keys after `key` along the path, round to it again.
+function keysAfter(key) {
+  const order = cueSteps(cue.ex, cue.path).map(s => s.key);
+  const at = order.indexOf(key);
+  return [...order.slice(at + 1), ...order.slice(0, at)].filter(k => !cue.keys || cue.keys.includes(k));
+}
+// The cue put on `key`, the others following round the path.
+function aimCue(key) {
+  cue.steps = [key, ...keysAfter(key)].map(k => ({ key: k }));
+  cue.i = 0;
+  cue.done = false;
+  cue.moved = true;
 }
 function drawCue() {
   $('#cue').hidden = !cue;
   $('#itOpts').hidden = !cue && current()?.kind !== 'metronome';
   $('#itStage').classList.toggle('has-cue', !!cue);
   $('#nextKey').hidden = $('#cueCount').hidden = !cue || cue.ex.advance !== 'tap';
+  drawBoard();
   $('#showNext').hidden = !cue || cue.ex.advance !== 'bar';            // only where the chords move with the bars
   $('#showNext').classList.toggle('on', showNext);
   $('#droneSel').hidden = !cue;
   if (!cue) return;
-  const n = cue.steps.length;
-  $('#cue').innerHTML = cue.done
-    ? `<div class="cue-done">${cue.keys ? keysLabel(cue.keys) : `All ${n} keys`} ✓<small>Next › goes round again</small></div>`
-    : cueHTML(cue.ex, cue.steps[cue.i], cue.ex.advance === 'none' ? null : cue.steps[cue.i + 1]);
-  $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${n}`;
+  // Gone round: passed (✓) only when every key is, at this tempo.
+  const s = cue.done && standsAt(current(), tempo.get());
+  $('#cue').innerHTML = !cue.done
+    ? cueHTML(cue.ex, cue.steps[cue.i], cue.ex.advance === 'none' || cue.hold !== null ? null : cue.steps[cue.i + 1])
+    : s && !s.left.length ? `<div class="cue-done">${keysLabel(s.picked)} at ${tempo.get()} ✓<small>Tempo up — or Next › goes round again</small></div>`
+    : `<div class="cue-done">Once round<small>${s ? `${s.left.length} left at ${tempo.get()} · ` : ''}Next › goes again</small></div>`;
+  $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${cue.steps.length}`;
+  if (run && !cue.done && hasKeys(cue.ex)) run.keys.add(cue.steps[cue.i].key);
 }
 function advanceStep() {
   if (cue.ex.advance === 'tap') {
     if (cue.done) { cue.steps = cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys); cue.i = 0; cue.done = false; }
     else if (cue.i + 1 >= cue.steps.length) cue.done = true;
     else cue.i++;
-  } else if (cue.ex.advance === 'bar') {
+  } else if (cue.ex.advance === 'bar' && cue.hold === null) {
     cue.i++;
     // Round and round: the next pass joins on before this one runs out.
-    if (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys));
+    while (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys));
   }
 }
+
+// --- The board (boss, 2026-12-21: "easily see the 12 keys on the screen,
+// see which ones have passed at the tempo I'm at … when", and never log 12
+// exercises, nor all 12 again for the two that are left): every key with
+// its best standing pass and when, lit if that's the tempo on the strip or
+// faster. A tap puts the exercise on that key (Listen and the drone with
+// it); where the chords move with the bars it stays on it until tapped
+// again. Keys he left out (the Keys picker) are faint, still a tap away.
+const ONLY_LEFT_KEY = 'woodshed.v2.onlyLeft';     // skip the keys passed at this tempo; this device, on by default
+let onlyLeft = ls(ONLY_LEFT_KEY) !== '0';
+const agoShort = t => {
+  const d = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
+  return d <= 0 ? 'today' : d < 14 ? `${d}d` : d < 70 ? `${Math.floor(d / 7)}wk` : `${Math.floor(d / 30)}mo`;
+};
+// The 12 buttons stay put and only change: redrawn every bar, a tap that
+// straddled the 1 would land on a button already gone.
+$('#bdKeys').innerHTML = ALL_KEYS.map(k => `<button data-k="${k}"><b>${NOTES[k]}</b><i></i><small></small></button>`).join('');
+let armedFor = null;                              // what the armed "All 12 ✓" would pass; it disarms if that changes
+function drawBoard() {
+  const bpm = tempo.get(), s = standsAt(current(), bpm);
+  $('#board').hidden = !s;
+  $('#item').classList.toggle('keyed', !!s);      // the panel makes room for it (landscape: beside the cue)
+  $('#pass').textContent = passLabel();
+  if (!s) return;
+  const on = cue && !cue.done ? cue.steps[cue.i].key : null;
+  $$('#bdKeys button').forEach((b, k) => {
+    const e = s.best[k];
+    b.classList.toggle('there', !!e && (e.bpm || 0) >= bpm);
+    b.classList.toggle('out', !s.picked.includes(k));
+    b.classList.toggle('on', k === on);
+    b.classList.toggle('held', cue?.hold === k);
+    b.setAttribute('aria-label', `${NOTES[k]}, ${e ? `passed at ${e.bpm}, ${ago(e.t)}` : 'not passed'}`);
+    b.children[1].textContent = e ? (e.bpm || '✓') : '·';
+    b.children[2].textContent = e ? agoShort(e.t) : '';
+  });
+  $('#bdCount').textContent = `${s.picked.length - s.left.length}/${s.picked.length} at ${bpm}`;
+  $('#bdLeft').classList.toggle('on', onlyLeft);
+  $('#bdAll').hidden = !s.left.length;
+  if (armedFor === allFor()) return;
+  armedFor = null;
+  $('#bdAll').textContent = `${keysLabel(s.picked)} ✓`;
+  $('#bdAll').classList.remove('armed');
+}
+const allFor = () => `${cue?.for}|${tempo.get()}`;
+$('#bdKeys').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b || !cue) return;
+  const k = Number(b.dataset.k);
+  if (cue.ex.advance === 'tap') aimCue(k);
+  else if (cue.hold === k) { cue.hold = null; aimCue(k); }
+  else { aimCue(k); cue.hold = k; }
+  cueMoved();
+});
+$('#bdLeft').addEventListener('click', () => {
+  onlyLeft = !onlyLeft;
+  ls(ONLY_LEFT_KEY, onlyLeft ? '1' : '0');
+  ensureCue(current(), cueOf(current()));
+  drawCue();
+});
+// Every key at once, for when he ran the lot: a second tap, as Delete — a
+// slip would light the whole board.
+$('#bdAll').addEventListener('click', () => {
+  const b = $('#bdAll');
+  if (armedFor) { armedFor = null; return verdict(true, standsAt(current()).picked); }
+  armedFor = allFor();
+  b.classList.add('armed');
+  b.textContent = 'Tap again';
+});
+
+// The keys a verdict counts for: the one on screen (or held); all those
+// going round when the chords move by themselves, or he's been once round.
+// null: not an exercise with keys.
+function judgedKeys() {
+  const it = current();
+  if (!cue || !it || it.tool || !hasKeys(cue.ex)) return null;
+  if (cue.hold !== null) return [cue.hold];
+  if (cue.ex.advance === 'tap') return cue.done ? cue.steps.map(s => s.key) : [cue.steps[cue.i].key];
+  return cue.keys || ALL_KEYS;
+}
+// After a verdict: on to the next key — of those left, when he's skipping
+// the passed ones. None left: it says so (or, held, goes round again). A
+// verdict on the whole round starts the next one, on what's left.
+function moveOn(it, keys) {
+  const s = standsAt(it, tempo.get());
+  if (!s || !cue || (cue.ex.advance === 'bar' && cue.hold === null)) return;
+  if (cue.ex.advance === 'tap' && keys.length > 1 && s.left.length) {
+    cue = null;
+    ensureCue(it, cueOf(it));
+    return cueMoved();
+  }
+  const was = cue.hold ?? cue.steps[cue.i].key;
+  if (!s.left.length && cue.ex.advance === 'tap' && (onlyLeft || cue.done)) cue.done = true;
+  else if (!s.left.length && cue.hold !== null) { cue.hold = null; aimCue(was); }
+  else {
+    const next = keysAfter(was).find(k => k !== was) ?? was;
+    aimCue(next);
+    if (cue.hold !== null) cue.hold = next;
+  }
+  cueMoved();
+}
+// The key on screen changed by his hand: shown, and heard from the next bar.
+function cueMoved() {
+  drawCue();
+  applyDrone();
+  if (listen) listenPass();                       // the example moves to the new key at once
+}
+
 // "Next ›": on at once; the drone follows from the next bar's 1 (never a
 // second chord struck over the one ringing — boss, 2026-12-20: the chords
 // "overlap or sound for too long").
@@ -298,9 +464,8 @@ $('#showNext').addEventListener('click', () => {
 function tapNext() {
   if (!cue || cue.ex.advance !== 'tap') return;
   advanceStep();
-  drawCue();
-  applyDrone();
-  if (listen) listenPass();                       // the example moves to the new key at once
+  cue.moved = true;
+  cueMoved();
 }
 $('#nextKey').addEventListener('click', tapNext);
 
@@ -423,7 +588,7 @@ $('#listenBtn').addEventListener('click', () => {
 // --- A run: the timer and (if on) the metronome, the drone with it.
 // Start → Pause / Stop; paused, ▶ carries on (the click and the clock both
 // hold). The length is picked beside Start (∞ = count up).
-let run = null;                                   // {t0, acc, paused, it, tick, skip, barN}
+let run = null;                                   // {t0, acc, paused, it, tick, skip, barN, keys (gone through)}
 let lastSecs = 0;                                 // the last run's length, for the journal
 let timeUp = false;                               // the countdown ran out: "Time" stays up
 // Silence before the next bar's chord: a quarter second (no overlap — boss,
@@ -491,7 +656,8 @@ function startRun() {
   stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
-  run = { t0: performance.now(), acc: 0, paused: false, it, skip: true, barN: 0 };
+  run = { t0: performance.now(), acc: 0, paused: false, it, skip: true, barN: 0, keys: new Set() };
+  if (cue) drawCue();                             // the first key counts as gone through
   applyDrone();
   if (it.click) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
@@ -549,6 +715,7 @@ function stopRun(ended = false) {
   if (!run) return;
   const secs = elapsed();
   const { it } = run;
+  const keys = run.keys.size ? [...run.keys] : null;
   clearInterval(run.tick);
   metro.stop();
   run = null;
@@ -556,7 +723,7 @@ function stopRun(ended = false) {
   // The time played, for the journal's days (nothing asked; tools log nothing).
   // Synced at once, like v1 after every round: closed without a verdict,
   // the minutes would wait on the phone till the next open.
-  if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs }).then(e => { if (e) { reload(); runSync(); } });
+  if (!it.tool) logRun(it, { bpm: it.click ? tempo.get() : null, secs, keys }).then(e => { if (e) { reload(); runSync(); } });
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -571,12 +738,19 @@ $('#stop').addEventListener('click', () => stopRun());
 
 // His verdict, any time — mid-run, after it, without one: passed at the
 // tempo on screen, or not yet. Several in a row (140 ✓, then 150) is fine.
-async function verdict(pass) {
+// Round the keys it's for the key on screen, and moves on to the next.
+let judging = false;                              // one at a time: a double tap would grade the next key too
+async function verdict(pass, keys = judgedKeys()) {
   const it = current();
-  if (!it || it.tool) return;
-  await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim() });
-  $('#note').value = '';
-  await reload();
+  if (!it || it.tool || judging) return;
+  judging = true;
+  if (cue) cue.moved = true;                      // graded: the key on screen stays until moveOn, whatever is left now
+  try {
+    await logResult(it, { pass, bpm: it.click ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys });
+    $('#note').value = '';
+    await reload();
+    if (current() === it) moveOn(it, keys);
+  } finally { judging = false; }
   runSync();
 }
 $('#pass').addEventListener('click', () => verdict(true));
@@ -1118,16 +1292,17 @@ function renderJournal() {
   const shown = inRange(events, jv.range);
   const body = $('#jBody');
   const w = Math.floor(body.clientWidth);
+  // Round the keys: every verdict, before the range too (a key passed then still stands).
+  const withPast = r => ({ ...r, past: hasKeys(exerciseOf(r.id) || cueOf(items.find(i => logKey(i) === r.id))) ? results.filter(e => e.item === r.id) : null });
   if (jDetail) {
-    const row = exerciseRows(shown, items, true).find(r => r.id === jDetail)
-      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [] };
-    const it = items.find(i => logKey(i) === jDetail);
-    body.innerHTML = detailHTML(row, w, { keyed: hasKeys(exerciseOf(jDetail) || (it && itemCue(it))) });
+    const row = withPast(exerciseRows(shown, items, true).find(r => r.id === jDetail)
+      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [] });
+    body.innerHTML = detailHTML(row, w);
     $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
   } else if (jv.view === 'ex') {
     // Landscape: the timeline beside the name; portrait: on a line of its own, full width.
     const portrait = matchMedia('(orientation: portrait)').matches;
-    body.innerHTML = exercisesHTML(exerciseRows(shown, items, jv.all), portrait ? w - 8 : Math.max(80, Math.min(260, w - 300)));
+    body.innerHTML = exercisesHTML(exerciseRows(shown, items, jv.all).map(withPast), portrait ? w - 8 : Math.max(80, Math.min(260, w - 300)));
   } else body.innerHTML = daysHTML(shown);
 }
 function setJ(change) {

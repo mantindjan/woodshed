@@ -18,12 +18,18 @@
 // labelled in the big view. y = tempo, his own range plus the goal
 // (dashed); a faint line through each day's best pass. Passes are gold
 // dots, not-yets hollow amber; an item without a metronome has no tempo,
-// so its dots sit on the middle line. A verdict over a few keys (keys.js)
-// is a smaller dot and stays off the line: it's those keys at that tempo,
-// not the exercise (boss, 2026-12-21).
+// so its dots sit on the middle line.
+//
+// He grades key by key (keys.js; boss, 2026-12-21: "the results displayed
+// as a whole"), so a day's verdicts over a few keys are gathered: the keys
+// passed at one tempo are ONE dot, the bigger the more keys, full size at
+// all 12 (and one line in the lists). For an exercise that goes round the
+// keys the line is where the whole of it stood at the end of each day: the
+// tempo all 12 keys were passed at.
 
 import { isVerdict } from './program.js';
-import { allKeys, keysLabel, keyStripHTML } from './keys.js';
+import { NOTES } from './music.js';
+import { ALL_KEYS, allKeys, normKeys, keysLabel, keyStripHTML, newTally, addToTally, bestOfTally, levelOf } from './keys.js';
 
 const DAY = 864e5;
 export const RANGES = [{ id: '1m', name: '1 month', days: 31 }, { id: '3m', name: '3 months', days: 92 }, { id: 'all', name: 'All', days: Infinity }];
@@ -37,6 +43,18 @@ const short = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: '
 const long = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const minsOf = secs => (secs >= 60 ? `${Math.round(secs / 60)} min` : secs > 0 ? '<1 min' : '');
 const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
+// Verdicts over a few keys gathered per day, tempo and result (one with a
+// note stays on its own), each at its latest moment. In: oldest first; out: too.
+function gather(verdicts) {
+  const groups = new Map();
+  for (const e of verdicts) {
+    const id = allKeys(e) || e.note ? e.round || e.t : `${dayKey(e.t)}|${e.bpm}|${e.result}`;
+    const was = groups.get(id);
+    groups.delete(id);                                  // re-added last: the latest moment's place
+    groups.set(id, was ? { ...e, keys: normKeys([...(was.keys || ALL_KEYS), ...e.keys]) } : e);
+  }
+  return [...groups.values()];
+}
 const gapText = days => (days < 14 ? `${days} d` : days < 60 ? `${Math.round(days / 7)} wk` : `${Math.round(days / 30)} mo`);
 
 export const inRange = (events, range, now = Date.now()) => {
@@ -65,7 +83,10 @@ export function exerciseRows(events, items, all) {
 }
 
 // The timeline as SVG, `w` × `h` px. `big`: room for the axis labels.
-export function chart(verdicts, { w, h, goal = null, big = false }) {
+// `past`: every verdict of an exercise that goes round the keys, before the
+// range too (its keys may have been passed then); none for the others.
+export function chart(all, { w, h, goal = null, big = false, past = null }) {
+  const verdicts = gather(all);
   const days = [...new Set(verdicts.map(e => dayKey(e.t)))].sort();
   if (!days.length) return `<svg class="chart" width="${w}" height="${h}"></svg>`;
   const tempos = verdicts.map(e => e.bpm).filter(Boolean);
@@ -100,9 +121,18 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
     svg += `<text class="ax" x="${padL}" y="${h - 5}">${short(dayStart(days[0]))}</text>`;
     if (days.length > 1) svg += `<text class="ax" x="${w - padR}" y="${h - 5}" text-anchor="end">${short(dayStart(days[days.length - 1]))}</text>`;
   }
-  // The line through each day's best pass over all its keys, then the dots.
+  // The line: each day's best pass, or where all 12 keys stood at its end.
+  // Then the dots.
+  const tally = newTally();
+  const before = past ? [...past].sort((a, b) => a.t - b.t) : [];
+  let next = 0;
   const best = days.map((d, i) => {
-    const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm && allKeys(e));
+    if (past) {
+      while (next < before.length && dayKey(before[next].t) <= d) addToTally(tally, before[next++]);
+      const level = levelOf(bestOfTally(tally));
+      return level?.bpm ? [xOf(i), yOf(Math.max(lo, level.bpm))] : null;
+    }
+    const p = verdicts.filter(e => dayKey(e.t) === d && e.result === 'pass' && e.bpm);
     return p.length ? [xOf(i), yOf(Math.max(...p.map(e => e.bpm)))] : null;
   }).filter(Boolean);
   if (best.length > 1) svg += `<polyline class="trend" points="${best.map(p => p.join(',')).join(' ')}"/>`;
@@ -123,7 +153,7 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
       stack.forEach(({ e, y }, k) => {
         const cx = xOf(i) + (k - (stack.length - 1) / 2) * step;
         const part = !allKeys(e);
-        svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}${part ? ' part' : ''}" cx="${cx}" cy="${y}" r="${part ? r * 0.6 : r}" data-day="${d}"/>`;
+        svg += `<circle class="${e.result === 'pass' ? 'pass' : 'not'}${part ? ' part' : ''}" cx="${cx}" cy="${y}" r="${part ? r * (0.5 + e.keys.length / 24) : r}" data-day="${d}"/>`;
       });
     }
   });
@@ -133,22 +163,24 @@ export function chart(verdicts, { w, h, goal = null, big = false }) {
 export function exercisesHTML(rows, w) {
   if (!rows.length) return '<div class="empty">Nothing logged yet. Open an exercise and tap ✓ Passed or Not yet.</div>';
   return rows.map(r => {
-    const last = r.last ? `<div class="last ${r.last.result === 'pass' ? 'pass' : 'not'}">${verdictText(r.last)}<small>${short(r.last.t)}</small></div>`
+    const e = gather(r.verdicts).pop();
+    const last = e ? `<div class="last ${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}<small>${short(e.t)}</small></div>`
       : '<div class="last">—<small>nothing yet</small></div>';
     return `<div class="jrow${r.inProgram ? '' : ' gone'}" data-id="${esc(r.id)}">` +
       `<div class="what"><b>${esc(r.title)}</b><span>${r.inProgram ? `${r.verdicts.length} logged${r.goal ? ` · goal ${r.goal}` : ''}` : 'not in the program'}</span></div>` +
-      `${chart(r.verdicts, { w, h: 40, goal: r.goal })}${last}</div>`;
+      `${chart(r.verdicts, { w, h: 40, goal: r.goal, past: r.past })}${last}</div>`;
   }).join('');
 }
 
-// One exercise, big: the timeline, its 12 keys' best passes (`keyed`: it
-// goes along a key path) and every entry, newest first.
-export function detailHTML(row, w, { keyed = false } = {}) {
-  const list = [...row.verdicts].reverse().map(e =>
-    `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
+// One exercise, big: the timeline, where its 12 keys stand (`row.past`: it
+// goes round the keys) and the entries, newest first, their keys named.
+export function detailHTML(row, w) {
+  const names = e => (allKeys(e) ? '' : ` ${e.keys.map(k => NOTES[k]).join(' ')}`);
+  const list = gather(row.verdicts).reverse().map(e =>
+    `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${names(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
   return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2></div>` +
-    chart(row.verdicts, { w, h: 170, goal: row.goal, big: true }) +
-    (keyed ? keyStripHTML(row.verdicts, row.goal) : '') +
+    chart(row.verdicts, { w, h: 170, goal: row.goal, big: true, past: row.past }) +
+    (row.past ? keyStripHTML(row.past, row.goal) : '') +
     `<div class="entries">${list || '<div class="empty">Nothing logged in this range.</div>'}</div>`;
 }
 
@@ -170,7 +202,7 @@ export function daysHTML(events) {
     return `<div class="day"><div class="dayhead"><b>${long(dayStart(k))}</b><span>${minsOf(total)}</span></div>` +
       [...items.values()].map(it =>
         `<div class="dline"><span class="t">${esc(it.title)}</span><span class="m">${minsOf(it.secs)}</span>` +
-        `<span class="v">${it.verdicts.map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
+        `<span class="v">${gather(it.verdicts).map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
         `${it.verdicts.filter(e => e.note).map(e => `<i>${esc(e.note)}</i>`).join('')}</div>`).join('') +
       '</div>';
   }).join('');

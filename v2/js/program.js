@@ -77,15 +77,16 @@ export function saveProgram(items) {
 }
 
 // Log one result. `bpm` is null when the metronome was off (a long-tone
-// item has no tempo); `secs` = how long the run went; `keys` = the keys it
-// went through when not all 12 (keys.js) — it counts for those only.
+// item has no tempo); `secs` = how long the run went; `keys` = the keys
+// judged (a verdict: usually the one on screen) or gone through (a run),
+// left out when all 12 (keys.js) — it counts for those only.
 // The id results are kept under: the library exercise's, else the item's.
 export const logKey = it => it.ex || it.id;
 
-export async function logResult(item, { pass, bpm, secs, note }) {
+export async function logResult(item, { pass, bpm, secs, note, keys }) {
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
-  if (normKeys(item.keys)) e.keys = normKeys(item.keys);
+  if (normKeys(keys)) e.keys = normKeys(keys);
   if (note) e.note = note;
   await addEvent(e);
   return e;
@@ -94,11 +95,11 @@ export async function logResult(item, { pass, bpm, secs, note }) {
 // A run shorter than this isn't logged (a mis-tap on Start).
 const MIN_RUN_S = 5;
 
-export async function logRun(item, { bpm, secs }) {
+export async function logRun(item, { bpm, secs, keys }) {
   if (secs < MIN_RUN_S) return null;
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
-  if (normKeys(item.keys)) e.keys = normKeys(item.keys);
+  if (normKeys(keys)) e.keys = normKeys(keys);
   await addEvent(e);
   return e;
 }

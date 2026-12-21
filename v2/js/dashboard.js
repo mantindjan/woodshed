@@ -3,8 +3,8 @@
 // list of exercises (each with his best pass and when). HTML only; main.js
 // wires them.
 
-import { SETS } from './library.js';
-import { allKeys } from './keys.js';
+import { SETS, exerciseOf, hasKeys } from './library.js';
+import { bestByKey, levelOf } from './keys.js';
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const DAY = 864e5;
@@ -13,20 +13,25 @@ const ago = t => {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days` : `${Math.floor(d / 7)} weeks`;
 };
 
-// Per exercise id, from the verdicts: {best (the highest passed tempo's
-// verdict over all its keys, or a pass without tempo), keys (the keys
-// passed in passes over a few — keys.js), last (the latest verdict)}. Only
-// a pass over all the keys passes the exercise.
+// Per exercise id, from the verdicts: {best ({bpm, t} of its best pass),
+// keys (how many keys stand passed, at any tempo), last (the latest
+// verdict)}. One that goes round the keys is passed at the tempo all 12
+// stand at (keys.js levelOf); the others at their highest pass.
 export function standing(verdicts) {
-  const out = new Map();
+  const byItem = new Map();
   for (const e of [...verdicts].sort((a, b) => a.t - b.t)) {
-    const s = out.get(e.item) || { best: null, keys: new Set(), last: null };
-    s.last = e;
-    if (e.result === 'pass' && !allKeys(e)) e.keys.forEach(k => s.keys.add(k));
-    else if (e.result === 'pass' && (!s.best || (e.bpm || 0) >= (s.best.bpm || 0))) s.best = e;
-    out.set(e.item, s);
+    if (!byItem.has(e.item)) byItem.set(e.item, []);
+    byItem.get(e.item).push(e);
   }
-  return out;
+  return new Map([...byItem].map(([id, list]) => {
+    const last = list[list.length - 1];
+    if (hasKeys(exerciseOf(id))) {
+      const best = bestByKey(list);
+      return [id, { best: levelOf(best), keys: best.filter(Boolean).length, last }];
+    }
+    const best = list.filter(e => e.result === 'pass').reduce((b, e) => (!b || (e.bpm || 0) >= (b.bpm || 0) ? e : b), null);
+    return [id, { best, keys: 0, last }];
+  }));
 }
 
 // The dashboard: a tile per set — how many of its exercises he's passed,
@@ -54,7 +59,7 @@ export function setListHTML(live, retired, stand, { openId, showRetired, goals }
     const goal = goals[e.id];
     const right = s?.best
       ? `<div class="last pass${goal && s.best.bpm >= goal ? ' there' : ''}">${s.best.bpm ? `${s.best.bpm} ` : ''}✓<small>${ago(s.best.t)}</small></div>`
-      : s?.keys.size ? `<div class="last pass part">${s.keys.size}/12 keys<small>${ago(s.last.t)}</small></div>`
+      : s?.keys ? `<div class="last pass part">${s.keys}/12 keys<small>${ago(s.last.t)}</small></div>`
       : s?.last ? `<div class="last not">not yet<small>${ago(s.last.t)}</small></div>`
       : '<div class="last">—</div>';
     return `<li class="xrow${e.id === openId ? ' open' : ''}" data-ex="${esc(e.id)}"><div class="what"><b>${esc(e.title)}</b>` +
