@@ -567,11 +567,76 @@ $('#itRetired').addEventListener('click', () => {
   renderExercises();
 });
 
-// --- Tapping and dragging program rows.
+// --- Tapping, holding and dragging program rows.
 $('#items').addEventListener('click', e => {
   const row = e.target.closest('.row');
+  if (held) { held = false; return; }             // the release of a hold: the menu's up, not the item
   if (row && !e.target.closest('.grip')) open(row.dataset.id);
 });
+
+// Hold a row (boss, 2026-12-21: deleting meant open it, ✎, Delete): a
+// menu by the finger — Edit, Delete (Remove for a library exercise: its
+// history stays either way), Cancel. Delete asks for a second tap instead
+// of a browser confirm. A move cancels the hold (he's scrolling); the grip
+// keeps the drag. Android's own long-press (contextmenu) and a desktop
+// right-click open the same menu.
+const HOLD_MS = 500, HOLD_SLOP = 8;              // how long, and how far the finger may wander
+let hold = null;                                  // {timer, x, y}
+let held = false;                                 // a hold just opened the menu: swallow its click
+let menuFor = null;                               // the item the menu is about
+function openRowMenu(row, x, y) {
+  const it = items.find(i => i.id === row.dataset.id);
+  if (!it || $('#rowMenu').open) return;
+  menuFor = it;
+  $('#rmTitle').textContent = it.title;
+  $('#rmDelete').textContent = it.ex ? 'Remove from the program' : 'Delete';
+  $('#rmDelete').classList.remove('armed');
+  navigator.vibrate?.(12);
+  const m = $('#rowMenu');
+  m.showModal();
+  // By the finger, kept on screen.
+  const r = m.getBoundingClientRect();
+  m.style.left = `${Math.max(8, Math.min(x - r.width / 2, innerWidth - r.width - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(y + 12, innerHeight - r.height - 8))}px`;
+}
+const endHold = () => { if (hold) clearTimeout(hold.timer); hold = null; };
+$('#items').addEventListener('pointerdown', e => {
+  const row = e.target.closest('.row');
+  if (!row || e.target.closest('.grip') || e.button > 0) return;
+  held = false;
+  const { clientX: x, clientY: y } = e;
+  hold = { x, y, timer: setTimeout(() => { hold = null; held = true; openRowMenu(row, x, y); }, HOLD_MS) };
+});
+$('#items').addEventListener('pointermove', e => {
+  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) endHold();
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#items').addEventListener(ev, endHold);
+$('#items').addEventListener('contextmenu', e => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  e.preventDefault();
+  endHold();
+  held = true;
+  openRowMenu(row, e.clientX, e.clientY);
+});
+$('#rmEdit').addEventListener('click', () => { $('#rowMenu').close(); openEditor(menuFor); });
+$('#rmDelete').addEventListener('click', () => {
+  const b = $('#rmDelete');
+  if (!b.classList.contains('armed')) {
+    b.classList.add('armed');
+    b.textContent = menuFor.ex ? 'Tap again to remove' : 'Tap again to delete';
+    return;
+  }
+  items = items.filter(i => i.id !== menuFor.id);
+  if (openId === menuFor.id) { openId = null; document.body.classList.remove('itemview'); }
+  commit();
+  $('#rowMenu').close();
+  renderList();
+  renderItem();
+});
+$('#rmCancel').addEventListener('click', () => $('#rowMenu').close());
+// A tap outside the menu (on its backdrop) closes it.
+$('#rowMenu').addEventListener('click', e => { if (e.target === $('#rowMenu')) $('#rowMenu').close(); });
 $('#back').addEventListener('click', () => {
   if (run) stopRun();
   document.body.classList.remove('itemview');

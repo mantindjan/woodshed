@@ -52,7 +52,8 @@
   .listhead span { font-size: 12px; color: var(--dim); }
   #items { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
   .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center;
-         padding: 9px 10px 9px 0; border-top: 1px solid var(--line); cursor: pointer; user-select: none; }
+         padding: 9px 10px 9px 0; border-top: 1px solid var(--line); cursor: pointer; user-select: none;
+         -webkit-touch-callout: none; }   /* a hold is ours (the row menu), not the browser's */
   .row .grip { color: #555; font-size: 15px; text-align: center; letter-spacing: -2px; cursor: grab;
                touch-action: none; align-self: stretch; display: flex; align-items: center; justify-content: center; }
   .row .what { min-width: 0; }
@@ -279,6 +280,14 @@
   #listenBtn { padding: 5px 8px; color: var(--gold); border-color: var(--brass); }
   /* The keys (keys.js): the button on the options row, its picker — 12
      chromatic toggles, each with its best pass — and the Journal's strip. */
+  /* The menu of a held program row: small, by the finger. */
+  #rowMenu { position: fixed; margin: 0; width: min(240px, calc(100vw - 16px)); padding: 6px; display: none; flex-direction: column; gap: 4px; }
+  #rowMenu[open] { display: flex; }
+  #rowMenu::backdrop { background: #0006; }
+  #rowMenu .rmtitle { padding: 6px 8px 4px; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rowMenu button { text-align: left; padding: 10px 12px; font-size: 15px; }
+  #rowMenu .del { color: #d65a5a; }
+  #rowMenu .del.armed { color: #fff; background: #b33c3c; border-color: #b33c3c; font-weight: 700; }
   #keysBtn { padding: 5px 8px; font-size: 12px; color: var(--ink); max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #keysDlg { width: min(420px, calc(100vw - 24px)); }
   .keypick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
@@ -470,6 +479,14 @@
     <div id="edGoalRow"><div class="label">Goal tempo</div><input id="edGoal" type="number" min="30" max="300" inputmode="numeric" placeholder="none"></div>
     <div class="actions"><button type="button" class="del" id="edDelete">Delete</button><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
   </form>
+</dialog>
+
+<!-- A program row held: what can be done with it (main.js openRowMenu). -->
+<dialog id="rowMenu">
+  <div class="rmtitle" id="rmTitle"></div>
+  <button type="button" id="rmEdit">Edit…</button>
+  <button type="button" id="rmDelete" class="del">Delete</button>
+  <button type="button" id="rmCancel">Cancel</button>
 </dialog>
 
 <!-- The keys of an exercise (keys.js): all 12, or the few he's on. -->
