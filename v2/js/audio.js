@@ -386,6 +386,33 @@ export function playPing(pitchConcertPc) {
   }
 }
 
+// A wrong answer (Degrees' quiz; v2's own): a short low "brum" — two saws a
+// hair apart, beating, through a low-pass, 5 ms in and out within 0.4 s. At
+// A2 its overtones still carry on a phone speaker.
+export function playBrum() {
+  if (!ctx) return;
+  stopAll();
+  const t = ctx.currentTime + 0.01;
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.value = 700;
+  const g = ctx.createGain();
+  low.connect(g);
+  g.connect(master);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.16, t + 0.005);
+  g.gain.setTargetAtTime(0, t + 0.22, 0.05);
+  for (const f of [110, 116]) {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    o.connect(low);
+    o.start(t);
+    o.stop(t + 0.5);
+    track(o, g);
+  }
+}
+
 // The audio-clock time (s) at which a sound scheduled now is HEARD at a
 // given performance.now() time (ms) — so clicks land on beats measured in
 // page time, where the lanes draw them. getOutputTimestamp() pairs the

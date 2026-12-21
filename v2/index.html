@@ -125,13 +125,13 @@
   .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--brass); color: var(--bg);
              display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
   .cue-deg.long { font-size: clamp(20px, 5.6vmin, 32px); }   /* ♯11 */
-  /* The quiz (Degrees, quiz.js): the notes down the left, the chord with its
+  /* The quiz (Degrees, quiz.js): the notes down the right (boss: he's right-handed), the chord with its
      degree UNDER it (v1's; beside it a "7" reads as part of the chord —
      boss, twice), the time draining, then the answer. */
-  .item.quiz { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; column-gap: 14px; }
-  .quiz > * { grid-column: 2; }
+  .item.quiz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; column-gap: 14px; }
+  .quiz > * { grid-column: 1; }
   .quiz > .top, .quiz > .notes, .quiz > .hist { grid-column: 1 / -1; }
-  .quiz > #sax { grid-column: 1; grid-row: 3 / span 4; }
+  .quiz > #sax { grid-column: 2; grid-row: 3 / span 4; }
   .quiz > .top { grid-row: 1; } .quiz > .notes { grid-row: 2; } .quiz > .hist { grid-row: 7; }
   .quiz > .stage { grid-row: 3; min-height: 0; } .quiz > .cuefoot { grid-row: 4; } .quiz > .strip { grid-row: 5; } .quiz > .verdict { grid-row: 6; }
   .quiz .cue { gap: 6px; } .quiz #go { flex: 1; } .quiz .cuefoot { margin-top: 0; }
@@ -144,6 +144,11 @@
   #sax.told rect { stroke: #ddd; }
   #sax.told .tone rect { stroke: #f0b43c; stroke-width: 1.3; }
   #sax.told .answer rect { fill: #f0b43c; stroke: #f0b43c; stroke-width: 1.3; } #sax.told .answer text { fill: #111; }
+  /* A wrong tap: "no", for half a second, before the answer (quiz.js WRONG_MS). */
+  #sax .wrong { animation: wobble .5s; }
+  #sax .wrong rect { fill: #b33c3c; stroke: #ff8a8a; stroke-width: 1; }
+  @keyframes wobble { 0%, 100% { transform: none; } 15% { transform: translateX(-1.8px); } 32% { transform: translateX(1.6px); }
+    50% { transform: translateX(-1.2px); } 68% { transform: translateX(.8px); } 84% { transform: translateX(-.4px); } }
   #sax text { fill: #fff; font: 700 4.3px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
   #qBar { order: 2; width: min(180px, 80%); height: 5px; margin-top: 8px; flex: none; border-radius: 3px; overflow: hidden; }
   #qBar i { display: block; height: 100%; background: var(--brass); transform-origin: left; animation: drain linear forwards; }
@@ -407,10 +412,10 @@
        till Stop — so the notes and the chord are big enough. */
     .quiz > .hist, .quizrun .list, .quizrun .verdict, .quizrun .notes { display: none; }
     .quizrun #programView, .quizrun #setView { grid-template-columns: minmax(0, 1fr); }
-    .quizrun .item { border-left: none; padding-left: 0; grid-template-columns: minmax(0, .5fr) minmax(0, 1fr); }
+    .quizrun .item { border-left: none; padding-left: 0; grid-template-columns: minmax(0, 1fr) minmax(0, .5fr); }
     .quizrun .cue-big { font-size: 84px; }
     .quizrun .cue-deg { width: 52px; font-size: 32px; } .quizrun .cue-deg.long { font-size: 24px; }
-    .quizrun .quiz > .top { grid-column: 2; } .quizrun .quiz > #sax { grid-row: 1 / span 5; }   /* all the height for the notes */
+    .quizrun .quiz > .top { grid-column: 1; } .quizrun .quiz > #sax { grid-row: 1 / span 5; }   /* all the height for the notes */
     .quizrun .quiz .cue { gap: 2px; }
     /* The answer beside the question: under it there's no height left. */
     .quizrun .stage { position: relative; }
@@ -427,7 +432,7 @@
   @media (orientation: portrait) {
     /* The quiz: the notes and the question side by side, the controls under both. */
     .quiz > .cuefoot, .quiz > .strip, .quiz > .verdict { grid-column: 1 / -1; }
-    .item.quiz { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 8px; }
+    .item.quiz { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 8px; }
     .quiz > #sax { grid-row: 3; }
     .quiz .cue-big { font-size: clamp(60px, 19vmin, 150px); }
     .quiz .cue-deg { width: clamp(56px, 16vmin, 100px); font-size: clamp(32px, 10vmin, 60px); } .quiz .cue-deg.long { font-size: clamp(22px, 6.6vmin, 40px); }

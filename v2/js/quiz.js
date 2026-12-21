@@ -5,8 +5,8 @@
 // A tap is judged and timed; no tap is fine too — it's shown, not wrong.
 //
 // Taken from v1's drill.js (as of 2166337): the question comes in silence
-// (a chord sounded first made him wait for it), the draw never repeats a
-// question nor, in a mixed level, a degree; the speed words. Changed: the
+// (a chord sounded first made him wait for it), never the same one twice
+// running nor, in a mixed level, the same degree; the speed words. Changed: the
 // answer IS shown after a miss (v1 kept it hidden: the horn was judged).
 //
 // This file is the round and the drawing of the notes; main.js wires it to
@@ -55,15 +55,65 @@ export function noteAt(svg, { clientX, clientY }) {
   return far(near) < 10 ? near.pc : null;
 }
 
-// --- The questions.
-function nextQuestion(cells, prev) {
+// --- The questions: a deck (boss, 2026-12-21: plain random "sucks"; "keep
+// an array … 1 1 1 1, add the number of mistakes to each combination …
+// draw with respect to that … correctly answered, remove one").
+// Every question (a chord and a degree, on each root) has a weight: 1, plus
+// one per miss, less one per right answer, never under 1. Dealt like cards,
+// `weight` copies of each, shuffled, no card put back: the same proportions
+// as his draw, but nothing comes up three times while another waits all
+// evening. A miss also slips a copy back in a few questions on, and what
+// was missed on other days comes early, so a level of 300 questions
+// doesn't bury it. The weights come from every answer ever logged, so
+// they carry over from day to day, and from one level to another.
+const MAX_WEIGHT = 5;                   // a few careless taps don't fill the deck
+const BACK_IN = [3, 7];                 // a miss is asked again after this many others
+const EARLY = 20;                       // past misses are dealt within about this many
+const between = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const shuffled = list => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) { const j = between(0, i); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+};
+const cardId = (root, quality, degree) => `${root}|${quality}|${degree}`;
+
+// `past`: the answers so far, oldest first, as logged (no tap: no news).
+export function newDeck(cells, past = []) {
   const mixed = new Set(cells.map(c => c.degree)).size > 1;
-  const pool = prev && mixed ? cells.filter(c => c.degree !== prev.degree) : cells;
-  let q;
-  do {
-    q = { ...pool[Math.floor(Math.random() * pool.length)], root: Math.floor(Math.random() * 12) };
-  } while (prev && q.root === prev.root && q.quality === prev.quality && q.degree === prev.degree);
-  return { ...q, target: pc(q.root + DEG_SEMI[q.quality][q.degree]) };
+  const all = cells.flatMap(c => [...Array(12).keys()].map(root =>
+    ({ root, quality: c.quality, degree: c.degree, target: pc(root + DEG_SEMI[c.quality][c.degree]), id: cardId(root, c.quality, c.degree) })));
+  const weights = new Map();
+  const weightOf = id => weights.get(id) || 1;
+  const weigh = (id, ok) => weights.set(id, Math.max(1, Math.min(MAX_WEIGHT, weightOf(id) + (ok ? -1 : 1))));
+  for (const a of past) if (a.ok !== null) weigh(cardId(a.rootWritten, a.quality, a.degree), a.ok);
+
+  const deal = () => {
+    const cards = shuffled(all);
+    const extra = all.flatMap(c => Array(weightOf(c.id) - 1).fill(c));
+    const within = Math.max(EARLY, 2 * extra.length);
+    for (const c of shuffled(extra)) cards.splice(between(0, Math.min(within, cards.length)), 0, c);
+    return cards;
+  };
+  let cards = deal();
+  return {
+    weightOf: q => weightOf(q.id),
+    // Never the same question twice running, nor in a mixed level the same
+    // degree (v1: switching is the skill).
+    next(prev) {
+      const fits = c => !prev || (c.id !== prev.id && !(mixed && c.degree === prev.degree));
+      if (!cards.some(fits)) cards = [...cards, ...deal()];
+      return cards.splice(cards.findIndex(fits), 1)[0];
+    },
+    judged(q, ok) {
+      const was = weightOf(q.id);
+      weigh(q.id, ok);
+      if (!ok) cards.splice(Math.min(between(...BACK_IN), cards.length), 0, q);
+      else if (was > 1) {
+        const at = cards.findIndex(c => c.id === q.id);
+        if (at >= 0) cards.splice(at, 1);
+      }
+    },
+  };
 }
 export const questionHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
   `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}">${degreeLabel(q.degree)}</div>`;
@@ -87,39 +137,50 @@ export function scoreText(answers) {
 }
 
 // --- A round, from Start to Stop. `secs`: read at each question (he can
-// change it as it runs). `changed(round)`: draw it. `told(q)`: the answer
-// is out — sound it.
+// change it as it runs). `changed(round)`: draw it. `wrong()`: a wrong tap,
+// just now — sound it. `told(q)`: the answer is out — sound it.
 // round.q the question; round.answer null while it's open, else {ok (null:
-// not tapped), playedWritten, ms …}, as logged.
-export function startQuiz(cells, { secs, changed, told }) {
-  const round = { q: null, answer: null, answers: [], limit: 0, paused: false };
+// not tapped), playedWritten, ms …}, as logged; round.told: the answer is
+// up — at once, or after a wrong tap has shaken red for half a second (boss).
+const WRONG_MS = 500;
+export function startQuiz(deck, { secs, changed, wrong, told }) {
+  const round = { q: null, answer: null, told: false, answers: [], limit: 0, paused: false };
   let timer = null, due = 0, then = null, left = 0, shownAt = 0;
   const wait = (ms, fn) => { clearTimeout(timer); then = fn; due = performance.now() + ms; timer = setTimeout(fn, ms); };
 
   function ask() {
-    round.q = nextQuestion(cells, round.q);
+    round.q = deck.next(round.q);
     round.answer = null;
+    round.told = false;
     round.limit = secs();
     clearTimeout(timer);
     then = null;
     shownAt = performance.now();
-    if (round.limit) wait(round.limit * 1000, () => tell(null));
+    if (round.limit) wait(round.limit * 1000, () => answer(null));
     changed(round);
   }
-  function tell(played) {
+  function answer(played) {
     const { root, quality, degree, target } = round.q;
     const ok = played === null ? null : played === target;
     round.answer = { rootWritten: root, quality, degree, targetWritten: target, playedWritten: played,
                      ms: played === null ? null : Math.round(performance.now() - shownAt), ok };
     round.answers.push(round.answer);
-    wait(ok ? PAUSE_RIGHT_MS : PAUSE_TOLD_MS, ask);
+    if (ok !== null) deck.judged(round.q, ok);
+    if (ok !== false) return tell();
+    wait(WRONG_MS, tell);
+    wrong();
+    changed(round);
+  }
+  function tell() {
+    round.told = true;
+    wait(round.answer.ok ? PAUSE_RIGHT_MS : PAUSE_TOLD_MS, ask);
     told(round.q);
     changed(round);
   }
   Object.assign(round, {
-    tap(played) { if (!round.paused && !round.answer) tell(played); },
+    tap(played) { if (!round.paused && !round.answer) answer(played); },
     // The button: the answer now, or (once it's out) the next question now.
-    skip() { if (round.paused) return; if (round.answer) ask(); else tell(null); },
+    skip() { if (round.paused) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
     pause() {
       round.paused = true;
       clearTimeout(timer);

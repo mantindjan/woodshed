@@ -17,9 +17,9 @@
 // (the drone's concert pitch), the way back to the games.
 
 import { mountTempo } from './tempo.js';
-import { playPing, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
+import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf } from './lines.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, startQuiz, score, scoreText } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -456,11 +456,11 @@ function cueMoved() {
 }
 
 // --- The quiz (Degrees; quiz.js): the chord over its degree, the 12 notes
-// at the left. Start asks; a tap on a note answers; out of time, or "Show",
+// at the right, under his right thumb. Start asks; a tap on a note answers; out of time, or "Show",
 // the answer comes up — named, heard, and filled gold on the notes, the
 // chord's own notes outlined in gold around it, the rest plain white. A
-// wrong tap isn't marked there (boss, 2026-12-21: red "is confusing"): the
-// picture is the chord and the answer, nothing else.
+// wrong tap shakes red for half a second BEFORE that (boss, 2026-12-21),
+// never with it: red beside the answer "is confusing".
 const ANSWER_KEY = 'woodshed.v2.answerSecs';      // this device
 let answerSecs = (() => { const v = ls(ANSWER_KEY); return v !== null && ANSWER_SECS.includes(Number(v)) ? Number(v) : DEFAULT_SECS; })();
 let quizDone = null;                              // {it, answers}: the last round, for its result till the next
@@ -477,7 +477,8 @@ $('#sax').addEventListener('pointerdown', e => {
 });
 $('#qShow').addEventListener('click', () => run?.quiz?.skip());
 function drawQuiz() {
-  const quiz = run?.quiz, q = quiz?.q, a = quiz?.answer;
+  const quiz = run?.quiz, q = quiz?.q, a = quiz?.told ? quiz.answer : null;
+  const wrong = quiz?.answer && !quiz.told ? quiz.answer.playedWritten : null;
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
@@ -490,6 +491,7 @@ function drawQuiz() {
     const note = Number(g.dataset.pc);
     g.classList.toggle('answer', !!a && note === a.targetWritten);
     g.classList.toggle('tone', chord.includes(note));
+    g.classList.toggle('wrong', note === wrong);
   });
   if (!quiz) {
     const done = quizDone?.it === current()?.id && quizDone.answers.length ? score(quizDone.answers) : null;
@@ -503,7 +505,7 @@ function drawQuiz() {
   $('#qTold').innerHTML = a ? toldHTML(a) : '';
   // The time left, draining: started once per question, held by a pause.
   const bar = $('#qBar');
-  if (a || !quiz.limit) bar.innerHTML = '';
+  if (quiz.answer || !quiz.limit) bar.innerHTML = '';
   else if (bar.dataset.n !== String(quiz.answers.length) || !bar.firstChild) bar.innerHTML = `<i style="animation-duration:${quiz.limit}s"></i>`;
   bar.dataset.n = quiz.answers.length;
   bar.classList.toggle('held', quiz.paused);
@@ -730,7 +732,12 @@ function startRun() {
   applyDrone();
   if (isQuiz(cueOf(it))) {
     initAudio();
-    startQuiz(cueOf(it).level.cells, { secs: () => answerSecs, told: soundAnswer, changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
+    // The deck leans to what he's missed, on any level, any day.
+    const past = [...events].reverse().flatMap(e => e.answers || []);
+    startQuiz(newDeck(cueOf(it).level.cells, past), {
+      secs: () => answerSecs, told: soundAnswer,
+      wrong: () => { playBrum(); navigator.vibrate?.(150); },
+      changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
   }
   if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
