@@ -122,7 +122,12 @@
   #showNext { padding: 5px 8px; color: var(--dim); }
   #showNext.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
   .cue-next > span { font: 10px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
-  .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--brass); color: var(--bg);
+  /* The degrees' colours (boss, 2026-12-22), wherever a note stands for one:
+     1 white, 3 coral (an orange would pass for the gold of an answer),
+     5 green, 7 light purple (black letters on all); a ♭3 as a 3. The other
+     degrees have none. Not in Stats: green there is a strong key. */
+  [data-d="1"] { --deg: #f4f4f4; } [data-d="3"] { --deg: #ff8a63; } [data-d="5"] { --deg: #5fc46a; } [data-d="7"] { --deg: #b99cf8; }
+  .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--deg, var(--brass)); color: var(--bg);
              display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
   .cue-deg.long { font-size: clamp(20px, 5.6vmin, 32px); }   /* ♯11 */
   /* The quiz (Degrees, quiz.js): the notes down the right (boss: he's right-handed), the chord with its
@@ -138,22 +143,26 @@
   #sax { min-height: 0; min-width: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
   #sax svg { display: block; width: 100%; height: 100%; }
   #sax g { cursor: pointer; }
-  /* Asking: gold squares, white letters. Told: the chord's notes thick gold,
-     the answer solid gold, the others plain white. */
+  /* Asking: gold squares, white letters. Told: the chord's notes outlined
+     thick, each in its degree's colour, the answer solid gold, the others
+     plain. */
   #sax rect { fill: #1e1e1e; stroke: var(--brass); stroke-width: .4; }
-  #sax.told rect { stroke: #ddd; }
-  #sax.told .tone rect { stroke: #f0b43c; stroke-width: 1.3; }
+  #sax.told rect { stroke: #999; }
+  #sax.told .tone rect { stroke: var(--deg); stroke-width: 1.3; }
   #sax.told .answer rect { fill: #f0b43c; stroke: #f0b43c; stroke-width: 1.3; } #sax.told .answer text { fill: #111; }
   /* A wrong tap: "no", for half a second, before the answer (quiz.js WRONG_MS). */
   #sax .wrong { animation: wobble .5s; }
   #sax .wrong rect { fill: #b33c3c; stroke: #ff8a8a; stroke-width: 1; }
   @keyframes wobble { 0%, 100% { transform: none; } 15% { transform: translateX(-1.8px); } 32% { transform: translateX(1.6px); }
     50% { transform: translateX(-1.2px); } 68% { transform: translateX(.8px); } 84% { transform: translateX(-.4px); } }
-  /* Hint: the chord's notes dark yellow, black letters; the rest a pale outline. */
+  /* Hint: the 1 3 5 7 in their colours, black letters; the rest a pale
+     outline — a scale's other notes clear, those outside it faint. */
   #hintSax { position: absolute; top: 0; bottom: 0; right: 0; }
   #hintSax svg { display: block; width: 100%; height: 100%; }
   #hintSax rect { fill: none; stroke: #fff6; stroke-width: .3; } #hintSax text { fill: #aaa; }
-  #hintSax .tone rect { fill: #cf9a2b; stroke: #cf9a2b; } #hintSax .tone text { fill: #111; }
+  #hintSax .tone rect { stroke: #fff; stroke-width: .6; } #hintSax .tone text { fill: #fff; }
+  #hintSax .tone[data-d] rect { fill: var(--deg); stroke: var(--deg); } #hintSax .tone[data-d] text { fill: #111; }
+  #hintSax.scale g:not(.tone) { opacity: .35; }
   #hintBtn { padding: 5px 10px; color: var(--dim); }
   #hintBtn.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
   @media (orientation: landscape) {
@@ -576,7 +585,7 @@
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><select id="ansSel" hidden aria-label="Time to answer"></select><button id="qShow" hidden>Show</button><span id="cueCount"></span><button id="hintBtn" hidden title="The chord's notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><select id="bpbSel" aria-label="Beats a bar"></select><select id="ansSel" hidden aria-label="Time to answer"></select><button id="qShow" hidden>Show</button><span id="cueCount"></span><button id="hintBtn" hidden title="Its notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <!-- The 12 keys: each one's best pass and when, lit at this tempo; a tap goes to it. -->
       <div class="board" id="board" hidden>
         <div class="bdkeys" id="bdKeys"></div>

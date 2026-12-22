@@ -24,7 +24,7 @@
 // The cells: `woodshed.v2.cells` = [{id, name, quality, notes: [{deg, oct}
 // ×4], created}] (v1's shape), synced both ways as v2/cells.json.
 
-import { QUALITY_NAME, QUALITY_ORDER, degreeLabel } from './music.js';
+import { QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, degreeLabel } from './music.js';
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
@@ -229,11 +229,24 @@ export function cueSteps(ex, path, prevLast = null, keys = null) {
 export const isQuiz = ex => ex?.advance === 'quiz';
 export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex);
 
-// The chord on the cue, if it shows one (Hint spells it on the horn): not a
-// scale's key, nor a bare root.
-export const cueQuality = ex => (ex.set === 'cells' ? ex.cell.quality
-  : ex.set === 'drone' || ex.set === 'sequence' ? (ex.showChord ? ex.quality : null)
-  : ex.set === 'scales' ? null : ex.quality) || null;
+// What Hint spells on the horn: [{semis (from the root), degree}], the
+// chord's 1 3 5 7, or every note of a scale — degree null for those that
+// aren't its 1 3 5 or 7 (each degree has a colour, index.html). Null when
+// there's nothing to spell: a bare root, the chromatic scale.
+export function hintNotes(ex) {
+  if (ex.set === 'scales') {
+    const { steps, chord } = SCALE_MENU[ex.scale];
+    if (!chord) return null;
+    // The scale's own 3 and 7 where they aren't its chord's: melodic minor
+    // has a major 7 (its drone is m7), blues a ♭3 (its drone is a 7).
+    const own = d => { const s = DEG_SEMI[chord][d], other = { 3: 7 - s, 7: 21 - s }[d]; return steps.includes(s) ? s : steps.includes(other) ? other : null; };
+    const degree = new Map(['1', '3', '5', '7'].map(d => [own(d), d]));
+    return steps.map(semis => ({ semis, degree: degree.get(semis) || null }));
+  }
+  const quality = ex.set === 'cells' ? ex.cell.quality
+    : (ex.set === 'drone' || ex.set === 'sequence') && !ex.showChord ? null : ex.quality;
+  return quality ? ['1', '3', '5', '7'].map(degree => ({ semis: DEG_SEMI[quality][degree], degree })) : null;
+}
 
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)

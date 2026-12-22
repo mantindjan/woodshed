@@ -42,8 +42,11 @@ export const saxHTML = () => '<svg viewBox="-17.5 -5.5 35 98" preserveAspectRati
   SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
     `<text x="${q.x}" y="${q.y}">${NOTES[q.pc]}</text></g>`).join('') + '</svg>';
 
-// The chord's own notes, lit with the answer so he sees where they lie.
-export const chordTones = ({ root, quality }) => ['1', '3', '5', '7'].map(d => pc(root + DEG_SEMI[quality][d]));
+// The chord's own notes, lit with the answer so he sees where they lie:
+// a Map of the note to its degree.
+export const chordTones = ({ root, quality }) => new Map(['1', '3', '5', '7'].map(d => [pc(root + DEG_SEMI[quality][d]), d]));
+// A note's degree, for its colour (index.html [data-d]); none without one.
+export function markDegree(g, degree) { if (degree) g.dataset.d = degree; else delete g.dataset.d; }
 
 // The note a touch means: the nearest one, so a thumb needn't be exact
 // (they're ~27 px on a phone on its side). Null well off them all.
@@ -117,7 +120,7 @@ export function newDeck(cells, past = []) {
   };
 }
 export const questionHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
-  `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}">${degreeLabel(q.degree)}</div>`;
+  `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}" data-d="${q.degree}">${degreeLabel(q.degree)}</div>`;
 
 const secsText = ms => `${(ms / 1000).toFixed(1)} s`;
 

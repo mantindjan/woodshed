@@ -19,7 +19,7 @@
 import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf } from './lines.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -29,7 +29,7 @@ import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, norma
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, cueQuality, droneOf, itemCue, hasKeys, isQuiz,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
@@ -339,22 +339,27 @@ function drawCue() {
   $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${cue.steps.length}`;
   if (run && !cue.done && hasKeys(cue.ex)) run.keys.add(cue.steps[cue.i].key);
 }
-// --- Hint (boss, 2026-12-22; v1's arpeggios had one): the chord on the cue
-// spelt on the 12 notes of the horn (quiz.js), all its notes alike. It
-// follows the cue, and stays till he taps Hint again or leaves the
+// --- Hint (boss, 2026-12-22; v1's arpeggios had one): the chord or scale on
+// the cue spelt on the 12 notes of the horn (quiz.js), its 1 3 5 7 each in
+// its colour; a scale's other notes outlined. It follows the cue, and stays till he taps Hint again or leaves the
 // exercise. To be big enough it takes the list's place on a wide screen,
 // the board's in portrait (body.hinting).
 let hint = false;
 $('#hintSax').innerHTML = saxHTML();
 function drawHint() {
-  const quality = cue && cueQuality(cue.ex), on = hint && !!quality;
-  $('#hintBtn').hidden = !quality;
+  const spelt = cue && hintNotes(cue.ex), on = hint && !!spelt;
+  $('#hintBtn').hidden = !spelt;
   $('#hintBtn').classList.toggle('on', on);
   $('#hintBtn').setAttribute('aria-pressed', on);
   $('#hintSax').hidden = !on;
   document.body.classList.toggle('hinting', on);
-  const notes = on && !cue.done ? chordTones({ root: cue.steps[cue.i].key, quality }) : [];
-  $$('#hintSax [data-pc]').forEach(g => g.classList.toggle('tone', notes.includes(Number(g.dataset.pc))));
+  const notes = new Map(on && !cue.done ? spelt.map(n => [(cue.steps[cue.i].key + n.semis) % 12, n.degree]) : []);
+  $('#hintSax').classList.toggle('scale', cue?.ex.set === 'scales');
+  $$('#hintSax [data-pc]').forEach(g => {
+    const note = Number(g.dataset.pc);
+    g.classList.toggle('tone', notes.has(note));
+    markDegree(g, notes.get(note));
+  });
 }
 function showHint(on) { hint = on; drawHint(); }
 $('#hintBtn').addEventListener('click', () => showHint(!hint));
@@ -507,12 +512,13 @@ function drawQuiz() {
   $('#itStage').classList.add('has-cue');
   $('#qShow').disabled = !quiz || quiz.paused;
   $('#qShow').textContent = a ? 'Next ›' : 'Show';
-  const chord = a ? chordTones(q) : [];
+  const chord = a ? chordTones(q) : new Map();
   $('#sax').classList.toggle('told', !!a);
   $$('#sax [data-pc]').forEach(g => {
     const note = Number(g.dataset.pc);
     g.classList.toggle('answer', !!a && note === a.targetWritten);
-    g.classList.toggle('tone', chord.includes(note));
+    g.classList.toggle('tone', chord.has(note));
+    markDegree(g, chord.get(note));
     g.classList.toggle('wrong', note === wrong);
   });
   if (!quiz) {
