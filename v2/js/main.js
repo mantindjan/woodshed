@@ -25,8 +25,8 @@ import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
 import { NOTES, concertPc, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
-import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, logResult, logRun, logKey, journal, isVerdict } from './program.js';
-import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
+import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
+import { RANGES, inRange, timeByDay, sameDay, minsOf, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz,
@@ -132,6 +132,11 @@ function standsAt(it, bpm) {
   return { best, picked: normKeys(it.keys) || ALL_KEYS, left: keysLeft(best, it.keys, bpm) };
 }
 
+// The time he's put in, a line a day (newest first), where that's what there
+// is to say: a free exercise (no tempo to pass at), or one never graded.
+const timeOf = it => (it.kind === 'free' || !results.some(e => e.item === logKey(it))
+  ? timeByDay(events.filter(e => e.item === logKey(it))) : []);
+
 // --- The program list. An exercise that goes round the keys says how many
 // are passed at its tempo, and which are left when that's a few.
 const NAMED_LEFT = 4;
@@ -145,7 +150,9 @@ function renderList() {
     const done = s ? s.picked.length - s.left.length : 0;
     const left = done && s.left.length && s.left.length <= NAMED_LEFT ? `left: ${s.left.map(k => NOTES[k]).join(' ')}` : '';
     const sub = [what === it.title ? KIND_NAME[it.kind] : what, it.goal ? `goal ${it.goal}` : '', left].filter(Boolean).join(' · ');
-    const right = !e ? '<div class="last">—<small>new</small></div>'
+    const [time] = timeOf(it);
+    const right = time && (!e || (e.t < time.t && !sameDay(e.t, time.t))) ? `<div class="last">${minsOf(time.secs)}<small>${ago(time.t)}</small></div>`
+      : !e ? '<div class="last">—<small>new</small></div>'
       : s ? (s.left.length ? `<div class="last${done ? ' pass part' : ''}">${done}/${s.picked.length}<small>at ${it.bpm} · ${ago(e.t)}</small></div>`
         : `<div class="last pass">${it.bpm} ✓<small>${ago(Math.max(...s.picked.map(k => s.best[k].t)))}</small></div>`)
       : e.result === 'pass' ? `<div class="last pass${allKeys(e) ? '' : ' part'}">${e.bpm ? `${e.bpm} ` : ''}✓<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`
@@ -238,8 +245,9 @@ function renderItem() {
   drawCue();
   $('#itHist').hidden = !!it.tool || !!standsAt(it);    // the board says it, key by key
   if ($('#itHist').hidden) return;
-  const mine = events.filter(e => e.item === logKey(it) && (e.result || e.answers)).slice(0, 6);
-  $('#itHist').innerHTML = mine.map(e => e.answers ? `<span>${scoreText(e.answers)} ${dayMonth(e.t)}</span>` : `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
+  const mine = [...events.filter(e => e.item === logKey(it) && (e.result || e.answers)), ...(quiz ? [] : timeOf(it))]
+    .sort((a, b) => b.t - a.t).slice(0, 6);
+  $('#itHist').innerHTML = mine.map(e => !e.item ? `<span>${minsOf(e.secs)} ${dayMonth(e.t)}</span>` : e.answers ? `<span>${scoreText(e.answers)} ${dayMonth(e.t)}</span>` : `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
     (it.goal && click ? `<span>goal ${it.goal}</span>` : '');
 }
 
@@ -784,7 +792,7 @@ function startRun() {
   stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
-  run = { t0: performance.now(), acc: 0, paused: false, it, skip: true, barN: 0, keys: new Set() };
+  run = { t0: performance.now(), acc: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Set() };
   if (cue) drawCue();                             // the first key counts as gone through
   applyDrone();
   if (isQuiz(cueOf(it))) {
@@ -828,9 +836,29 @@ document.addEventListener('visibilitychange', () => {
   runSync();
 });
 
+// The time played since it was last logged, for the journal (nothing asked;
+// tools log nothing). On Pause as well as Stop (boss, 2026-12-22): paused,
+// then the app closed, the minutes were lost. Degrees only on Stop: its
+// answers are one round. Under MIN_RUN_S it waits for the next Pause or
+// Stop, and a run that short in all is a mis-tap. Synced at once, like v1
+// after every round.
+function logTime(stopping) {
+  const { it, quiz } = run;
+  if (it.tool || (quiz && !stopping)) return;
+  const secs = elapsed() - run.logged;
+  const least = stopping && run.logged ? 1 : MIN_RUN_S;
+  if (secs < least && !quiz?.answers.length) return;
+  run.logged += secs;
+  const keys = run.keys.size ? [...run.keys] : null;
+  run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
+  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers })
+    .then(() => { reload(); runSync(); });
+}
+
 function pauseRun() {
   run.acc += performance.now() - run.t0;
   run.paused = true;
+  logTime(false);
   run.quiz?.pause();
   metro.stop();
   $$('#beats i').forEach(el => el.classList.remove('on'));
@@ -854,18 +882,14 @@ function stopRun(ended = false) {
   if (!run) return;
   const secs = elapsed();
   const { it } = run;
-  const keys = run.keys.size ? [...run.keys] : null;
   const answers = run.quiz?.answers;
+  logTime(true);
   run.quiz?.stop();
   clearInterval(run.tick);
   metro.stop();
   run = null;
   letSleep();
   if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
-  // The time played, for the journal's days (nothing asked; tools log nothing).
-  // Synced at once, like v1 after every round: closed without a verdict,
-  // the minutes would wait on the phone till the next open.
-  if (!it.tool) logRun(it, { bpm: clicks(it) ? tempo.get() : null, secs, keys, answers }).then(e => { if (e) { reload(); runSync(); } });
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -1453,7 +1477,7 @@ function renderJournal() {
   const withPast = r => ({ ...r, past: hasKeys(exerciseOf(r.id) || cueOf(items.find(i => logKey(i) === r.id))) ? results.filter(e => e.item === r.id) : null });
   if (jDetail) {
     const row = withPast(exerciseRows(shown, items, true).find(r => r.id === jDetail)
-      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [] });
+      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [], time: [] });
     body.innerHTML = detailHTML(row, w);
     $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
   } else if (jv.view === 'ex') {

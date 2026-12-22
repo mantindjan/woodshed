@@ -18,9 +18,10 @@
 //
 // The journal: events in v2's own IndexedDB (events.js, `woodshed-v2`),
 // game `v2`, synced as `v2/journal/<UTC day>.json` (sync.js). Two kinds: a VERDICT he gives himself — passed /
-// not yet at a tempo (`result` set) — and a RUN, logged quietly on Stop
-// (`kind: 'run'`, how long he played), so a day's practice time is true
-// with or without a verdict. A Degrees run carries its `answers` (quiz.js):
+// not yet at a tempo (`result` set) — and a RUN, logged quietly on Pause and
+// Stop (`kind: 'run'`, how long he played), so a day's practice time is true
+// with or without a verdict. A run paused on the way is several events, each
+// the time since the one before, all with the run's `round`. A Degrees run carries its `answers` (quiz.js):
 // every question, what he tapped (null: he didn't) and how fast.
 
 import { addEvent, allEvents } from './events.js';
@@ -94,11 +95,10 @@ export async function logResult(item, { pass, bpm, secs, note, keys }) {
 }
 
 // A run shorter than this isn't logged (a mis-tap on Start).
-const MIN_RUN_S = 5;
+export const MIN_RUN_S = 5;
 
-export async function logRun(item, { bpm, secs, keys, answers }) {
-  if (secs < MIN_RUN_S && !answers?.length) return null;
-  const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'run', item: logKey(item), title: item.title,
+export async function logRun(item, { round, bpm, secs, keys, answers }) {
+  const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (answers?.length) e.answers = answers;
