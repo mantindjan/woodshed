@@ -29,7 +29,7 @@ import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, norma
 import { RANGES, inRange, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, droneOf, itemCue, hasKeys, isQuiz,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, cueQuality, droneOf, itemCue, hasKeys, isQuiz,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
@@ -193,7 +193,7 @@ function renderItem() {
   $('#pick').hidden = !!it;
   $('#pick').textContent = tab === 'program' ? 'Pick an exercise, or add one.' : tab === 'tools' ? 'Pick a tool.' : 'Pick an exercise.';
   for (const id of ['#itTop', '#itNotes', '#itStage', '#itStrip', '#verdict', '#itHist']) $(id).hidden = !it;
-  if (!it) { $('#itOpts').hidden = true; return; }   // the options row is outside the stage: hidden with the rest
+  if (!it) { $('#itOpts').hidden = true; showHint(false); return; }   // the options row is outside the stage: hidden with the rest
   const ex = cueOf(it);
   $('#verdict').hidden = $('#itHist').hidden = !!it.tool;      // a tool logs nothing
   $('#itEdit').hidden = !!it.tool;
@@ -245,6 +245,7 @@ function renderItem() {
 
 function opened() {
   if (run) stopRun();
+  showHint(false);
   lastSecs = 0;
   timeUp = false;
   document.body.classList.add('itemview');        // portrait: the exercise, full screen
@@ -327,6 +328,7 @@ function drawCue() {
   $('#showNext').hidden = !cue || cue.ex.advance !== 'bar';            // only where the chords move with the bars
   $('#showNext').classList.toggle('on', showNext);
   $('#droneSel').hidden = !cue;
+  drawHint();
   if (!cue) return;
   // Gone round: passed (✓) only when every key is, at this tempo.
   const s = cue.done && standsAt(current(), tempo.get());
@@ -337,6 +339,26 @@ function drawCue() {
   $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${cue.steps.length}`;
   if (run && !cue.done && hasKeys(cue.ex)) run.keys.add(cue.steps[cue.i].key);
 }
+// --- Hint (boss, 2026-12-22; v1's arpeggios had one): the chord on the cue
+// spelt on the 12 notes of the horn (quiz.js), all its notes alike. It
+// follows the cue, and stays till he taps Hint again or leaves the
+// exercise. To be big enough it takes the list's place on a wide screen,
+// the board's in portrait (body.hinting).
+let hint = false;
+$('#hintSax').innerHTML = saxHTML();
+function drawHint() {
+  const quality = cue && cueQuality(cue.ex), on = hint && !!quality;
+  $('#hintBtn').hidden = !quality;
+  $('#hintBtn').classList.toggle('on', on);
+  $('#hintBtn').setAttribute('aria-pressed', on);
+  $('#hintSax').hidden = !on;
+  document.body.classList.toggle('hinting', on);
+  const notes = on && !cue.done ? chordTones({ root: cue.steps[cue.i].key, quality }) : [];
+  $$('#hintSax [data-pc]').forEach(g => g.classList.toggle('tone', notes.includes(Number(g.dataset.pc))));
+}
+function showHint(on) { hint = on; drawHint(); }
+$('#hintBtn').addEventListener('click', () => showHint(!hint));
+
 function advanceStep() {
   if (cue.ex.advance === 'tap') {
     if (cue.done) { cue.steps = cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys); cue.i = 0; cue.done = false; }
@@ -479,7 +501,7 @@ $('#qShow').addEventListener('click', () => run?.quiz?.skip());
 function drawQuiz() {
   const quiz = run?.quiz, q = quiz?.q, a = quiz?.told ? quiz.answer : null;
   const wrong = quiz?.answer && !quiz.told ? quiz.answer.playedWritten : null;
-  for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel']) $(id).hidden = true;
+  for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
   $('#itStage').classList.add('has-cue');
@@ -995,10 +1017,14 @@ $('#rmDelete').addEventListener('click', () => {
 $('#rmCancel').addEventListener('click', () => $('#rowMenu').close());
 // A tap outside the menu (on its backdrop) closes it.
 $('#rowMenu').addEventListener('click', e => { if (e.target === $('#rowMenu')) $('#rowMenu').close(); });
-$('#back').addEventListener('click', () => {
+// Out of the open exercise, to its list (portrait: the list is behind it).
+function toList() {
   if (run) stopRun();
+  stopListen();
+  showHint(false);
   document.body.classList.remove('itemview');
-});
+}
+$('#back').addEventListener('click', toList);
 
 // Drag by the grip: the row follows the finger, swapping past each row's
 // middle; the order is saved on release.
@@ -1240,13 +1266,13 @@ $('#tiles').addEventListener('click', e => {
   void $('#setView').offsetWidth;                 // restart the animation
   $('#setView').classList.add('zoom');
 });
-$('#xBack').addEventListener('click', () => {
-  if (run) stopRun();
+function toSets() {
+  toList();
   libSet = null;
   libItem = null;
-  document.body.classList.remove('itemview');
   renderExercises();
-});
+}
+$('#xBack').addEventListener('click', toSets);
 $('#xlist').addEventListener('click', e => {
   if (e.target.closest('#showRetired')) { showRetired = !showRetired; return renderExercises(); }
   const row = e.target.closest('.xrow');
@@ -1372,11 +1398,22 @@ async function reload() {
   renderJournal();
 }
 
+// The tab you're on, tapped again: back to its start — the sets, the list,
+// the journal's exercises (boss, 2026-12-22: "wherever you are, you want to
+// be able to just switch exercises"). Already there: nothing, so a stray
+// tap never stops a run whose list is beside it.
+function toStart() {
+  if (tab === 'exercises') { if (libSet) toSets(); }
+  else if (tab === 'journal') { jDetail = null; renderJournal(); }
+  else if (tab !== 'settings' && !$(`#${tab}View .list`).offsetParent) toList();   // hidden by the open exercise
+}
+
 // --- Tabs. Leaving a tab stops what runs; the panel goes with the tab.
 $$('.tabs button').forEach(b => b.addEventListener('click', () => {
-  if (b.dataset.tab === tab) return;
+  if (b.dataset.tab === tab) return toStart();
   if (run) stopRun();
   stopListen();
+  showHint(false);
   tab = b.dataset.tab;
   $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
   for (const t of ['program', 'exercises', 'journal', 'tools', 'settings']) $(`#${t}View`).hidden = tab !== t;

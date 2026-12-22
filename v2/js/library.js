@@ -229,6 +229,12 @@ export function cueSteps(ex, path, prevLast = null, keys = null) {
 export const isQuiz = ex => ex?.advance === 'quiz';
 export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex);
 
+// The chord on the cue, if it shows one (Hint spells it on the horn): not a
+// scale's key, nor a bare root.
+export const cueQuality = ex => (ex.set === 'cells' ? ex.cell.quality
+  : ex.set === 'drone' || ex.set === 'sequence' ? (ex.showChord ? ex.quality : null)
+  : ex.set === 'scales' ? null : ex.quality) || null;
+
 // (The exercise's name is the panel's title, so the cue is the key or the
 // chord alone.)
 export function cueHTML(ex, step, next) {
