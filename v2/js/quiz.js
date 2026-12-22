@@ -38,9 +38,18 @@ const SQUARES = [
   { pc: 11, x: 0, y: 27 }, { pc: 10, x: -12, y: 32.5 }, { pc: 9, x: 0, y: 38 }, { pc: 8, x: -12, y: 43.5 }, { pc: 7, x: 0, y: 49 },
   { pc: 6, x: 12, y: 59.5 }, { pc: 5, x: 0, y: 65 }, { pc: 4, x: 0, y: 76 }, { pc: 3, x: 12, y: 81.5 }, { pc: 2, x: 0, y: 87 },
 ];
+// A black key's other name: his own first (NOTES), upper left, this one
+// lower right, a short diagonal between (boss, 2026-12-22).
+const ALSO = { 1: 'D♭', 3: 'D♯', 6: 'G♭', 8: 'G♯', 10: 'A♯' };
+// The two names' centres off the square's (clear of the thick outline of a
+// chord's note once told), and half the diagonal's width.
+const OFF_X = 1.7, OFF_Y = 1.85, CUT = 1.8;
+const namesHTML = ({ pc: k, x, y }) => (!ALSO[k] ? `<text x="${x}" y="${y}">${NOTES[k]}</text>`
+  : `<text class="two" x="${x - OFF_X}" y="${y - OFF_Y}">${NOTES[k]}</text><text class="two" x="${x + OFF_X}" y="${y + OFF_Y}">${ALSO[k]}</text>` +
+    `<line x1="${x - CUT}" y1="${y + CUT}" x2="${x + CUT}" y2="${y - CUT}"/>`);
 export const saxHTML = () => '<svg viewBox="-17.5 -5.5 35 98" preserveAspectRatio="xMidYMid meet">' +
-  SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
-    `<text x="${q.x}" y="${q.y}">${NOTES[q.pc]}</text></g>`).join('') + '</svg>';
+  SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}${ALSO[q.pc] ? ` / ${ALSO[q.pc]}` : ''}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
+    `${namesHTML(q)}</g>`).join('') + '</svg>';
 
 // The chord's own notes, lit with the answer so he sees where they lie:
 // a Map of the note to its degree.

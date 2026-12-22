@@ -148,7 +148,7 @@
   #sax rect { fill: #1e1e1e; stroke: var(--brass); stroke-width: .4; }
   #sax.told rect { stroke: #999; }
   #sax.told .tone rect { stroke: var(--deg); stroke-width: 1.3; }
-  #sax.told .answer rect { fill: #f0b43c; stroke: #f0b43c; stroke-width: 1.3; } #sax.told .answer text { fill: #111; }
+  #sax.told .answer rect { fill: #f0b43c; stroke: #f0b43c; stroke-width: 1.3; } #sax.told .answer { color: #111; }
   /* A wrong tap: "no", for half a second, before the answer (quiz.js WRONG_MS). */
   #sax .wrong { animation: wobble .5s; }
   #sax .wrong rect { fill: #b33c3c; stroke: #ff8a8a; stroke-width: 1; }
@@ -158,9 +158,9 @@
      outline — a scale's other notes clear, those outside it faint. */
   #hintSax { position: absolute; top: 0; bottom: 0; right: 0; }
   #hintSax svg { display: block; width: 100%; height: 100%; }
-  #hintSax rect { fill: none; stroke: #fff6; stroke-width: .3; } #hintSax text { fill: #aaa; }
-  #hintSax .tone rect { stroke: #fff; stroke-width: .6; } #hintSax .tone text { fill: #fff; }
-  #hintSax .tone[data-d] rect { fill: var(--deg); stroke: var(--deg); } #hintSax .tone[data-d] text { fill: #111; }
+  #hintSax rect { fill: none; stroke: #fff6; stroke-width: .3; } #hintSax { color: #aaa; }
+  #hintSax .tone rect { stroke: #fff; stroke-width: .6; } #hintSax .tone { color: #fff; }
+  #hintSax .tone[data-d] rect { fill: var(--deg); stroke: var(--deg); } #hintSax .tone[data-d] { color: #111; }
   #hintSax.scale g:not(.tone) { opacity: .35; }
   #hintBtn { padding: 5px 10px; color: var(--dim); }
   #hintBtn.on { color: var(--gold); border-color: var(--brass); background: rgba(217,164,65,.16); }
@@ -170,8 +170,11 @@
     .hinting .item { position: relative; border-left: none; padding-left: 0; padding-right: 42vh; }
     #hintSax { width: 40vh; }
   }
-  #sax text { fill: #fff; }
-  #sax text, #hintSax text { font: 700 4.3px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+  /* The names and the diagonal between two take the square's `color`. */
+  #sax { color: #fff; }
+  #sax text, #hintSax text { fill: currentColor; font: 700 4.3px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+  #sax text.two, #hintSax text.two { font-size: 3px; }
+  #sax line, #hintSax line { stroke: currentColor; stroke-width: .3; stroke-linecap: round; opacity: .6; }
   #qBar { order: 2; width: min(180px, 80%); height: 5px; margin-top: 8px; flex: none; border-radius: 3px; overflow: hidden; }
   #qBar i { display: block; height: 100%; background: var(--brass); transform-origin: left; animation: drain linear forwards; }
   #qBar.held i { animation-play-state: paused; }
