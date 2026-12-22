@@ -5,13 +5,9 @@
 
 import { SETS, exerciseOf, hasKeys } from './library.js';
 import { bestByKey, levelOf } from './keys.js';
+import { ago } from './journal.js';
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const DAY = 864e5;
-const ago = t => {
-  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days` : `${Math.floor(d / 7)} weeks`;
-};
 
 // Per exercise id, from the verdicts: {best ({bpm, t} of its best pass),
 // keys (how many keys stand passed, at any tempo), last (the latest

@@ -45,7 +45,21 @@ const dayStart = key => new Date(`${key}T00:00:00`).getTime();
 const short = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const long = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 export const sameDay = (a, b) => dayKey(a) === dayKey(b);
-export const minsOf = secs => (secs >= 60 ? `${Math.round(secs / 60)} min` : secs > 0 ? '<1 min' : '');
+// How long: "<1 min", "8 min", "1 h", "1 h 20 min".
+export function minsOf(secs) {
+  const m = Math.round(secs / 60);
+  if (m >= 60) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  return secs >= 60 ? `${m} min` : secs > 0 ? '<1 min' : '';
+}
+// How long ago, the same words everywhere (boss, 2026-12-22): today,
+// yesterday, the weekday within the week, then weeks, then months.
+export function ago(t) {
+  const d = Math.round((dayStart(dayKey(Date.now())) - dayStart(dayKey(t))) / DAY);   // round: a day the clocks change isn't 24 h
+  const count = (n, unit) => `${n} ${unit}${n > 1 ? 's' : ''} ago`;
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday'
+    : d < 7 ? new Date(t).toLocaleDateString('en', { weekday: 'long' })
+    : d < 30 ? count(Math.floor(d / 7), 'week') : count(Math.floor(d / 30), 'month');
+}
 const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
 // Verdicts over a few keys gathered per day, tempo and result (one with a
 // note stays on its own), each at its latest moment. In: oldest first; out: too.

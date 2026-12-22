@@ -26,7 +26,7 @@ import { CELL_DEGREES, noteSemis } from './celllib.js';
 import { NOTES, concertPc, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
-import { RANGES, inRange, timeByDay, sameDay, minsOf, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
+import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz,
@@ -104,10 +104,6 @@ function persist(it) {
 
 // --- When, said briefly.
 const DAY = 864e5;
-function ago(t) {
-  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / DAY);
-  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? `${days} days` : days < 14 ? '1 week' : `${Math.floor(days / 7)} weeks`;
-}
 const dayMonth = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const resultText = e => (e.result === 'pass' ? `${e.bpm ? `${e.bpm} ` : ''}✓` : `${e.bpm ? `${e.bpm} ` : ''}✗`);
 // The keys a verdict went through, when not all 12 ("E♭ B♭"), else nothing.
@@ -137,28 +133,36 @@ function standsAt(it, bpm) {
 const timeOf = it => (it.kind === 'free' || !results.some(e => e.item === logKey(it))
   ? timeByDay(events.filter(e => e.item === logKey(it))) : []);
 
-// --- The program list. An exercise that goes round the keys says how many
-// are passed at its tempo, and which are left when that's a few.
+// The last day he played it: how long, and when. Every row's right side
+// (boss, 2026-12-22: minutes on some, 0/12 on others, "it's not the same
+// bit"). A day only graded, nothing started, has no time to say: "—".
+function lastDayHTML(mine) {
+  if (!mine.length) return '<div class="last">—<small>new</small></div>';
+  const { t } = mine[0];
+  const day = timeByDay(mine).find(d => sameDay(d.t, t));
+  return `<div class="last">${day ? minsOf(day.secs) : '—'}<small>${ago(t)}</small></div>`;
+}
+// How it stands, under its name: the keys passed at its tempo (and which
+// are left when that's a few), or his latest verdict; '' before any.
 const NAMED_LEFT = 4;
+function standText(it, e) {
+  if (!e) return '';
+  const s = standsAt(it, it.bpm);
+  if (!s) return `<em class="${e.result === 'pass' ? 'pass' : 'not'}">${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : 'not yet'}${keysOf(e) ? ` ${keysOf(e)}` : ''}</em>`;
+  if (!s.left.length) return `<em class="pass">${it.bpm} ✓</em>`;
+  const done = s.picked.length - s.left.length;
+  return `<em${done ? ' class="pass"' : ''}>${done}/${s.picked.length} at ${it.bpm}</em>` +
+    (done && s.left.length <= NAMED_LEFT ? ` · left: ${s.left.map(k => NOTES[k]).join(' ')}` : '');
+}
+
+// --- The program list.
 function renderList() {
-  const last = new Map();
-  for (const e of results) if (!last.has(e.item)) last.set(e.item, e);
   $('#items').innerHTML = items.length ? items.map(it => {
-    const e = last.get(logKey(it));
+    const mine = events.filter(e => e.item === logKey(it));           // newest first
     const what = kindText(it);
-    const s = e && standsAt(it, it.bpm);
-    const done = s ? s.picked.length - s.left.length : 0;
-    const left = done && s.left.length && s.left.length <= NAMED_LEFT ? `left: ${s.left.map(k => NOTES[k]).join(' ')}` : '';
-    const sub = [what === it.title ? KIND_NAME[it.kind] : what, it.goal ? `goal ${it.goal}` : '', left].filter(Boolean).join(' · ');
-    const [time] = timeOf(it);
-    const right = time && (!e || (e.t < time.t && !sameDay(e.t, time.t))) ? `<div class="last">${minsOf(time.secs)}<small>${ago(time.t)}</small></div>`
-      : !e ? '<div class="last">—<small>new</small></div>'
-      : s ? (s.left.length ? `<div class="last${done ? ' pass part' : ''}">${done}/${s.picked.length}<small>at ${it.bpm} · ${ago(e.t)}</small></div>`
-        : `<div class="last pass">${it.bpm} ✓<small>${ago(Math.max(...s.picked.map(k => s.best[k].t)))}</small></div>`)
-      : e.result === 'pass' ? `<div class="last pass${allKeys(e) ? '' : ' part'}">${e.bpm ? `${e.bpm} ` : ''}✓<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`
-      : `<div class="last not">${e.bpm ? `${e.bpm} ` : ''}not yet<small>${[keysOf(e), ago(e.t)].filter(Boolean).join(' · ')}</small></div>`;
+    const sub = [what === it.title ? KIND_NAME[it.kind] : what, standText(it, mine.find(isVerdict)), it.goal ? `goal ${it.goal}` : ''].filter(Boolean).join(' · ');
     return `<li class="row${it.id === openId ? ' open' : ''}" data-id="${it.id}"><div class="grip" aria-label="Drag to reorder">⋮⋮</div>` +
-           `<div class="what"><b>${esc(it.title)}</b><span>${sub}</span></div>${right}</li>`;
+           `<div class="what"><b>${esc(it.title)}</b><span>${sub}</span></div>${lastDayHTML(mine)}</li>`;
   }).join('') : '<li class="empty">Nothing here yet. ＋ adds an exercise — free, with the metronome, a drone, a drone sequence, or one from the library.</li>';
   $('#count').textContent = items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : '';
 }
