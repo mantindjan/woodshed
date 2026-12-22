@@ -13,8 +13,9 @@
 import { NOTES, QUALITIES } from './music.js';
 
 // NOTES entries are a letter plus an optional ♯ or ♭.
-export function noteHTML(pc) {
-  const [letter, acc] = [NOTES[pc][0], NOTES[pc].slice(1)];
+export const noteHTML = pc => nameHTML(NOTES[pc]);
+export function nameHTML(name) {
+  const [letter, acc] = [name[0], name.slice(1)];
   if (!acc) return `<span class="rb">${letter}</span>`;
   const kind = acc === '♭' ? 'f' : 's';
   return `<span class="rb">${letter}</span><span class="acc acc-${kind}">${acc}</span>`;

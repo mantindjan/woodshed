@@ -135,7 +135,7 @@
   .item.quiz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; column-gap: 14px; }
   .quiz > * { grid-column: 1; }
   .quiz > .top, .quiz > .notes, .quiz > .hist { grid-column: 1 / -1; }
-  .quiz > #sax { grid-column: 2; grid-row: 3 / span 4; }
+  .quiz > #sax, .quiz > #degPad { grid-column: 2; grid-row: 3 / span 4; }
   .quiz > .top { grid-row: 1; } .quiz > .notes { grid-row: 2; } .quiz > .hist { grid-row: 7; }
   .quiz > .stage { grid-row: 3; min-height: 0; } .quiz > .cuefoot { grid-row: 4; } .quiz > .strip { grid-row: 5; } .quiz > .verdict { grid-row: 6; }
   .quiz .cue { gap: 6px; } .quiz #go { flex: 1; } .quiz .cuefoot { margin-top: 0; }
@@ -152,8 +152,22 @@
   /* A wrong tap: "no", for half a second, before the answer (quiz.js WRONG_MS). */
   #sax .wrong { animation: wobble .5s; }
   #sax .wrong rect { fill: #b33c3c; stroke: #ff8a8a; stroke-width: 1; }
-  @keyframes wobble { 0%, 100% { transform: none; } 15% { transform: translateX(-1.8px); } 32% { transform: translateX(1.6px); }
-    50% { transform: translateX(-1.2px); } 68% { transform: translateX(.8px); } 84% { transform: translateX(-.4px); } }
+  @keyframes wobble { 0%, 100% { transform: none; } 15% { transform: translateX(calc(var(--shake, 1px) * -1.8)); } 32% { transform: translateX(calc(var(--shake, 1px) * 1.6)); }
+    50% { transform: translateX(calc(var(--shake, 1px) * -1.2)); } 68% { transform: translateX(calc(var(--shake, 1px) * .8)); } 84% { transform: translateX(calc(var(--shake, 1px) * -.4)); } }
+  /* Which degree (quiz.js namingHTML): "E♭/D♯ on A♭7", a disc for the
+     answer; 3 5 7 to tap, each in its colour, where the notes are. Told:
+     the notes, the one asked filled in its degree's colour. */
+  #degPad { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #degPad[hidden] { display: none; }
+  #degPad button { flex: 1; min-height: 0; border: 2px solid var(--deg); color: var(--deg); background: #1e1e1e; border-radius: 12px; font: 800 34px/1 system-ui, sans-serif; }
+  #degPad button:disabled { opacity: .45; }
+  #degPad .wrong { --shake: 4px; animation: wobble .5s; background: #b33c3c; border-color: #ff8a8a; color: #fff; }
+  .naming #sax.told .answer rect { fill: var(--deg); stroke: var(--deg); }
+  .cue-pair { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }   /* a phone on its side: one line (below) */
+  .cue-pair > span { font: 15px system-ui, sans-serif; color: var(--dim); }
+  .cue-note { font-size: clamp(44px, 13vmin, 84px); line-height: 1; white-space: nowrap; }
+  .cue-note i { font: 300 .7em system-ui, sans-serif; color: var(--dim); margin: 0 .12em; }
+  .cue-deg.open { background: none; box-shadow: inset 0 0 0 2px var(--dim); color: var(--dim); }
   /* Hint: the 1 3 5 7 in their colours, black letters; the rest a pale
      outline — a scale's other notes clear, those outside it faint. */
   #hintSax { position: absolute; top: 0; bottom: 0; right: 0; }
@@ -375,6 +389,7 @@
   .missed { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
   .missed > div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
   .missed .q { font-size: 24px; line-height: 1.15; min-width: 50px; }
+  .missed .q small { font: 13px system-ui, sans-serif; color: var(--dim); }
   .missed b { min-width: 24px; font-size: 16px; color: var(--gold); }
   .missed span { white-space: nowrap; }
   .missed .alone { margin-left: auto; padding: 2px 7px; border-radius: 6px; color: #fff; font-variant-numeric: tabular-nums; }
@@ -468,17 +483,19 @@
     .quizrun .item { border-left: none; padding-left: 0; grid-template-columns: minmax(0, 1fr) minmax(0, .5fr); }
     .quizrun .cue-big { font-size: 84px; }
     .quizrun .cue-deg { width: 52px; font-size: 32px; } .quizrun .cue-deg.long { font-size: 24px; }
-    .quizrun .quiz > .top { grid-column: 1; } .quizrun .quiz > #sax { grid-row: 1 / span 5; }   /* all the height for the notes */
+    .quizrun .quiz > .top { grid-column: 1; } .quizrun .quiz > #sax, .quizrun .quiz > #degPad { grid-row: 1 / span 5; }   /* all the height for the notes */
     .quizrun .quiz .cue { gap: 2px; }
     /* The answer beside the question: under it there's no height left. */
     .quizrun .stage { position: relative; }
     .quizrun #qTold { position: absolute; right: 2%; top: 50%; transform: translateY(-50%); width: 27%; height: auto; }
     .quizrun #qTold b { font-size: 38px; } .quizrun #qTold small { font-size: 13px; }
+    .cue-pair { flex-direction: row; gap: 14px; } .cue-note { font-size: 52px; }
+    .quizrun .naming #qTold { left: calc(50% + 38px); right: auto; top: auto; bottom: 0; height: 52px; transform: none; width: auto; display: flex; align-items: center; gap: 8px; }
     .item.quiz .verdict { grid-template-columns: minmax(0, .55fr) 1fr 1fr; gap: 6px; }
     .quiz .verdict button { font-size: 14px; white-space: nowrap; }
   }
   @media (orientation: landscape) and (max-height: 370px) {
-    .quizrun .cue-big { font-size: 64px; } .quizrun .cue-deg { width: 44px; font-size: 27px; } .quizrun .cue-deg.long { font-size: 20px; }
+    .cue-note { font-size: 44px; } .quizrun .cue-big { font-size: 64px; } .quizrun .cue-deg { width: 44px; font-size: 27px; } .quizrun .cue-deg.long { font-size: 20px; }
   }
 
   /* Portrait: one column — the list, or (itemview) the open exercise. */
@@ -486,7 +503,7 @@
     /* The quiz: the notes and the question side by side, the controls under both. */
     .quiz > .cuefoot, .quiz > .strip, .quiz > .verdict { grid-column: 1 / -1; }
     .item.quiz { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 8px; }
-    .quiz > #sax { grid-row: 3; }
+    .quiz > #sax, .quiz > #degPad { grid-row: 3; }
     .quiz .cue-big { font-size: clamp(60px, 19vmin, 150px); }
     .quiz .cue-deg { width: clamp(56px, 16vmin, 100px); font-size: clamp(32px, 10vmin, 60px); } .quiz .cue-deg.long { font-size: clamp(22px, 6.6vmin, 40px); }
     #qTold { height: 60px; margin-top: 6px; } #qTold b { font-size: 32px; } #qTold small { font-size: 14px; }
@@ -578,6 +595,8 @@
       <div class="notes" id="itNotes"></div>
       <!-- Degrees (quiz.js): the 12 notes as on the horn, to tap. -->
       <div id="sax" hidden></div>
+      <!-- Which degree: its answers, in the same place. -->
+      <div id="degPad" hidden></div>
       <div class="stage" id="itStage">
         <div class="cue" id="cue" hidden></div>
         <div id="hintSax" hidden></div>

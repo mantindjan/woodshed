@@ -19,7 +19,7 @@
 import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf } from './lines.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -212,7 +212,8 @@ function renderItem() {
   $('#itNotes').textContent = it.notes;
   const click = clicks(it), quiz = isQuiz(ex);
   $('#item').classList.toggle('quiz', quiz);
-  $('#sax').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
+  $('#item').classList.toggle('naming', asksDegree(ex));
+  $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#tempo').hidden = !click;
   $('#noClick').hidden = click || quiz;
   $('#beats').hidden = !click;
@@ -514,10 +515,23 @@ $('#sax').addEventListener('pointerdown', e => {
   const note = run?.quiz && noteAt($('#sax svg'), e);
   if (Number.isInteger(note)) run.quiz.tap(note);
 });
+// "Which degree" (boss, 2026-12-22: "X on chord Y is …", 3 5 or 7): three
+// buttons where the notes are, and the notes once it's told — the chord in
+// its colours, the note asked filled in its own.
+const asksDegree = ex => ex?.asks === 'degree';
+$('#degPad').innerHTML = padHTML();
+$('#degPad').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-d]');
+  if (b) run?.quiz?.tap(b.dataset.d);
+});
 $('#qShow').addEventListener('click', () => run?.quiz?.skip());
 function drawQuiz() {
+  const naming = asksDegree(cueOf(current()));
   const quiz = run?.quiz, q = quiz?.q, a = quiz?.told ? quiz.answer : null;
-  const wrong = quiz?.answer && !quiz.told ? quiz.answer.playedWritten : null;
+  const wrong = quiz?.answer && !quiz.told ? quiz.answer.playedDegree ?? quiz.answer.playedWritten : null;
+  $('#degPad').hidden = !naming || !!a;
+  $('#sax').hidden = naming && !a;
+  $$('#degPad button').forEach(b => { b.disabled = !quiz || quiz.paused; b.classList.toggle('wrong', b.dataset.d === wrong); });
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
@@ -536,12 +550,12 @@ function drawQuiz() {
   if (!quiz) {
     const done = quizDone?.it === current()?.id && quizDone.answers.length ? score(quizDone.answers) : null;
     $('#cue').innerHTML = done
-      ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not tapped` : ''}` : 'Tap the notes to have them counted'}</small></div>`
-      : '<div class="q-idle">A chord, and a degree of it. Play the note, or tap it.</div>';
+      ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not tapped` : ''}` : `Tap the ${naming ? 'answers' : 'notes'} to have them counted`}</small></div>`
+      : `<div class="q-idle">${naming ? 'A note, on a chord. Tap which degree it is.' : 'A chord, and a degree of it. Play the note, or tap it.'}</div>`;
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     return;
   }
-  $('#cue').innerHTML = questionHTML(q);
+  $('#cue').innerHTML = naming ? namingHTML(q, !!a) : questionHTML(q);
   $('#qTold').innerHTML = a ? toldHTML(a) : '';
   // The time left, draining: started once per question, held by a pause.
   const bar = $('#qBar');
@@ -574,7 +588,8 @@ $('#qsKeys').addEventListener('click', e => {
   const b = e.target.closest('[data-k]');
   if (!b || isAlone(cueOf(current()))) return;      // one question: the key's figure says it all
   $$('#qsKeys button').forEach(k => k.classList.toggle('on', k === b));
-  const alone = [...events].reverse().filter(x => x.answers && isAlone(exerciseOf(x.item))).flatMap(x => x.answers);
+  const alone = asksDegree(cueOf(current())) ? null
+    : [...events].reverse().filter(x => x.answers && isAlone(exerciseOf(x.item))).flatMap(x => x.answers);
   $('#qsMissed').innerHTML = missedHTML(Number(b.dataset.k), statsAnswers, alone);
 });
 $('#statsDlg').addEventListener('click', e => { if (e.target === $('#statsDlg')) $('#statsDlg').close(); });   // a tap beside it
@@ -801,10 +816,12 @@ function startRun() {
   applyDrone();
   if (isQuiz(cueOf(it))) {
     initAudio();
-    // The deck leans to what he's missed, on any level, any day.
-    const past = [...events].reverse().flatMap(e => e.answers || []);
-    startQuiz(newDeck(cueOf(it).level.cells, past), {
-      secs: () => answerSecs, told: soundAnswer,
+    // The deck leans to what he's missed, on any level, any day — at this
+    // game: finding a note and naming its degree are two skills.
+    const naming = asksDegree(cueOf(it));
+    const past = [...events].reverse().filter(e => e.answers && asksDegree(exerciseOf(e.item)) === naming).flatMap(e => e.answers);
+    startQuiz(newDeck(cueOf(it).level.cells, past, { naming }), {
+      naming, secs: () => answerSecs, told: soundAnswer,
       wrong: () => { playBrum(); navigator.vibrate?.(150); },
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
   }

@@ -11,11 +11,14 @@
 // words (blazing … slow): they were set for the horn; finding a square with
 // a thumb takes longer (boss, 2026-12-22). The seconds stay.
 //
+// "Which degree" (boss, 2026-12-22) is the same quiz the other way: a note
+// and a chord, and he taps which degree it is, 3 5 or 7 (`naming`, below).
+//
 // This file is the round and the drawing of the notes; main.js wires it to
 // the panel and the sound. Every pitch here is a WRITTEN pitch class.
 
 import { NOTES, DEG_SEMI, degreeLabel, pc } from './music.js';
-import { chordHTML } from './notation.js';
+import { chordHTML, noteHTML, nameHTML } from './notation.js';
 
 // Seconds to answer, picked on the options row; 0 = no limit.
 export const ANSWER_SECS = [2, 3, 5, 10, 0];
@@ -50,6 +53,12 @@ const namesHTML = ({ pc: k, x, y }) => (!ALSO[k] ? `<text x="${x}" y="${y}">${NO
 export const saxHTML = () => '<svg viewBox="-17.5 -5.5 35 98" preserveAspectRatio="xMidYMid meet">' +
   SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}${ALSO[q.pc] ? ` / ${ALSO[q.pc]}` : ''}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
     `${namesHTML(q)}</g>`).join('') + '</svg>';
+
+// What "Which degree" asks among: no 1 — the root is in the chord's name, it
+// asks nothing (boss, 2026-12-22: "we don't need 1").
+export const NAMED = ['3', '5', '7'];
+// The answers, stacked as the horn's notes are: up the screen is up.
+export const padHTML = () => [...NAMED].reverse().map(d => `<button type="button" data-d="${d}">${d}</button>`).join('');
 
 // The chord's own notes, lit with the answer so he sees where they lie:
 // a Map of the note to its degree.
@@ -91,8 +100,10 @@ const shuffled = list => {
 const cardId = (root, quality, degree) => `${root}|${quality}|${degree}`;
 
 // `past`: the answers so far, oldest first, as logged (no tap: no news).
-export function newDeck(cells, past = []) {
-  const mixed = new Set(cells.map(c => c.degree)).size > 1;
+// `naming`: the degree is the answer, so it may come twice running — barred,
+// the last answer would be one he could rule out.
+export function newDeck(cells, past = [], { naming = false } = {}) {
+  const mixed = !naming && new Set(cells.map(c => c.degree)).size > 1;
   const all = cells.flatMap(c => [...Array(12).keys()].map(root =>
     ({ root, quality: c.quality, degree: c.degree, target: pc(root + DEG_SEMI[c.quality][c.degree]), id: cardId(root, c.quality, c.degree) })));
   const weights = new Map();
@@ -130,6 +141,11 @@ export function newDeck(cells, past = []) {
 }
 export const questionHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
   `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}" data-d="${q.degree}">${degreeLabel(q.degree)}</div>`;
+// "Which degree": the note (a black key by both names: the right spelling
+// would give the degree away) on the chord, and a disc for the answer.
+export const namingHTML = (q, told) => `<div class="cue-pair"><div class="cue-note">${noteHTML(q.target)}${ALSO[q.target] ? `<i>/</i>${nameHTML(ALSO[q.target])}` : ''}</div>` +
+  `<span>on</span><div class="cue-big">${chordHTML(q.root, q.quality)}</div></div>` +
+  (told ? `<div class="cue-deg" data-d="${q.degree}">${q.degree}</div>` : '<div class="cue-deg open">?</div>');
 
 const secsText = ms => `${(ms / 1000).toFixed(1)} s`;
 
@@ -171,7 +187,8 @@ export const keyScoresHTML = answers => keyScores(answers).map(({ root, n, right
 // 2026-12-22: the difficulty of a mixed level is the switching; "if you
 // know all your base degrees really well, then your context switching is
 // fine"). Right alone, missed mixed = the switching; missed alone too = the
-// degree itself. `alone`: every answer from the one-question levels.
+// degree itself. `alone`: every answer from the one-question levels; null
+// in "Which degree", which has none.
 function missedIn(root, answers, alone) {
   const missed = new Map();
   for (const a of lastIn(answers, root)) {
@@ -180,11 +197,13 @@ function missedIn(root, answers, alone) {
     missed.set(id, { root, quality: a.quality, degree: a.degree, times: (missed.get(id)?.times || 0) + 1 });
   }
   return [...missed.values()].sort((a, b) => b.times - a.times)
-    .map(m => ({ ...m, alone: tally(lastIn(alone.filter(a => a.quality === m.quality && a.degree === m.degree), root)) }));
+    .map(m => ({ ...m, alone: alone && tally(lastIn(alone.filter(a => a.quality === m.quality && a.degree === m.degree), root)) }));
 }
 export function missedHTML(root, answers, alone) {
   const list = missedIn(root, answers, alone);
   if (!list.length) return `<p>${NOTES[root]}: ${lastIn(answers, root).length ? 'nothing missed.' : 'not asked yet.'}</p>`;
+  if (!alone) return `<div class="missed">${list.map(m => `<div><span class="q">${noteHTML(pc(m.root + DEG_SEMI[m.quality][m.degree]))}<small> on </small>${chordHTML(m.root, m.quality)}</span>` +
+    `<b>${m.degree}</b><span>missed ${m.times}</span></div>`).join('')}</div>`;
   return `<div class="missed">${list.map(m => `<div><span class="q">${chordHTML(m.root, m.quality)}</span><b>${degreeLabel(m.degree)}</b>` +
     `<span>missed ${m.times}</span><span class="alone${m.alone.n ? '' : ' none'}"${m.alone.n ? ` style="background:${colour(m.alone.right / m.alone.n)}"` : ''}>` +
     `alone ${m.alone.n ? `${m.alone.right}/${m.alone.n}` : '–'}</span></div>`).join('')}</div>` +
@@ -195,10 +214,10 @@ export function missedHTML(root, answers, alone) {
 // change it as it runs). `changed(round)`: draw it. `wrong()`: a wrong tap,
 // just now — sound it. `told(q)`: the answer is out — sound it.
 // round.q the question; round.answer null while it's open, else {ok (null:
-// not tapped), playedWritten, ms …}, as logged; round.told: the answer is
-// up — at once, or after a wrong tap has shaken red for half a second (boss).
+// not tapped), playedWritten (`naming`: playedDegree), ms …}, as logged;
+// round.told: the answer is up — at once, or after a wrong tap has shaken red for half a second (boss).
 const WRONG_MS = 500;
-export function startQuiz(deck, { secs, changed, wrong, told }) {
+export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) {
   const round = { q: null, answer: null, told: false, answers: [], limit: 0, paused: false };
   let timer = null, due = 0, then = null, left = 0, shownAt = 0;
   const wait = (ms, fn) => { clearTimeout(timer); then = fn; due = performance.now() + ms; timer = setTimeout(fn, ms); };
@@ -216,8 +235,8 @@ export function startQuiz(deck, { secs, changed, wrong, told }) {
   }
   function answer(played) {
     const { root, quality, degree, target } = round.q;
-    const ok = played === null ? null : played === target;
-    round.answer = { rootWritten: root, quality, degree, targetWritten: target, playedWritten: played,
+    const ok = played === null ? null : played === (naming ? degree : target);
+    round.answer = { rootWritten: root, quality, degree, targetWritten: target, [naming ? 'playedDegree' : 'playedWritten']: played,
                      ms: played === null ? null : Math.round(performance.now() - shownAt), ok };
     round.answers.push(round.answer);
     if (ok !== null) deck.judged(round.q, ok);
@@ -255,8 +274,11 @@ export function startQuiz(deck, { secs, changed, wrong, told }) {
   return round;
 }
 
-// The words under the question: the answer, and how he did.
+// The words under the question: the answer, and how he did. ("Which
+// degree" has the answer in its disc already.)
 export function toldHTML(answer) {
+  if ('playedDegree' in answer) return answer.ok ? `<b>✓</b><small>${secsText(answer.ms)}</small>`
+    : `<small>${answer.ok === null ? 'the answer' : `you said ${answer.playedDegree}`}</small>`;
   const note = NOTES[answer.targetWritten];
   if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)}</small>`;
   if (answer.ok === null) return `<b>${note}</b><small>the answer</small>`;

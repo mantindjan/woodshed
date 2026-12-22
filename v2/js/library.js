@@ -4,6 +4,7 @@
 // name are built from it, so a name never clashes and the same recipe is
 // always the same exercise.
 //   degrees    deg:<level id>                  the 39 levels (v1's levels.js), fixed
+//   which      which:chord:<quality | all>      the degree asked, among 3 5 7; fixed
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
@@ -27,6 +28,7 @@
 import { QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, degreeLabel } from './music.js';
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
+import { NAMED } from './quiz.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
 import { normKeys } from './keys.js';
 
@@ -44,6 +46,7 @@ const AP_TYPES = [
 
 export const SETS = [
   { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note, or tap it on the horn. Then the answer.' },
+  { id: 'which', name: 'Which degree', what: 'A note on a chord: is it the 3, the 5 or the 7?' },
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
@@ -101,6 +104,7 @@ const ARP_NAME = { maj7: 'Major 7', 7: 'Dominant 7', m7: 'Minor 7', m7b5: 'Half-
 // The built-ins: what v1 had, under the same names.
 const BUILTIN = [
   ...LEVELS.map(l => `deg:${l.id}`),
+  ...[...QUALITY_ORDER, 'all'].map(q => `which:chord:${q}`),
   'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
   'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
@@ -127,6 +131,12 @@ export function exerciseOf(id) {
   if (set === 'deg') {
     const l = LEVELS.find(x => x.id === a);
     return l && { id, set: 'degrees', builtin, level: l, title: `${l.name} · ${l.degrees}`, sub: l.num, group: DEG_GROUP[l.unit], advance: 'quiz' };
+  }
+  // `asks: 'degree'`: the quiz the other way (quiz.js `naming`). The `chord`
+  // in the id is the degrees asked: 9 11 13 and the rest may join later.
+  if (set === 'which' && builtin) {
+    const cells = (b === 'all' ? QUALITY_ORDER : [b]).flatMap(quality => NAMED.map(degree => ({ quality, degree })));
+    return { id, set, builtin, asks: 'degree', level: { cells }, title: `${b === 'all' ? 'All four' : QUALITY_NAME[b]} · which degree`, sub: '', group: `Chord tones · ${NAMED.join(' ')}`, advance: 'quiz' };
   }
   if (set === 'scales' && SCALE_MENU[a] && SCALE_PATTERNS[b] && patternFits(a, b))
     return { id, set, builtin, scale: a, pattern: b, title: `${SCALE_MENU[a].name} · ${SCALE_PATTERNS[b].name.toLowerCase()}`, sub: '', group: SCALE_MENU[a].name, advance: 'tap' };
@@ -206,7 +216,7 @@ export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toStr
 // `cueSteps` gives one pass, `cueHTML` one step.
 //   tap  (scales, arpeggios): one key per step, "Next key ›" moves on.
 //   bar  (approach, cells): a new step every bar on the click.
-//   quiz (degrees): no cue here — questions and answers, quiz.js.
+//   quiz (degrees, which): no cue here — questions and answers, quiz.js.
 // The cue of a program item of kind drone/sequence (or a Tools item):
 // an exercise-like object for cueSteps / cueHTML / droneOf.
 //   drone     one key, held: no stepping
