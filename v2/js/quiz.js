@@ -6,8 +6,10 @@
 //
 // Taken from v1's drill.js (as of 2166337): the question comes in silence
 // (a chord sounded first made him wait for it), never the same one twice
-// running nor, in a mixed level, the same degree; the speed words. Changed: the
-// answer IS shown after a miss (v1 kept it hidden: the horn was judged).
+// running nor, in a mixed level, the same degree. Changed: the answer IS
+// shown after a miss (v1 kept it hidden: the horn was judged), and no speed
+// words (blazing … slow): they were set for the horn; finding a square with
+// a thumb takes longer (boss, 2026-12-22). The seconds stay.
 //
 // This file is the round and the drawing of the notes; main.js wires it to
 // the panel and the sound. Every pitch here is a WRITTEN pitch class.
@@ -22,7 +24,6 @@ export const DEFAULT_SECS = 5;
 // (boss, 2026-12-21: "2 and 4"; v1's second was for the note alone).
 const PAUSE_RIGHT_MS = 2000;            // after a right tap
 const PAUSE_TOLD_MS = 4000;             // after a miss or no tap
-const SPEED = [[1000, 'blazing'], [1500, 'good'], [2000, 'to improve'], [Infinity, 'slow']];   // v1's tiers
 
 // --- The 12 notes as they sit on the sax, seen by the player: low at the
 // bottom, his right on the right (never mirrored — boss: "not confusing to
@@ -118,7 +119,6 @@ export function newDeck(cells, past = []) {
 export const questionHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
   `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}">${degreeLabel(q.degree)}</div>`;
 
-export const speedWord = ms => SPEED.find(([under]) => ms < under)[1];
 const secsText = ms => `${(ms / 1000).toFixed(1)} s`;
 
 // How a round went, from its answers: taps right out of taps made, their
@@ -134,6 +134,49 @@ export function score(answers) {
 export function scoreText(answers) {
   const s = score(answers);
   return s.taps ? `${s.right}/${s.taps}${s.median === null ? '' : ` · ${secsText(s.median)}`}` : `${s.shown} shown`;
+}
+
+// --- Strong and weak keys (boss, 2026-12-22: "where are your strong keys,
+// where are your weak keys in terms of mistakes"): per root, right out of
+// its last KEY_LAST taps. A count of answers, not of days: a week off
+// doesn't empty it, and old mistakes drop out as soon as he plays better.
+// `answers`: one exercise's, oldest first; not tapped = no news.
+export const KEY_LAST = 10;
+const THIN = 5;                         // fewer than this says little: drawn faint (v1's MIN_BEST)
+const lastIn = (answers, root) => answers.filter(a => a.rootWritten === root && a.ok !== null).slice(-KEY_LAST);
+const tally = last => ({ n: last.length, right: last.filter(a => a.ok).length });
+const keyScores = answers => [...Array(12).keys()].map(root => ({ root, ...tally(lastIn(answers, root)) }));
+// Green when all right, through amber, to red from 4 wrong in 10. As v1's
+// rating.js `colour`, but redder sooner and with no gold on top: there, the
+// weakest key came out brown beside the gold of the best.
+const colour = share => `hsl(${Math.round(130 * Math.max(0, (share - 0.6) / 0.4))} 60% 36%)`;
+export const keyScoresHTML = answers => keyScores(answers).map(({ root, n, right }) =>
+  `<button type="button" data-k="${root}" class="${!n ? 'none' : n < THIN ? 'thin' : ''}"${n ? ` style="background:${colour(right / n)}"` : ''}>` +
+  `<b>${NOTES[root]}</b><i>${n ? `${right}/${n}` : '–'}</i></button>`).join('');
+
+// Behind a key of a mixed level: the questions missed among its last
+// KEY_LAST, most missed first, each with its score when asked ALONE (boss,
+// 2026-12-22: the difficulty of a mixed level is the switching; "if you
+// know all your base degrees really well, then your context switching is
+// fine"). Right alone, missed mixed = the switching; missed alone too = the
+// degree itself. `alone`: every answer from the one-question levels.
+function missedIn(root, answers, alone) {
+  const missed = new Map();
+  for (const a of lastIn(answers, root)) {
+    if (a.ok) continue;
+    const id = cardId(root, a.quality, a.degree);
+    missed.set(id, { root, quality: a.quality, degree: a.degree, times: (missed.get(id)?.times || 0) + 1 });
+  }
+  return [...missed.values()].sort((a, b) => b.times - a.times)
+    .map(m => ({ ...m, alone: tally(lastIn(alone.filter(a => a.quality === m.quality && a.degree === m.degree), root)) }));
+}
+export function missedHTML(root, answers, alone) {
+  const list = missedIn(root, answers, alone);
+  if (!list.length) return `<p>${NOTES[root]}: ${lastIn(answers, root).length ? 'nothing missed.' : 'not asked yet.'}</p>`;
+  return `<div class="missed">${list.map(m => `<div><span class="q">${chordHTML(m.root, m.quality)}</span><b>${degreeLabel(m.degree)}</b>` +
+    `<span>missed ${m.times}</span><span class="alone${m.alone.n ? '' : ' none'}"${m.alone.n ? ` style="background:${colour(m.alone.right / m.alone.n)}"` : ''}>` +
+    `alone ${m.alone.n ? `${m.alone.right}/${m.alone.n}` : '–'}</span></div>`).join('')}</div>` +
+    '<p>Good alone: it\'s the switching. Missed alone too: practise it alone.</p>';
 }
 
 // --- A round, from Start to Stop. `secs`: read at each question (he can
@@ -203,7 +246,7 @@ export function startQuiz(deck, { secs, changed, wrong, told }) {
 // The words under the question: the answer, and how he did.
 export function toldHTML(answer) {
   const note = NOTES[answer.targetWritten];
-  if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)} · ${speedWord(answer.ms)}</small>`;
+  if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)}</small>`;
   if (answer.ok === null) return `<b>${note}</b><small>the answer</small>`;
   return `<b>${note}</b><small>you said ${NOTES[answer.playedWritten]}</small>`;
 }

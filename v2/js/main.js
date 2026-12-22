@@ -19,7 +19,7 @@
 import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf } from './lines.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -201,7 +201,7 @@ function renderItem() {
   $('#itNotes').textContent = it.notes;
   const click = clicks(it), quiz = isQuiz(ex);
   $('#item').classList.toggle('quiz', quiz);
-  $('#sax').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = !quiz;
+  $('#sax').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#tempo').hidden = !click;
   $('#noClick').hidden = click || quiz;
   $('#beats').hidden = !click;
@@ -510,6 +510,35 @@ function drawQuiz() {
   bar.dataset.n = quiz.answers.length;
   bar.classList.toggle('held', quiz.paused);
 }
+// Stats: his strong and weak keys on this exercise, any time — mid-round it
+// pauses, counts the round so far, and goes on when closed. On a mixed
+// level a tap on a key says what he missed there.
+let statsPaused = false;
+let statsAnswers = [];
+const isAlone = ex => isQuiz(ex) && ex.level.cells.length === 1;
+$('#qStats').addEventListener('click', () => {
+  const it = current();
+  if (!it) return;
+  statsPaused = !!run && !run.paused;
+  if (statsPaused) pauseRun();
+  const logged = [...events].reverse().filter(e => e.item === logKey(it)).flatMap(e => e.answers || []);
+  statsAnswers = [...logged, ...(run?.quiz?.answers || [])];
+  const mixed = !isAlone(cueOf(it));
+  $('#qsWhat').textContent = `${it.title} — right answers out of the last ${KEY_LAST} in each key.${mixed ? ' Tap a key to see what you missed.' : ''}`;
+  $('#qsKeys').innerHTML = keyScoresHTML(statsAnswers);
+  $('#qsKeys').classList.toggle('mixed', mixed);
+  $('#qsMissed').innerHTML = '';
+  $('#statsDlg').showModal();
+});
+$('#qsKeys').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b || isAlone(cueOf(current()))) return;      // one question: the key's figure says it all
+  $$('#qsKeys button').forEach(k => k.classList.toggle('on', k === b));
+  const alone = [...events].reverse().filter(x => x.answers && isAlone(exerciseOf(x.item))).flatMap(x => x.answers);
+  $('#qsMissed').innerHTML = missedHTML(Number(b.dataset.k), statsAnswers, alone);
+});
+$('#statsDlg').addEventListener('click', e => { if (e.target === $('#statsDlg')) $('#statsDlg').close(); });   // a tap beside it
+$('#statsDlg').addEventListener('close', () => { if (statsPaused && run?.paused) resumeRun(); statsPaused = false; });
 // The answer heard: its chord, and the note over it, at the horn's pitch.
 function soundAnswer(q) {
   const { offset } = HORNS[horn()];
