@@ -97,11 +97,15 @@ export async function logResult(item, { pass, bpm, secs, note, keys }) {
 // A run shorter than this isn't logged (a mis-tap on Start).
 export const MIN_RUN_S = 5;
 
-export async function logRun(item, { round, bpm, secs, keys, answers }) {
+// `heard`: an electric horn's notes, raw: [{key, bpm, sounding (written →
+// concert), notes: [[midi, ms since Start], …]}]. The read is worked out from
+// them (read.js), not kept.
+export async function logRun(item, { round, bpm, secs, keys, answers, heard }) {
   const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (answers?.length) e.answers = answers;
+  if (heard?.length) e.heard = heard.map(({ key, bpm: at, sounding, notes }) => ({ key, bpm: at, sounding, notes }));
   await addEvent(e);
   return e;
 }

@@ -19,7 +19,8 @@
 
 import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
-import { lineOf } from './lines.js';
+import { lineOf, cycleOf } from './lines.js';
+import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
@@ -248,6 +249,7 @@ function renderItem() {
   $('#itRetired').hidden = !(it.lib && lib.retired.includes(it.id));
   if (!run) tempo.set(it.bpm, false);
   showClock();
+  drawRead();
   ensureCue(it, ex);
   drawCue();
   $('#itHist').hidden = !!it.tool || !!standsAt(it);    // the board says it, key by key
@@ -596,10 +598,35 @@ $('#qsKeys').addEventListener('click', e => {
 });
 $('#statsDlg').addEventListener('click', e => { if (e.target === $('#statsDlg')) $('#statsDlg').close(); });   // a tap beside it
 $('#statsDlg').addEventListener('close', () => { if (statsPaused && run?.paused) resumeRun(); statsPaused = false; });
-// An electric horn's note (horn/horn.js): in Degrees, an answer, as a tap on
-// it is. "Which degree" asks for a number, not a note: nothing to hear.
+// An electric horn's note (horn/horn.js). In Degrees, an answer, as a tap on
+// it is ("Which degree" asks for a number, not a note: nothing to hear). On
+// a scale or an arpeggio it's kept, for the read once he stops.
 function hornNote({ written, ...how }) {
-  if (run?.quiz && !asksDegree(cueOf(run.it))) run.quiz.tap(written, how);
+  if (!run || run.paused) return;
+  if (run.quiz) { if (!asksDegree(cueOf(run.it))) run.quiz.tap(written, how); return; }
+  if (!isRead(cueOf(run.it))) return;
+  const key = listenKey(), bpm = tempo.get(), { sounding } = HORNS[horn()];
+  let s = run.heard.at(-1);
+  if (!s || s.stop || s.key !== key || s.bpm !== bpm || s.sounding !== sounding) run.heard.push(s = { key, bpm, sounding, notes: [] });
+  s.notes.push([how.midi, Math.round(how.at - run.began)]);
+}
+// The read (read.js; boss, 2026-12-23): how much was in order, how even —
+// only what was heard, never a verdict. In the beat lights' place, paused or
+// stopped, till the next Start or another exercise; nothing while he plays
+// (learn = look, play = listen) and nothing at all without a horn.
+const isRead = ex => ex?.set === 'scales' || ex?.set === 'arpeggios';
+let heardRead = null;                             // {it (its id), html}
+function readHeard() {
+  const { it, heard } = run, ex = cueOf(it);
+  const r = heard.length && readRun(heard.map(s => ({ ...s, notes: s.notes.map(([midi, at]) => ({ note: midi - s.sounding, at })) })), key => cycleOf(ex, key));
+  heardRead = r ? { it: it.id, html: readHTML(r) } : null;
+  drawRead();
+}
+function drawRead() {
+  const on = heardRead?.it === current()?.id && (!run || run.paused);
+  $('#read').hidden = !on;
+  $('#read').innerHTML = on ? heardRead.html : '';
+  document.body.classList.toggle('reading', on);
 }
 // The answer heard: its chord, and the note over it, at the horn's pitch.
 function soundAnswer(q) {
@@ -749,7 +776,8 @@ $('#listenBtn').addEventListener('click', () => {
 // --- A run: the timer and (if on) the metronome, the drone with it.
 // Start → Pause / Stop; paused, ▶ carries on (the click and the clock both
 // hold). The length is picked beside Start (∞ = count up).
-let run = null;                                   // {t0, acc, paused, it, tick, skip, barN, keys (gone through)}
+let run = null;                                   // {t0, acc, paused, it, tick, skip, barN, keys (gone through), began,
+                                                  // heard (a horn's notes: a stretch per key and tempo, and per go between pauses), heardLogged (how many of them)}
 let lastSecs = 0;                                 // the last run's length, for the journal
 let timeUp = false;                               // the countdown ran out: "Time" stays up
 // Silence before the next bar's chord: a quarter second (no overlap — boss,
@@ -818,7 +846,10 @@ function startRun() {
   stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
-  run = { t0: performance.now(), acc: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Set() };
+  run = { t0: performance.now(), acc: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Set(),
+          began: performance.now(), heard: [], heardLogged: 0 };
+  heardRead = null;
+  drawRead();
   if (cue) drawCue();                             // the first key counts as gone through
   applyDrone();
   if (isQuiz(cueOf(it))) {
@@ -879,13 +910,17 @@ function logTime(stopping) {
   run.logged += secs;
   const keys = run.keys.size ? [...run.keys] : null;
   run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
-  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers })
+  const heard = run.heard.slice(run.heardLogged);
+  run.heardLogged = run.heard.length;
+  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard })
     .then(() => { reload(); runSync(); });
 }
 
 function pauseRun() {
   run.acc += performance.now() - run.t0;
   run.paused = true;
+  if (run.heard.length) run.heard.at(-1).stop = true;   // the next note starts a stretch of its own
+  readHeard();
   logTime(false);
   run.quiz?.pause();
   metro.stop();
@@ -901,6 +936,7 @@ function resumeRun() {
   run.skip = true;
   run.barN = 0;
   run.quiz?.resume();
+  drawRead();
   if (clicks(run.it)) metro.start(tempo.get(), run.it.bpb || 4);
   showControls();
 }
@@ -911,11 +947,13 @@ function stopRun(ended = false) {
   const secs = elapsed();
   const { it } = run;
   const answers = run.quiz?.answers;
+  readHeard();
   logTime(true);
   run.quiz?.stop();
   clearInterval(run.tick);
   metro.stop();
   run = null;
+  drawRead();
   letSleep();
   if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
   lastSecs = secs;

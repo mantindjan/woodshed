@@ -84,18 +84,56 @@ const MIN_RUN = 4;                 // the start has at least this many notes ahe
 // arpeggio exercise's chord tones.
 const stepsOf = ex => (ex.set === 'scales' ? SCALE_MENU[ex.scale].steps : SCALES[`arp-${ex.quality}`].steps);
 
-// The line of exercise `ex` (exerciseOf) in written key `key` (pc):
-// {notes (written MIDI), perBeat}, or null if it has none (not a scale or
-// an arpeggio, or no room on the horn).
-export function lineOf(ex, key) {
+// Exercise `ex`'s pattern, and its notes on the horn in written key `key`,
+// low to high; null if it has none (not a scale or an arpeggio).
+function onTheHorn(ex, key) {
   if (!ex || (ex.set !== 'scales' && ex.set !== 'arpeggios')) return null;
   const pattern = PATTERNS[ex.pattern];
   if (!pattern || (ex.set === 'scales' && !patternFits(ex.scale, ex.pattern))) return null;
   const steps = stepsOf(ex);
   const notes = [];
   for (let w = SAX_RANGE.low; w <= SAX_RANGE.high; w++) if (steps.includes((((w - key) % 12) + 12) % 12)) notes.push(w);
+  return { pattern, notes };
+}
+
+// The line of exercise `ex` (exerciseOf) in written key `key` (pc):
+// {notes (written MIDI), perBeat}, or null if it has none (not a scale or
+// an arpeggio, or no room on the horn).
+export function lineOf(ex, key) {
+  const { pattern, notes } = onTheHorn(ex, key) || {};
+  if (!pattern) return null;
   const isRoot = w => (((w - key) % 12) + 12) % 12 === 0;
   const i = notes.findIndex((w, j) => isRoot(w) && pattern(j, notes.length, notes).length >= MIN_RUN);
   if (i < 0) return null;
   return { notes: pattern(i, notes.length, notes).map(j => notes[j]), perBeat: PER_BEAT[ex.pattern] || 4 };
+}
+
+// The same pattern as a round, for the read of what he played (read.js):
+// {notes (written MIDI; the last leads to the first), starts (where a part of
+// it begins)}. He plays it over and over and starts where he likes, so it
+// covers the whole horn: from the bottom note, not the lowest root. Arpeggio
+// mastery hangs on its roots: its way up from every one of them and its way
+// down to the root below, each a part he can go to from any other.
+export function cycleOf(ex, key) {
+  const { pattern, notes } = onTheHorn(ex, key) || {};
+  if (!pattern) return null;
+  if (ex.pattern === 'mastery') {
+    const parts = notes.flatMap((w, j) => {
+      if ((((w - key) % 12) + 12) % 12) return [];
+      const groups = dir => [0, 1, 2, 3].filter(g => notes[j + dir * (g + 3)] !== undefined).flatMap(g => [0, 1, 2, 3].map(k => j + dir * (g + k)));
+      const down = groups(-1);
+      return [groups(1), down.length === 16 && notes[j - 4] !== undefined ? [...down, j - 4] : down].filter(p => p.length);
+    });
+    const starts = new Set();
+    let at = 0;
+    for (const p of parts) { starts.add(at); at += p.length; }
+    return { notes: parts.flat().map(j => notes[j]), starts };
+  }
+  const first = notes.findIndex((w, j) => pattern(j, notes.length, notes).length);
+  if (first < 0) return null;
+  const round = pattern(first, notes.length, notes).map(j => notes[j]);
+  // The way down ends as the way up begins: once, not twice.
+  let twice = 0;
+  for (let k = 1; k <= 8 && 2 * k < round.length; k++) if (round.slice(-k).every((n, j) => n === round[j])) twice = k;
+  return { notes: twice ? round.slice(0, -twice) : round, starts: new Set([0]) };
 }

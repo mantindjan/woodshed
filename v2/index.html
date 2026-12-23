@@ -90,7 +90,7 @@
      the options, which sit at the foot of the stage, clear of the beat. */
   .stage { flex: 1; min-height: 60px; display: flex; flex-direction: column; align-items: center; }
   .stage::before, .stage::after { content: ''; flex: 1 1 0; }
-  .stage::before { order: 0; } .cue { order: 1; } .beats, #bigClock { order: 2; } .stage::after { order: 3; }
+  .stage::before { order: 0; } .cue { order: 1; } .beats, #bigClock, #read { order: 2; } .stage::after { order: 3; }
   /* 5–7 beats (Tools' metronome, a 7/4 item) at full size don't fit a phone's
      width: the row never runs past the stage, the lights shrink to fit
      (flex-shrink, kept round by aspect-ratio) — boss, 2026-12-21: 6 beats
@@ -129,6 +129,11 @@
   .cue-deg { width: clamp(48px, 13vmin, 72px); aspect-ratio: 1; border-radius: 50%; background: var(--deg, var(--brass)); color: var(--bg);
              display: flex; align-items: center; justify-content: center; font: 700 clamp(28px, 8vmin, 44px)/1 system-ui, sans-serif; }
   .cue-deg.long { font-size: clamp(20px, 5.6vmin, 32px); }   /* ♯11 */
+  /* The read (read.js), in the beat lights' place. */
+  .reading .beats { display: none; }
+  #read { margin-top: 6px; text-align: center; font-size: 12px; line-height: 1.35; color: #aaa; }
+  #read p { margin: 0; } #read p b { color: var(--ink); }
+  .rdfigs { display: flex; justify-content: center; gap: 16px; white-space: nowrap; } .rdfigs b { font: 800 22px/1.2 system-ui, sans-serif; color: var(--gold); font-variant-numeric: tabular-nums; }
   /* The quiz (Degrees, quiz.js): the notes down the right (boss: he's right-handed), the chord with its
      degree UNDER it (v1's; beside it a "7" reads as part of the chord —
      boss, twice), the time draining, then the answer. */
@@ -480,6 +485,15 @@
     .keyed #hintBtn, .keyed #listenBtn, .keyed #nextKey, .keyed #keysBtn, .keyed #itStar { padding-left: 5px; padding-right: 5px; }   /* the selects keep a readable width */
     .keyed #cueCount { display: none; }          /* the board has the count */
     .keyed .stage.has-cue .beats { margin-top: 6px; }
+    /* The read: no height for it under the cue, so at the foot of the list's
+       column, the list ending above it (Hint gives way to it meanwhile). */
+    .reading #read { --side: max(var(--pad), env(safe-area-inset-left)); position: fixed; left: var(--side); bottom: max(10px, env(safe-area-inset-bottom)); margin: 0;
+                     width: calc((100vw - var(--side) - max(var(--pad), env(safe-area-inset-right)) - 14px) / 2.25); height: 96px; padding: 3px 8px 0 0; border-top: 1px solid var(--line); }
+    .reading .list { margin-bottom: 104px; }
+    .reading #hintSax { display: none; }
+    .reading.hinting .list { display: flex; }
+    .reading.hinting #programView, .reading.hinting #setView { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+    .reading.hinting .item { padding-right: 0; padding-left: 14px; }
     /* The quiz going: the whole screen is the question — no list, no verdict
        till Stop — so the notes and the chord are big enough. */
     .quiz > .hist, .quizrun .list, .quizrun .verdict, .quizrun .notes { display: none; }
@@ -565,6 +579,7 @@
     .item.keyed { gap: 8px; }
     .keyed .notes { max-height: 1.4em; }
     .keyed .cue-big { font-size: 60px; }
+    .reading .keyed .cue-big { font-size: 50px; } .reading #read { margin-top: 2px; line-height: 1.25; }
     .keyed .stage.has-cue .beats { margin-top: 8px; }
     .keyed .stage.has-cue .beats i { width: 20px; }
     .keyed .cuefoot { margin-top: 0; gap: 6px; }
@@ -609,6 +624,8 @@
         <div id="qBar" hidden></div>
         <div id="qTold" hidden aria-live="polite"></div>
         <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+        <!-- What an electric horn heard, a scale or an arpeggio stopped (read.js). -->
+        <div id="read" hidden aria-live="polite"></div>
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
