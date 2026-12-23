@@ -13,8 +13,9 @@
 // the beat, the time in the corner (the length chosen at Start), pause —
 // and his verdict, any time: ✓ passed at the tempo, or not yet, with a
 // note. That's the journal entry (journal.js).
-// Settings: GitHub sync (the same repo and token as the old app), his horn
-// (the drone's concert pitch), the way back to the games.
+// Settings: GitHub sync (the same repo and token as the old app), his sax
+// (the drone's concert pitch), an electric one if he has it (horn/, kept
+// apart: the app is for any sax), the way back to the games.
 
 import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
@@ -32,6 +33,7 @@ import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTE
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
+import { mountHorn } from './horn/horn.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
 
 const $ = s => document.querySelector(s);
@@ -550,7 +552,7 @@ function drawQuiz() {
   if (!quiz) {
     const done = quizDone?.it === current()?.id && quizDone.answers.length ? score(quizDone.answers) : null;
     $('#cue').innerHTML = done
-      ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not tapped` : ''}` : `Tap the ${naming ? 'answers' : 'notes'} to have them counted`}</small></div>`
+      ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not answered` : ''}` : `Tap the ${naming ? 'answers' : 'notes'} to have them counted`}</small></div>`
       : `<div class="q-idle">${naming ? 'A note, on a chord. Tap which degree it is.' : 'A chord, and a degree of it. Play the note, or tap it.'}</div>`;
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     return;
@@ -594,6 +596,11 @@ $('#qsKeys').addEventListener('click', e => {
 });
 $('#statsDlg').addEventListener('click', e => { if (e.target === $('#statsDlg')) $('#statsDlg').close(); });   // a tap beside it
 $('#statsDlg').addEventListener('close', () => { if (statsPaused && run?.paused) resumeRun(); statsPaused = false; });
+// An electric horn's note (horn/horn.js): in Degrees, an answer, as a tap on
+// it is. "Which degree" asks for a number, not a note: nothing to hear.
+function hornNote({ written, ...how }) {
+  if (run?.quiz && !asksDegree(cueOf(run.it))) run.quiz.tap(written, how);
+}
 // The answer heard: its chord, and the note over it, at the horn's pitch.
 function soundAnswer(q) {
   const { offset } = HORNS[horn()];
@@ -677,7 +684,7 @@ function hearCell(cell) {
 // the broken thirds, the fourths, the arpeggios … across the range of a
 // standard horn"): v1's Listen (scales.js), taken — a count-in, then the
 // exercise's line (lines.js) corner to corner from the lowest root, on the
-// Rhodes at the pitch the horn sounds (⚙ Your horn), over the click, in
+// Rhodes at the pitch the horn sounds (⚙ Your sax), over the click, in
 // the key on screen at the tempo on the strip; round again, count-in and
 // all, until Stop — or by itself after a minute, if he walks away. Next ›
 // moves it to the next key at once; a new tempo is heard from the next
@@ -1465,6 +1472,7 @@ $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (run) stopRun();
   stopListen();
   showHint(false);
+  electric.leave();
   tab = b.dataset.tab;
   $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
   for (const t of ['program', 'exercises', 'journal', 'tools', 'settings']) $(`#${t}View`).hidden = tab !== t;
@@ -1560,7 +1568,11 @@ async function runSync() {
 // The instrument: the drone sounds concert pitch under written keys.
 $('#hornSel').innerHTML = Object.entries(HORNS).map(([id, h]) => `<option value="${id}">${h.name}</option>`).join('');
 $('#hornSel').value = horn();
-$('#hornSel').addEventListener('change', e => ls(HORN_KEY, e.target.value));
+$('#hornSel').addEventListener('change', e => { ls(HORN_KEY, e.target.value); electric.leave(); });   // its line says the sax
+const electric = mountHorn({
+  box: $('#hornBox'), icon: $('#hornIcon'), sax: horn, onNote: hornNote,
+  setSax: id => { ls(HORN_KEY, id); $('#hornSel').value = id; },
+});
 
 $('#syncRepo').value = syncConfig().repo;
 $('#syncToken').value = syncConfig().token;

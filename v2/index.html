@@ -333,6 +333,10 @@
   #settingsView h2 { margin: 6px 0 0; font: 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   #settingsView a { color: var(--brass); }
   .fieldrow { display: flex; gap: 8px; }
+  #hornIcon { display: flex; color: var(--gold); }
+  #hornBox { display: flex; flex-direction: column; gap: 10px; }
+  #hornBox .fieldrow { flex-wrap: wrap; } #hornBox b { color: var(--gold); font-size: 16px; }
+  .horndots { display: flex; gap: 8px; } .horndots i { width: 14px; height: 14px; border-radius: 50%; background: #2a2a2a; } .horndots i.on { background: var(--gold); }
   #hornSel { font: inherit; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 
   /* The editor. */
@@ -574,6 +578,8 @@
 <div class="app">
   <header>
     <div class="brand">Woodshed<small>v2</small></div>
+    <!-- An electric sax is connected (horn/horn.js); nothing here without one. "saxophone" from Material Design Icons (Pictogrammers), Apache 2.0. -->
+    <span id="hornIcon" role="img" aria-label="Electric sax connected" title="Electric sax connected" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M4,2A1,1 0 0,0 3,3A1,1 0 0,0 4,4A3,3 0 0,1 7,7V8.66L7,15.5C7,19.1 9.9,22 13.5,22C17.1,22 20,19.1 20,15.5V13A1,1 0 0,0 21,12A1,1 0 0,0 20,11H14A1,1 0 0,0 13,12A1,1 0 0,0 14,13V15A1,1 0 0,1 13,16A1,1 0 0,1 12,15V11A1,1 0 0,0 13,10A1,1 0 0,0 12,9V8A1,1 0 0,0 13,7A1,1 0 0,0 12,6V5.5A3.5,3.5 0 0,0 8.5,2H4Z"/></svg></span>
     <nav class="tabs">
       <button data-tab="program" class="active" aria-label="Program" title="Program"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></button>
       <button data-tab="exercises" aria-label="Exercises" title="Exercises"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
@@ -658,9 +664,11 @@
     <div class="fieldrow"><input id="syncRepo" placeholder="you/woodshed-data" autocomplete="off" spellcheck="false"></div>
     <div class="fieldrow"><input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"><button id="syncSave">Save &amp; sync</button></div>
     <div class="small-note" id="syncStatus"></div>
-    <h2>Your horn</h2>
+    <h2>Your sax</h2>
     <div class="small-note">The drone sounds in concert pitch under the keys you read.</div>
     <div class="fieldrow"><select id="hornSel" aria-label="Instrument"></select></div>
+    <h2>Electric sax</h2>
+    <div id="hornBox"></div>
     <h2>The games</h2>
     <div class="small-note">Degrees, Scales, Cells and the rest, with the horn: <a href="../">Woodshed (the games) ›</a></div>
   </main>

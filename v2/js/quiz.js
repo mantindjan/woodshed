@@ -3,6 +3,8 @@
 // answer. No metronome. He plays it on his sax and checks himself against
 // the answer, or taps it on the 12 notes, laid out as they sit on the horn.
 // A tap is judged and timed; no tap is fine too — it's shown, not wrong.
+// A note from an electric horn, if one is plugged in, is the same as a tap
+// on it (main.js hornNote): nothing here knows or asks where it came from.
 //
 // Taken from v1's drill.js (as of 2166337): the question comes in silence
 // (a chord sounded first made him wait for it), never the same one twice
@@ -214,7 +216,8 @@ export function missedHTML(root, answers, alone) {
 // change it as it runs). `changed(round)`: draw it. `wrong()`: a wrong tap,
 // just now — sound it. `told(q)`: the answer is out — sound it.
 // round.q the question; round.answer null while it's open, else {ok (null:
-// not tapped), playedWritten (`naming`: playedDegree), ms …}, as logged;
+// not answered), playedWritten (`naming`: playedDegree), ms …; from a horn
+// also midi and offset, raw}, as logged;
 // round.told: the answer is up — at once, or after a wrong tap has shaken red for half a second (boss).
 const WRONG_MS = 500;
 export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) {
@@ -233,11 +236,12 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
     if (round.limit) wait(round.limit * 1000, () => answer(null));
     changed(round);
   }
-  function answer(played) {
+  // `at`: when it was given (page time); `heard`: a horn's raw note, for the log.
+  function answer(played, { at = performance.now(), ...heard } = {}) {
     const { root, quality, degree, target } = round.q;
     const ok = played === null ? null : played === (naming ? degree : target);
     round.answer = { rootWritten: root, quality, degree, targetWritten: target, [naming ? 'playedDegree' : 'playedWritten']: played,
-                     ms: played === null ? null : Math.round(performance.now() - shownAt), ok };
+                     ms: played === null ? null : Math.max(0, Math.round(at - shownAt)), ok, ...heard };
     round.answers.push(round.answer);
     if (ok !== null) deck.judged(round.q, ok);
     if (ok !== false) return tell();
@@ -252,7 +256,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
     changed(round);
   }
   Object.assign(round, {
-    tap(played) { if (!round.paused && !round.answer) answer(played); },
+    tap(played, how) { if (!round.paused && !round.answer) answer(played, how); },
     // The button: the answer now, or (once it's out) the next question now.
     skip() { if (round.paused) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
     pause() {
@@ -282,5 +286,5 @@ export function toldHTML(answer) {
   const note = NOTES[answer.targetWritten];
   if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)}</small>`;
   if (answer.ok === null) return `<b>${note}</b><small>the answer</small>`;
-  return `<b>${note}</b><small>you said ${NOTES[answer.playedWritten]}</small>`;
+  return `<b>${note}</b><small>you ${'midi' in answer ? 'played' : 'said'} ${NOTES[answer.playedWritten]}</small>`;
 }
