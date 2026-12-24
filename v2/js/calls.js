@@ -13,17 +13,24 @@
 // The voice: sounds/voice/<quality>-<written root>.mp3, and voice/quick/ the
 // same said quickly, for a call every second. One file per chord
 // NAME AS HE READS IT (written pitch, spelt as on screen: music.js NOTES).
-// No chord is heard, so his sax's transposition doesn't matter here.
+//
+// Under her, if he picks a degree to hear: the chord, very soft, from the
+// call; and halfway to the next call, his time to see it over, that degree
+// high above it. Those sound CONCERT (written + his sax's offset).
 
-import { QUALITY_ORDER } from './music.js';
+import { QUALITY_ORDER, VALID_DEGREES, DEGREES, DEG_SEMI, concertPc } from './music.js';
 import { exerciseKeys } from './celllib.js';
-import { loadClip, renderLoop, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
+import { loadClip, renderLoop, renderChordNote, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
 
 export const GAPS = [1, 2, 4, 8];                // seconds between calls (his choices)
 export const DEFAULT_GAP = 4;
 export const BEATS = 4;                          // a bar
 export const BEAT = 0.5;                         // seconds: 120 bpm
 const QUICK_GAP = 1;                             // her usual call lasts up to 1.6 s: here the quick one
+
+// The degrees he can choose to hear: those that belong on every chord of the
+// exercise (music.js VALID_DEGREES).
+export const heardDegrees = qualities => DEGREES.filter(d => qualities.every(q => VALID_DEGREES[q].includes(d)));
 
 // One loop's chords, [{key, quality}]. One quality: once along the key path.
 // All four mixed: four times, each key with a different quality each time
@@ -51,6 +58,8 @@ function shuffled(list) {
 // his to retune by ear). VOICE under 1: the note is the loudest part of a call
 // and lands on a beat; at 1 the two clipped.
 const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
+const CHORD = 0.17, NOTE = 0.4;                  // the chord heard and its degree, struck this hard: ~10 dB under her
+const CHORD_GAP = 0.1;                           // seconds of air before the next chord
 const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
 const voiceUrl = ({ key, quality }, gap) => `sounds/voice/${gap <= QUICK_GAP ? 'quick/' : ''}${quality}-${key}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
@@ -79,29 +88,36 @@ export function kitHits(beats) {
   return hits;
 }
 
-export async function renderCalls(steps, gap) {
+// `sound`: { degree, offset (written → concert) }, or null: the beat only.
+export async function renderCalls(steps, gap, sound = null) {
   // The beat is a nicety: a browser that can't read its files (older iPads,
   // Ogg) still gets the voice.
   const kit = Object.fromEntries(await Promise.all(['ride', 'kick', 'snare'].map(async n => [n, await loadClip(kitUrl(n)).catch(() => null)])));
   const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, gap))));
+  const chords = !sound ? [] : await Promise.all(steps.map(({ key, quality }) => {
+    const root = concertPc(key, sound.offset);
+    return renderChordNote(root, quality, concertPc(root, DEG_SEMI[quality][sound.degree]), gap - CHORD_GAP, gap / 2, { chord: CHORD, note: NOTE });
+  }));
   const hits = [
+    ...chords.map((buf, i) => ({ buf, at: i * gap, gain: 1 })),
     ...steps.map((_, i) => ({ buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE })),
     ...kitHits((steps.length * gap) / BEAT).map(h => ({ ...h, buf: kit[h.name] })),
   ];
   return renderLoop(steps.length * gap, hits.filter(h => h.buf));
 }
 
-// Run it. `gap()`: the seconds picked, read at each play. `show(step)`: the
+// Run it. `gap()`: the seconds picked, `sound()`: what's heard under her
+// (renderCalls), both read at each play. `show(step)`: the
 // chord being called (null while the loop is made); `beat(b)`: beat b of
 // the bar heard; `failed()`: the voice couldn't be loaded.
-// → { pause, resume (from the chord it was on), retime (a new gap), stop }
+// → { pause, resume (from the chord it was on), retime (a new gap or sound), stop }
 const LEAD_MS = 200;
-export function startCalls(steps, { gap, show, beat, failed }) {
+export function startCalls(steps, { gap, sound, show, beat, failed }) {
   let loop = null, timer = null, i = 0, turn = 0;
   async function play() {
-    const mine = ++turn, g = gap();
+    const mine = ++turn, g = gap(), heard = sound(), sig = JSON.stringify([g, heard]);
     clearInterval(timer);
-    if (loop?.gap !== g) { show(null); loop = { gap: g, buf: renderCalls(steps, g) }; }
+    if (loop?.sig !== sig) { show(null); loop = { sig, buf: renderCalls(steps, g, heard) }; }
     let buf;
     try { buf = await loop.buf; } catch { loop = null; if (mine === turn) failed(); return; }
     if (mine !== turn) return;                   // paused, stopped or changed meanwhile

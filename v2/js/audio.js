@@ -280,9 +280,9 @@ export async function playPreview(rootConcertPc, quality, midis, beat) {
 // Render `seconds` (plus 1.6 s of tail) of whatever `build` schedules from
 // time 0 — the voice functions build into the module's ctx/room/master, so
 // they're pointed at an OfflineAudioContext with the same graph meanwhile.
-async function prerender(seconds, build) {
+async function prerender(seconds, build, channels = 2, rate = ctx.sampleRate) {
   const live = { ctx, out, master, room, verb, bassBus, kitBus, compBus, voices };
-  const off = new OfflineAudioContext(2, Math.ceil((seconds + 1.6) * live.ctx.sampleRate), live.ctx.sampleRate);
+  const off = new OfflineAudioContext(channels, Math.ceil((seconds + 1.6) * rate), rate);
   try {
     ctx = off;
     voices = new Set();
@@ -340,6 +340,15 @@ export function renderLoop(seconds, hits) {
   }
   return out;
 }
+// One chord of a loop, for renderLoop: the Rhodes for `dur` seconds, and from
+// `at` on a note over it on the bell, in the octave of the quiz's ping. Both
+// CONCERT pitch classes.
+export function renderChordNote(rootPc, quality, notePc, dur, at, { chord, note }) {
+  return prerender(dur, () => {
+    rhodesChord(rootPc, quality, 0, dur, chord);
+    bell(72 + notePc, at, dur - at, note);
+  }, 1, LOOP_RATE);
+}
 // Loop it from `from` seconds in, heard at audio time `when` (or now, if
 // that's gone by). Returns the audio time it does start at.
 export function playLoop(buf, when, from) {
@@ -378,7 +387,7 @@ export function playLine(buf, when) {
 
 // One held bell note: the ping's sine and quiet octave, 5 ms in, settling
 // while held, then out in ~60 ms (τ 20 ms) — no click at the next note.
-function bell(midi, t, dur) {
+function bell(midi, t, dur, vel = 1) {
   const f = freq(midi);
   for (const [mult, level] of [[1, 0.15], [2, 0.035]]) {
     const o = ctx.createOscillator();
@@ -388,8 +397,8 @@ function bell(midi, t, dur) {
     o.connect(g);
     g.connect(master);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level, t + 0.005);
-    g.gain.setTargetAtTime(level * 0.45, t + 0.005, 0.3);
+    g.gain.linearRampToValueAtTime(level * vel, t + 0.005);
+    g.gain.setTargetAtTime(level * vel * 0.45, t + 0.005, 0.3);
     g.gain.setTargetAtTime(0, t + dur, 0.02);
     o.start(t);
     o.stop(t + dur + 0.15);

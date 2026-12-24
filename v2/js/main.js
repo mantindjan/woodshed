@@ -22,7 +22,7 @@ import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTime
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
-import { GAPS, DEFAULT_GAP, callSteps, startCalls } from './calls.js';
+import { GAPS, DEFAULT_GAP, heardDegrees, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -82,7 +82,7 @@ function libItemFor(id) {
   if (!ex) return null;
   const s = settingsOf(lib, id);
   return { id, ex: id, lib: true, kind: 'library', title: ex.title, notes: s.notes, click: true, bpm: s.bpm, bpb: 4, goal: s.goal,
-           path: s.path, drone: s.drone, keys: s.keys };
+           path: s.path, drone: s.drone, hear: s.hear, keys: s.keys };
 }
 // The cue of an item: a library exercise's, a drone/sequence item's, or none.
 const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
@@ -104,7 +104,7 @@ function persist(it) {
     return ls(TOOLS_KEY, JSON.stringify(toolSaved));
   }
   if (!it.lib) return commit();
-  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone, keys: normKeys(it.keys) };
+  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone, hear: it.hear, keys: normKeys(it.keys) };
   saveLib();
 }
 
@@ -233,6 +233,11 @@ function renderItem() {
   const own = it.kind === 'drone' || it.kind === 'sequence';
   $('#keysBtn').hidden = !hasKeys(ex);
   $('#pathSel').hidden = !hasKeys(ex) && !calls;
+  $('#hearSel').hidden = !calls;
+  if (calls) {
+    $('#hearSel').innerHTML = '<option value="">Drums only</option>' + heardDegrees(ex.qualities).map(d => `<option value="${d}">Hear the ${degreeLabel(d)}</option>`).join('');
+    $('#hearSel').value = hearOf(it) || '';
+  }
   $('#pathSel').value = it.path || DEFAULT_PATH;
   $('#keysBtn').textContent = keysLabel(it.keys);
   $('#keySel').hidden = it.kind !== 'drone';
@@ -622,6 +627,12 @@ $('#gapKeys').addEventListener('click', e => {
   drawGap();
   if (run?.calls && !run.paused) run.calls.retime();   // paused: ▶ Go on picks it up
 });
+// The degree he chose to hear on this exercise, or null: the drums only.
+const hearOf = it => { const ex = cueOf(it); return isCalls(ex) && heardDegrees(ex.qualities).includes(it.hear) ? it.hear : null; };
+$('#hearSel').addEventListener('change', e => {
+  changeItem({ hear: e.target.value || null });
+  if (run?.calls && !run.paused) run.calls.retime();
+});
 let callsNote = '';                               // why the last Start didn't: the voice wasn't there
 function drawCalls() {
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
@@ -637,6 +648,7 @@ function playCalls() {
   run.call = null;
   run.calls = startCalls(callSteps(cueOf(run.it).qualities, run.it.path || DEFAULT_PATH), {
     gap: () => callGap,
+    sound: () => { const degree = run && hearOf(run.it); return degree ? { degree, offset: HORNS[horn()].offset } : null; },
     show: step => { if (run) { run.call = step; drawCalls(); } },
     beat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
     failed: () => { callsNote = 'The voice didn\'t load. Try again with a signal.'; stopRun(); } });
@@ -963,7 +975,7 @@ function logTime(stopping) {
   run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
   const heard = run.heard.slice(run.heardLogged);
   run.heardLogged = run.heard.length;
-  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap })
+  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, hear: hearOf(it) })
     .then(() => { reload(); runSync(); });
 }
 
@@ -1033,7 +1045,7 @@ async function verdict(pass, keys = judgedKeys()) {
   judging = true;
   if (cue) cue.moved = true;                      // graded: the key on screen stays until moveOn, whatever is left now
   try {
-    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys, gap: isCalls(cueOf(it)) && callGap });
+    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys, gap: isCalls(cueOf(it)) && callGap, hear: hearOf(it) });
     $('#note').value = '';
     await reload();
     if (current() === it) moveOn(it, keys);
@@ -1085,7 +1097,7 @@ const inProgramAs = it => items.some(i => i.ex === it.id && sameKeys(i.keys, it.
 $('#itStar').addEventListener('click', () => {
   const it = current();
   if (!it?.lib || inProgramAs(it)) return;
-  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone, keys: it.keys }));
+  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone, hear: it.hear, keys: it.keys }));
   commit();
   renderList();
   renderItem();
@@ -1344,7 +1356,7 @@ $('#edForm').addEventListener('submit', e => {
   } else {
     if (k === 'library') {
       const st = settingsOf(lib, ed.ex);
-      Object.assign(fields, { bpm: st.bpm, path: st.path, drone: st.drone, keys: st.keys });
+      Object.assign(fields, { bpm: st.bpm, path: st.path, drone: st.drone, hear: st.hear, keys: st.keys });
     }
     const it = normalise({ id: newId(), bpm: 80, ...fields });
     items.push(it);

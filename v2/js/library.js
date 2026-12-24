@@ -26,7 +26,7 @@
 // The cells: `woodshed.v2.cells` = [{id, name, quality, notes: [{deg, oct}
 // ×4], created}] (v1's shape), synced both ways as v2/cells.json.
 
-import { QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, degreeLabel } from './music.js';
+import { QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, degreeLabel } from './music.js';
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { NAMED } from './quiz.js';
@@ -187,7 +187,7 @@ export function settingsOf(lib, id) {
   const s = lib.settings[id] || {};
   return { bpm: Number(s.bpm) || 80, goal: Number(s.goal) || null,
            path: TEST_PATHS.includes(s.path) ? s.path : DEFAULT_PATH, notes: String(s.notes || ''),
-           drone: DRONES.includes(s.drone) ? s.drone : 'none', keys: normKeys(s.keys) };
+           drone: DRONES.includes(s.drone) ? s.drone : 'none', hear: DEGREES.includes(s.hear) ? s.hear : null, keys: normKeys(s.keys) };
 }
 export { KEY_PATHS, TEST_PATHS };
 export const DRONES = ['none', 'root', 'chord'];
