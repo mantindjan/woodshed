@@ -20,10 +20,11 @@
 //            the half. Those sound CONCERT (written + his sax's offset).
 //   whisper  the note's name, whispered by another woman a little later,
 //            between the 3rd and the 4th of four counts (his call):
-//            sounds/voice/note/<pc>, WRITTEN, as he fingers it. Not at 1 s:
+//            sounds/voice/note/, WRITTEN, as he fingers it, spelt by the
+//            chord (music.js `spell`: the 3 of E is G♯). Not at 1 s:
 //            no room between calls.
 
-import { QUALITY_ORDER, DEG_SEMI, concertPc } from './music.js';
+import { QUALITY_ORDER, DEG_SEMI, concertPc, spellDegree } from './music.js';
 import { exerciseKeys } from './celllib.js';
 import { loadClip, renderLoop, renderChordNote, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
 
@@ -70,7 +71,7 @@ const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra n
 const WHISPER = 0.42;
 const WHISPER_AT = 0.625;                        // of the gap: between the 3rd and the 4th of its four counts
 const voiceUrl = ({ key, quality }, fast) => `sounds/voice/${fast ? 'quick/' : ''}${quality}-${key}.mp3`;
-const noteUrl = pc => `sounds/voice/note/${pc}.mp3`;
+const noteUrl = name => `sounds/voice/note/${name.toLowerCase().replace('♯', '-sharp').replace('♭', '-flat')}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
 
 // Where a clip's sound begins, seconds: an MP3 decodes with some silence in
@@ -104,7 +105,7 @@ export async function renderCalls(steps, gap, answer = null) {
   // Ogg) still gets the voice.
   const kit = Object.fromEntries(await Promise.all(['ride', 'kick', 'snare'].map(async n => [n, await loadClip(kitUrl(n)).catch(() => null)])));
   const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, quick(gap, answer)))));
-  const whispers = !answer?.whisper ? [] : await Promise.all(steps.map(s => loadClip(noteUrl((s.key + DEG_SEMI[s.quality][answer.degree]) % 12))));
+  const whispers = !answer?.whisper ? [] : await Promise.all(steps.map(s => loadClip(noteUrl(spellDegree(s.key, s.quality, answer.degree)))));
   const chords = !answer?.chord ? [] : await Promise.all(steps.map(({ key, quality }) => {
     const root = concertPc(key, answer.offset);
     return renderChordNote(root, quality, concertPc(root, DEG_SEMI[quality][answer.degree]), gap - CHORD_GAP, gap / 2, { chord: CHORD, note: NOTE });

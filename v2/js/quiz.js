@@ -19,7 +19,7 @@
 // This file is the round and the drawing of the notes; main.js wires it to
 // the panel and the sound. Every pitch here is a WRITTEN pitch class.
 
-import { NOTES, DEG_SEMI, degreeLabel, pc } from './music.js';
+import { NOTES, DEG_SEMI, degreeLabel, pc, spellDegree } from './music.js';
 import { chordHTML, noteHTML, nameHTML } from './notation.js';
 
 // Seconds to answer, picked on the options row; 0 = no limit.
@@ -56,6 +56,18 @@ export const saxHTML = () => '<svg viewBox="-17.5 -5.5 35 98" preserveAspectRati
   SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}${ALSO[q.pc] ? ` / ${ALSO[q.pc]}` : ''}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
     `${namesHTML(q)}</g>`).join('') + '</svg>';
 
+// A lit note goes by its one right name, big (the 3 of E: G♯, not A♭/G♯); the
+// rest keep theirs. `names`: a Map of the note to it.
+export function nameNotes(svg, names) {
+  for (const q of SQUARES) {
+    const g = svg.querySelector(`[data-pc="${q.pc}"]`), name = names.get(q.pc) || '';
+    if ((g.dataset.name || '') === name) continue;
+    if (name) g.dataset.name = name; else delete g.dataset.name;
+    g.querySelectorAll('text, line').forEach(e => e.remove());
+    g.insertAdjacentHTML('beforeend', name ? `<text x="${q.x}" y="${q.y}">${name}</text>` : namesHTML(q));
+  }
+}
+
 // What "Which degree" asks among: no 1 — the root is in the chord's name, it
 // asks nothing (boss, 2026-12-22: "we don't need 1").
 export const NAMED = ['3', '5', '7'];
@@ -65,6 +77,8 @@ export const padHTML = () => [...NAMED].reverse().map(d => `<button type="button
 // The chord's own notes, lit with the answer so he sees where they lie:
 // a Map of the note to its degree.
 export const chordTones = ({ root, quality }) => new Map(['1', '3', '5', '7'].map(d => [pc(root + DEG_SEMI[quality][d]), d]));
+// The names of a question's notes: the chord's, and the one asked.
+export const questionNames = q => new Map([...['1', '3', '5', '7'], q.degree].map(d => [pc(q.root + DEG_SEMI[q.quality][d]), spellDegree(q.root, q.quality, d)]));
 // A note's degree, for its colour (index.html [data-d]); none without one.
 export function markDegree(g, degree) { if (degree) g.dataset.d = degree; else delete g.dataset.d; }
 
@@ -144,8 +158,8 @@ export function newDeck(cells, past = [], { naming = false } = {}) {
 export const questionHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
   `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}" data-d="${q.degree}">${degreeLabel(q.degree)}</div>`;
 // "Which degree": the note (a black key by both names: the right spelling
-// would give the degree away) on the chord, and a disc for the answer.
-export const namingHTML = (q, told) => `<div class="cue-pair"><div class="cue-note">${noteHTML(q.target)}${ALSO[q.target] ? `<i>/</i>${nameHTML(ALSO[q.target])}` : ''}</div>` +
+// would give the degree away; that one, once told) on the chord, and a disc for the answer.
+export const namingHTML = (q, told) => `<div class="cue-pair"><div class="cue-note">${told ? nameHTML(spellDegree(q.root, q.quality, q.degree)) : noteHTML(q.target)}${!told && ALSO[q.target] ? `<i>/</i>${nameHTML(ALSO[q.target])}` : ''}</div>` +
   `<span>on</span><div class="cue-big">${chordHTML(q.root, q.quality)}</div></div>` +
   (told ? `<div class="cue-deg" data-d="${q.degree}">${q.degree}</div>` : '<div class="cue-deg open">?</div>');
 
@@ -204,7 +218,7 @@ function missedIn(root, answers, alone) {
 export function missedHTML(root, answers, alone) {
   const list = missedIn(root, answers, alone);
   if (!list.length) return `<p>${NOTES[root]}: ${lastIn(answers, root).length ? 'nothing missed.' : 'not asked yet.'}</p>`;
-  if (!alone) return `<div class="missed">${list.map(m => `<div><span class="q">${noteHTML(pc(m.root + DEG_SEMI[m.quality][m.degree]))}<small> on </small>${chordHTML(m.root, m.quality)}</span>` +
+  if (!alone) return `<div class="missed">${list.map(m => `<div><span class="q">${nameHTML(spellDegree(m.root, m.quality, m.degree))}<small> on </small>${chordHTML(m.root, m.quality)}</span>` +
     `<b>${m.degree}</b><span>missed ${m.times}</span></div>`).join('')}</div>`;
   return `<div class="missed">${list.map(m => `<div><span class="q">${chordHTML(m.root, m.quality)}</span><b>${degreeLabel(m.degree)}</b>` +
     `<span>missed ${m.times}</span><span class="alone${m.alone.n ? '' : ' none'}"${m.alone.n ? ` style="background:${colour(m.alone.right / m.alone.n)}"` : ''}>` +
@@ -283,8 +297,8 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
 export function toldHTML(answer) {
   if ('playedDegree' in answer) return answer.ok ? `<b>✓</b><small>${secsText(answer.ms)}</small>`
     : `<small>${answer.ok === null ? 'the answer' : `you said ${answer.playedDegree}`}</small>`;
-  const note = NOTES[answer.targetWritten];
+  const names = questionNames({ ...answer, root: answer.rootWritten }), note = names.get(answer.targetWritten);
   if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)}</small>`;
   if (answer.ok === null) return `<b>${note}</b><small>the answer</small>`;
-  return `<b>${note}</b><small>you ${'midi' in answer ? 'played' : 'said'} ${NOTES[answer.playedWritten]}</small>`;
+  return `<b>${note}</b><small>you ${'midi' in answer ? 'played' : 'said'} ${names.get(answer.playedWritten) || NOTES[answer.playedWritten]}</small>`;
 }

@@ -21,7 +21,7 @@ import { mountTempo } from './tempo.js';
 import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
 import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
@@ -34,7 +34,7 @@ import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercis
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { bestByDegree, degreesLeft } from './degrees.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz, isCalls,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, noteIn, droneOf, itemCue, hasKeys, isQuiz, isCalls,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { mountHorn } from './horn/horn.js';
@@ -388,6 +388,7 @@ function drawHint() {
   $('#hintSax').hidden = !on;
   document.body.classList.toggle('hinting', on);
   const notes = new Map(on && !cue.done ? spelt.map(n => [(cue.steps[cue.i].key + n.semis) % 12, n.degree]) : []);
+  nameNotes($('#hintSax'), new Map([...notes.keys()].map(k => [k, noteIn(cue.ex, cue.steps[cue.i].key, k)])));
   $('#hintSax').classList.toggle('scale', cue?.ex.set === 'scales');
   $$('#hintSax [data-pc]').forEach(g => {
     const note = Number(g.dataset.pc);
@@ -562,6 +563,7 @@ function drawQuiz() {
   $('#qShow').textContent = a ? 'Next ›' : 'Show';
   const chord = a ? chordTones(q) : new Map();
   $('#sax').classList.toggle('told', !!a);
+  nameNotes($('#sax'), a ? questionNames(q) : new Map());
   $$('#sax [data-pc]').forEach(g => {
     const note = Number(g.dataset.pc);
     g.classList.toggle('answer', !!a && note === a.targetWritten);
@@ -714,7 +716,7 @@ let heardRead = null;                             // {it (its id), html}
 function readHeard() {
   const { it, heard } = run, ex = cueOf(it);
   const r = heard.length && readRun(heard.map(s => ({ ...s, notes: s.notes.map(([midi, at]) => ({ note: midi - s.sounding, at })) })), key => cycleOf(ex, key));
-  heardRead = r ? { it: it.id, html: readHTML(r) } : null;
+  heardRead = r ? { it: it.id, html: readHTML(r, (key, note) => noteIn(ex, key, note)) } : null;
   drawRead();
 }
 function drawRead() {

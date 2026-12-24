@@ -10,7 +10,9 @@
 // current voice actually sounds, written + calib = concert, for any voice.
 
 // Spelling chosen by the player: sharps for the two lower black keys,
-// flats for the three upper. Indexed by pitch class.
+// flats for the three upper. Indexed by pitch class. These name the KEYS and
+// ROOTS, and a note with no chord round it; a note OF a chord or a scale is
+// `spell`'s.
 export const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 
 // Quality ids in display order. Always iterate this, never Object.keys:
@@ -103,6 +105,20 @@ export const SAX_RANGE = { low: 58, high: 90 };
 export const HORN_MIDDLE = { low: 60, high: 86 };
 export const inMiddle = w => w >= HORN_MIDDLE.low && w <= HORN_MIDDLE.high;
 export const WRITTEN_MIDDLE_C = 72;
+
+// A note by its place in the chord or scale (boss, 2026-12-24: his names for
+// the keys mustn't name the answers): the 3 of E is three letters up, G♯, not
+// A♭; the 7 of A♭7 is G♭, not F♯. `number`: its degree, 1–13, which gives the
+// letter; the pitch gives the ♯ or ♭. So C♯'s 3 is E♯ and E♭'s ♭9 is F♭. Where
+// that takes a double sharp or flat (♭9 of A♭: B𝄫) the plain name is kept (A):
+// charts write it so, and nobody reads the other at speed.
+const LETTERS = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11];
+export function spell(root, semis, number) {
+  const i = (LETTERS.indexOf(NOTES[root][0]) + number - 1) % 7, note = pc(root + semis);
+  const off = pc(note - NATURAL[i] + 6) - 6;
+  return Math.abs(off) > 1 ? NOTES[note] : LETTERS[i] + ['♭', '', '♯'][off + 1];
+}
+export const spellDegree = (root, quality, degree) => spell(root, DEG_SEMI[quality][degree], Number(degree.replace(/\D/g, '')));
 
 // Name + octave of a written MIDI note, e.g. 58 → "B♭3".
 export const noteName = w => `${NOTES[pc(w)]}${Math.floor(w / 12) - 1}`;

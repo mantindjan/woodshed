@@ -220,7 +220,8 @@ export function readRun(stretches, cycleFor) {
 const LOW = 65, HIGH = 82;                             // written F4, B♭5: past them, the ends of the horn
 const RUSH = 0.03, HARD = 0.06;                        // off the click's pace by this share: slightly, plainly
 const some = (n, word, plural = word) => (n ? `${n} ${n > 1 ? plural : word}` : '');
-export function readHTML(r) {
+// `nameOf(key, note)`: a pitch class as the pattern on that key spells it.
+export function readHTML(r, nameOf) {
   if (r.order === null) return `<p>That didn’t match the pattern in ${r.lost.map(k => NOTES[k]).join(' ')}. Another key, maybe?</p>`;
   const off = r.pace === null ? 0 : r.pace - 1;
   const pace = Math.abs(off) < RUSH ? '' : `${off < 0 ? 'rushing' : 'dragging'}${Math.abs(off) < HARD ? ' slightly' : ''}`;
@@ -229,7 +230,7 @@ export function readHTML(r) {
   const where = r.trip && (Math.max(r.trip.from, r.trip.to) >= HIGH ? ' up high' : Math.min(r.trip.from, r.trip.to) <= LOW ? ' down low' : '');
   return `<div class="rdfigs"><span><b>${Math.floor(r.order * 100)}%</b> in order</span>${r.even === null ? '' : `<span><b>±${Math.round(r.even)} ms</b> even</span>`}</div>` +
     `<p>${slips || 'nothing out of place'}</p>` +
-    (r.trip ? `<p>trips at <b>${NOTES[pc(r.trip.from)]} → ${NOTES[pc(r.trip.to)]}</b>${where}${r.keys.length > 1 ? `, in ${NOTES[r.trip.key]}` : ''} (${r.trip.times}×)</p>` : '') +
+    (r.trip ? `<p>trips at <b>${nameOf(r.trip.key, pc(r.trip.from))} → ${nameOf(r.trip.key, pc(r.trip.to))}</b>${where}${r.keys.length > 1 ? `, in ${NOTES[r.trip.key]}` : ''} (${r.trip.times}×)</p>` : '') +
     (weak && weak.order < 0.995 ? `<p>weakest key <b>${NOTES[weak.key]}</b> ${Math.floor(weak.order * 100)}%</p>` : '') +
     (r.lost.length ? `<p>not matched: ${r.lost.map(k => NOTES[k]).join(' ')}</p>` : '');
 }

@@ -26,7 +26,7 @@
 // The cells: `woodshed.v2.cells` = [{id, name, quality, notes: [{deg, oct}
 // ×4], created}] (v1's shape), synced both ways as v2/cells.json.
 
-import { QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, VALID_DEGREES, degreeLabel } from './music.js';
+import { NOTES, QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, VALID_DEGREES, degreeLabel, pc, spell } from './music.js';
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { NAMED } from './quiz.js';
@@ -57,6 +57,8 @@ export const SETS = [
 
 // The menus (steps in semitones above the root, for what comes later:
 // notation, Listen, the horn).
+// `numbers`: each note's degree, for its letter (music.js `spell`); 1 to 7 in
+// a 7-note scale, so given only for the others.
 // `chord`: the seventh chord a chord drone holds under the scale (none for
 // chromatic: the root only).
 export const SCALE_MENU = {
@@ -69,11 +71,11 @@ export const SCALE_MENU = {
   locrian: { name: 'Locrian', steps: [0, 1, 3, 5, 6, 8, 10], chord: 'm7b5' },
   melodic: { name: 'Melodic minor', steps: [0, 2, 3, 5, 7, 9, 11], chord: 'm7' },
   harmonic: { name: 'Harmonic minor', steps: [0, 2, 3, 5, 7, 8, 11], chord: 'm7' },
-  penta: { name: 'Major pentatonic', steps: [0, 2, 4, 7, 9], chord: 'maj7' },
-  mpenta: { name: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], chord: 'm7' },
-  blues: { name: 'Blues', steps: [0, 3, 5, 6, 7, 10], chord: '7' },
-  whole: { name: 'Whole tone', steps: [0, 2, 4, 6, 8, 10], chord: '7' },
-  dim: { name: 'Diminished (half–whole)', steps: [0, 1, 3, 4, 6, 7, 9, 10], chord: '7' },
+  penta: { name: 'Major pentatonic', steps: [0, 2, 4, 7, 9], numbers: [1, 2, 3, 5, 6], chord: 'maj7' },
+  mpenta: { name: 'Minor pentatonic', steps: [0, 3, 5, 7, 10], numbers: [1, 3, 4, 5, 7], chord: 'm7' },
+  blues: { name: 'Blues', steps: [0, 3, 5, 6, 7, 10], numbers: [1, 3, 4, 5, 5, 7], chord: '7' },
+  whole: { name: 'Whole tone', steps: [0, 2, 4, 6, 8, 10], numbers: [1, 2, 3, 4, 5, 7], chord: '7' },
+  dim: { name: 'Diminished (half–whole)', steps: [0, 1, 3, 4, 6, 7, 9, 10], numbers: [1, 2, 2, 3, 4, 5, 6, 7], chord: '7' },
   chromatic: { name: 'Chromatic', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], chord: null },
 };
 export const SCALE_PATTERNS = {
@@ -250,23 +252,30 @@ export const isQuiz = ex => ex?.advance === 'quiz';
 export const isCalls = ex => ex?.advance === 'calls';
 export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex) && !isCalls(ex);
 
-// What Hint spells on the horn: [{semis (from the root), degree}], the
+// What Hint spells on the horn: [{semis (from the root), number (for its
+// letter), degree}], the
 // chord's 1 3 5 7, or every note of a scale — degree null for those that
 // aren't its 1 3 5 or 7 (each degree has a colour, index.html). Null when
 // there's nothing to spell: a bare root, the chromatic scale.
 export function hintNotes(ex) {
   if (ex.set === 'scales') {
-    const { steps, chord } = SCALE_MENU[ex.scale];
+    const { steps, chord, numbers } = SCALE_MENU[ex.scale];
     if (!chord) return null;
     // The scale's own 3 and 7 where they aren't its chord's: melodic minor
     // has a major 7 (its drone is m7), blues a ♭3 (its drone is a 7).
     const own = d => { const s = DEG_SEMI[chord][d], other = { 3: 7 - s, 7: 21 - s }[d]; return steps.includes(s) ? s : steps.includes(other) ? other : null; };
     const degree = new Map(['1', '3', '5', '7'].map(d => [own(d), d]));
-    return steps.map(semis => ({ semis, degree: degree.get(semis) || null }));
+    return steps.map((semis, i) => ({ semis, number: numbers ? numbers[i] : i + 1, degree: degree.get(semis) || null }));
   }
   const quality = ex.set === 'cells' ? ex.cell.quality
     : (ex.set === 'drone' || ex.set === 'sequence') && !ex.showChord ? null : ex.quality;
-  return quality ? ['1', '3', '5', '7'].map(degree => ({ semis: DEG_SEMI[quality][degree], degree })) : null;
+  return quality ? ['1', '3', '5', '7'].map(degree => ({ semis: DEG_SEMI[quality][degree], number: Number(degree), degree })) : null;
+}
+// A note's name in this exercise's scale or chord on `key`; his own name for
+// one that isn't in it, or where nothing is spelt.
+export function noteIn(ex, key, note) {
+  const n = hintNotes(ex)?.find(x => pc(key + x.semis) === note);
+  return n ? spell(key, n.semis, n.number) : NOTES[note];
 }
 
 // (The exercise's name is the panel's title, so the cue is the key or the
