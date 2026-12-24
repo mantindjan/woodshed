@@ -14,11 +14,14 @@
 // same said quickly, for a call every second. One file per chord
 // NAME AS HE READS IT (written pitch, spelt as on screen: music.js NOTES).
 //
-// Under her, if he picks a degree to hear: the chord, very soft, from the
-// call; and halfway to the next call, his time to see it over, that degree
-// high above it. Those sound CONCERT (written + his sax's offset).
+// He works on one DEGREE of the chords at a time (degrees.js). Halfway to
+// the next call, his time to see it over, the answer, if he wants it:
+//   chord    the chord very soft from the call, that degree high above it at
+//            the half. Those sound CONCERT (written + his sax's offset).
+//   whisper  the note's name, whispered at the half: sounds/voice/note/<pc>,
+//            WRITTEN, as he fingers it. Not at 1 s: no room between calls.
 
-import { QUALITY_ORDER, VALID_DEGREES, DEGREES, DEG_SEMI, concertPc } from './music.js';
+import { QUALITY_ORDER, DEG_SEMI, concertPc } from './music.js';
 import { exerciseKeys } from './celllib.js';
 import { loadClip, renderLoop, renderChordNote, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
 
@@ -26,11 +29,10 @@ export const GAPS = [1, 2, 4, 8];                // seconds between calls (his c
 export const DEFAULT_GAP = 4;
 export const BEATS = 4;                          // a bar
 export const BEAT = 0.5;                         // seconds: 120 bpm
-const QUICK_GAP = 1;                             // her usual call lasts up to 1.6 s: here the quick one
-
-// The degrees he can choose to hear: those that belong on every chord of the
-// exercise (music.js VALID_DEGREES).
-export const heardDegrees = qualities => DEGREES.filter(d => qualities.every(q => VALID_DEGREES[q].includes(d)));
+// Her usual call lasts up to 1.6 s: the quick one where the next call, or an
+// answer at the half, would come before that.
+const quick = (gap, answer) => gap <= (answer ? 2 : 1);
+export const canWhisper = gap => gap >= 2;
 
 // One loop's chords, [{key, quality}]. One quality: once along the key path.
 // All four mixed: four times, each key with a different quality each time
@@ -61,7 +63,9 @@ const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
 const CHORD = 0.17, NOTE = 0.4;                  // the chord heard and its degree, struck this hard: ~10 dB under her
 const CHORD_GAP = 0.1;                           // seconds of air before the next chord
 const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
-const voiceUrl = ({ key, quality }, gap) => `sounds/voice/${gap <= QUICK_GAP ? 'quick/' : ''}${quality}-${key}.mp3`;
+const WHISPER = 0.55;                            // under her call, 70-80 % of it to his ear (0.75 was as loud)
+const voiceUrl = ({ key, quality }, fast) => `sounds/voice/${fast ? 'quick/' : ''}${quality}-${key}.mp3`;
+const noteUrl = pc => `sounds/voice/note/${pc}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
 
 // Where a clip's sound begins, seconds: an MP3 decodes with some silence in
@@ -88,34 +92,37 @@ export function kitHits(beats) {
   return hits;
 }
 
-// `sound`: { degree, offset (written → concert) }, or null: the beat only.
-export async function renderCalls(steps, gap, sound = null) {
+// `answer`: { degree, chord, whisper (which of the two), offset (written →
+// concert) }, or null: the calls and the beat only.
+export async function renderCalls(steps, gap, answer = null) {
   // The beat is a nicety: a browser that can't read its files (older iPads,
   // Ogg) still gets the voice.
   const kit = Object.fromEntries(await Promise.all(['ride', 'kick', 'snare'].map(async n => [n, await loadClip(kitUrl(n)).catch(() => null)])));
-  const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, gap))));
-  const chords = !sound ? [] : await Promise.all(steps.map(({ key, quality }) => {
-    const root = concertPc(key, sound.offset);
-    return renderChordNote(root, quality, concertPc(root, DEG_SEMI[quality][sound.degree]), gap - CHORD_GAP, gap / 2, { chord: CHORD, note: NOTE });
+  const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, quick(gap, answer)))));
+  const whispers = !answer?.whisper ? [] : await Promise.all(steps.map(s => loadClip(noteUrl((s.key + DEG_SEMI[s.quality][answer.degree]) % 12))));
+  const chords = !answer?.chord ? [] : await Promise.all(steps.map(({ key, quality }) => {
+    const root = concertPc(key, answer.offset);
+    return renderChordNote(root, quality, concertPc(root, DEG_SEMI[quality][answer.degree]), gap - CHORD_GAP, gap / 2, { chord: CHORD, note: NOTE });
   }));
   const hits = [
     ...chords.map((buf, i) => ({ buf, at: i * gap, gain: 1 })),
+    ...whispers.map((buf, i) => ({ buf, at: (i + 0.5) * gap - onset(buf), gain: WHISPER })),
     ...steps.map((_, i) => ({ buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE })),
     ...kitHits((steps.length * gap) / BEAT).map(h => ({ ...h, buf: kit[h.name] })),
   ];
   return renderLoop(steps.length * gap, hits.filter(h => h.buf));
 }
 
-// Run it. `gap()`: the seconds picked, `sound()`: what's heard under her
-// (renderCalls), both read at each play. `show(step)`: the
+// Run it. `gap()`: the seconds picked, `answer()`: what's heard at the
+// half (renderCalls), both read at each play. `show(step)`: the
 // chord being called (null while the loop is made); `beat(b)`: beat b of
 // the bar heard; `failed()`: the voice couldn't be loaded.
-// → { pause, resume (from the chord it was on), retime (a new gap or sound), stop }
+// → { pause, resume (from the chord it was on), retime (a new gap or answer), stop }
 const LEAD_MS = 200;
-export function startCalls(steps, { gap, sound, show, beat, failed }) {
+export function startCalls(steps, { gap, answer, show, beat, failed }) {
   let loop = null, timer = null, i = 0, turn = 0;
   async function play() {
-    const mine = ++turn, g = gap(), heard = sound(), sig = JSON.stringify([g, heard]);
+    const mine = ++turn, g = gap(), heard = answer(), sig = JSON.stringify([g, heard]);
     clearInterval(timer);
     if (loop?.sig !== sig) { show(null); loop = { sig, buf: renderCalls(steps, g, heard) }; }
     let buf;

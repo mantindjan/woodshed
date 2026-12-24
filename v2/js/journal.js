@@ -30,7 +30,7 @@
 // tempo all 12 keys were passed at.
 
 import { isVerdict } from './program.js';
-import { NOTES } from './music.js';
+import { NOTES, degreeLabel } from './music.js';
 import { scoreText } from './quiz.js';
 import { ALL_KEYS, allKeys, normKeys, keysLabel, keyStripHTML, newTally, addToTally, bestOfTally, levelOf } from './keys.js';
 
@@ -60,7 +60,9 @@ export function ago(t) {
     : d < 7 ? new Date(t).toLocaleDateString('en', { weekday: 'long' })
     : d < 30 ? count(Math.floor(d / 7), 'week') : count(Math.floor(d / 30), 'month');
 }
-const verdictText = e => `${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
+// Visualization's: the degree, and the gap that is its tempo: "♭9 · 2 s ✓".
+const degreeText = e => (e.degree ? `${degreeLabel(e.degree)} · ${e.gap} s ` : '');
+const verdictText = e => `${degreeText(e)}${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
 // Verdicts over a few keys gathered per day, tempo and result (one with a
 // note stays on its own), each at its latest moment. In: oldest first; out: too.
 function gather(verdicts) {
@@ -216,7 +218,7 @@ export function detailHTML(row, w) {
   const names = e => (allKeys(e) ? '' : ` ${e.keys.map(k => NOTES[k]).join(' ')}`);
   const list = [...gather(row.verdicts), ...row.time].sort((a, b) => a.t - b.t).reverse().map(e => !e.result
     ? `<div class="entry"><span class="when">${long(e.t)}</span><b>${minsOf(e.secs)}</b></div>`
-    : `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${names(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
+    : `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${degreeText(e)}${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${names(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
   return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2></div>` +
     (row.verdicts.length ? chart(row.verdicts, { w, h: 170, goal: row.goal, big: true, past: row.past }) : '') +
     (row.past ? keyStripHTML(row.past, row.goal) : '') +

@@ -22,7 +22,7 @@ import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTime
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
-import { GAPS, DEFAULT_GAP, heardDegrees, callSteps, startCalls } from './calls.js';
+import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -32,6 +32,7 @@ import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
+import { bestByDegree, degreesLeft } from './degrees.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
          exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz, isCalls,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
@@ -82,7 +83,7 @@ function libItemFor(id) {
   if (!ex) return null;
   const s = settingsOf(lib, id);
   return { id, ex: id, lib: true, kind: 'library', title: ex.title, notes: s.notes, click: true, bpm: s.bpm, bpb: 4, goal: s.goal,
-           path: s.path, drone: s.drone, hear: s.hear, keys: s.keys };
+           path: s.path, drone: s.drone, degree: s.degree, keys: s.keys };
 }
 // The cue of an item: a library exercise's, a drone/sequence item's, or none.
 const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
@@ -104,7 +105,7 @@ function persist(it) {
     return ls(TOOLS_KEY, JSON.stringify(toolSaved));
   }
   if (!it.lib) return commit();
-  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone, hear: it.hear, keys: normKeys(it.keys) };
+  lib.settings[it.id] = { bpm: it.bpm, goal: it.goal, path: it.path, notes: it.notes, drone: it.drone, degree: it.degree, keys: normKeys(it.keys) };
   saveLib();
 }
 
@@ -148,12 +149,20 @@ function lastDayHTML(mine) {
   const day = timeByDay(mine).find(d => sameDay(d.t, t));
   return `<div class="last">${day ? minsOf(day.secs) : '—'}<small>${ago(t)}</small></div>`;
 }
+// Visualization: where its degrees stand, the same way, at the gap picked.
+function degreesAt(it, gap = callGap) {
+  const ex = cueOf(it);
+  if (!isCalls(ex)) return null;
+  const best = bestByDegree(results.filter(e => e.item === logKey(it)), ex.degrees);
+  return { best, all: ex.degrees, left: degreesLeft(best, gap) };
+}
 // How it stands, under its name: the keys passed at its tempo (and which
 // are left when that's a few), or his latest verdict; '' before any.
 const NAMED_LEFT = 4;
 function standText(it, e) {
   if (!e) return '';
-  const s = standsAt(it, it.bpm);
+  const s = standsAt(it, it.bpm), d = degreesAt(it);
+  if (d) return `<em${d.left.length < d.all.length ? ' class="pass"' : ''}>${d.left.length ? `${d.all.length - d.left.length}/${d.all.length} at ${callGap} s` : `${callGap} s ✓`}</em>`;
   if (!s) return `<em class="${e.result === 'pass' ? 'pass' : 'not'}">${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : 'not yet'}${keysOf(e) ? ` ${keysOf(e)}` : ''}</em>`;
   if (!s.left.length) return `<em class="pass">${it.bpm} ✓</em>`;
   const done = s.picked.length - s.left.length;
@@ -184,7 +193,8 @@ const tempo = mountTempo($('#tempo'), { value: 80, onChange: bpm => {
 } });
 // What ✓ says it's for: the key(s) it counts for, and the tempo.
 const passLabel = () => {
-  const it = current(), keys = judgedKeys();
+  const it = current(), keys = judgedKeys(), degree = degreeOf(it);
+  if (degree) return `✓ The ${degreeLabel(degree)} at ${callGap} s`;
   if (!clicks(it)) return '✓ Passed';
   return keys ? `✓ ${keysLabel(keys)} at ${tempo.get()}` : `✓ Passed at ${tempo.get()}`;
 };
@@ -233,11 +243,7 @@ function renderItem() {
   const own = it.kind === 'drone' || it.kind === 'sequence';
   $('#keysBtn').hidden = !hasKeys(ex);
   $('#pathSel').hidden = !hasKeys(ex) && !calls;
-  $('#hearSel').hidden = !calls;
-  if (calls) {
-    $('#hearSel').innerHTML = '<option value="">Drums only</option>' + heardDegrees(ex.qualities).map(d => `<option value="${d}">Hear the ${degreeLabel(d)}</option>`).join('');
-    $('#hearSel').value = hearOf(it) || '';
-  }
+  $('#answers').hidden = !calls;
   $('#pathSel').value = it.path || DEFAULT_PATH;
   $('#keysBtn').textContent = keysLabel(it.keys);
   $('#keySel').hidden = it.kind !== 'drone';
@@ -262,7 +268,7 @@ function renderItem() {
   drawRead();
   ensureCue(it, ex);
   drawCue();
-  $('#itHist').hidden = !!it.tool || !!standsAt(it);    // the board says it, key by key
+  $('#itHist').hidden = !!it.tool || !!standsAt(it) || calls;    // the board says it, key by key
   if ($('#itHist').hidden) return;
   const mine = [...events.filter(e => e.item === logKey(it) && (e.result || e.answers)), ...(quiz ? [] : timeOf(it))]
     .sort((a, b) => b.t - a.t).slice(0, 6);
@@ -424,7 +430,8 @@ let armedFor = null;                              // what the armed "All 12 ✓"
 function drawBoard() {
   const bpm = tempo.get(), s = standsAt(current(), bpm);
   $('#board').hidden = !s;
-  $('#item').classList.toggle('keyed', !!s);      // the panel makes room for it (landscape: beside the cue)
+  $('#degBoard').hidden = !isCalls(cueOf(current()));
+  $('#item').classList.toggle('keyed', !!s || !$('#degBoard').hidden);      // the panel makes room for it (landscape: beside the cue)
   $('#pass').textContent = passLabel();
   if (!s) return;
   const on = cue && !cue.done ? cue.steps[cue.i].key : null;
@@ -625,30 +632,62 @@ $('#gapKeys').addEventListener('click', e => {
   callGap = g;
   ls(GAP_KEY, String(g));
   drawGap();
-  if (run?.calls && !run.paused) run.calls.retime();   // paused: ▶ Go on picks it up
+  drawCalls();
+  if (tab === 'program') renderList();              // its rows say where the degrees stand at this gap
+  againCalls();
 });
-// The degree he chose to hear on this exercise, or null: the drums only.
-const hearOf = it => { const ex = cueOf(it); return isCalls(ex) && heardDegrees(ex.qualities).includes(it.hear) ? it.hear : null; };
-$('#hearSel').addEventListener('change', e => {
-  changeItem({ hear: e.target.value || null });
-  if (run?.calls && !run.paused) run.calls.retime();
-});
+// Something the loop is made of changed: made again, from the chord it's on.
+const againCalls = () => { if (run?.calls && !run.paused) run.calls.retime(); };   // paused: ▶ Go on picks it up
+// The degree he's on: the one he tapped, else the first not passed at this
+// gap; null on any other exercise.
+function degreeOf(it) {
+  const s = degreesAt(it);
+  return !s ? null : s.all.includes(it.degree) ? it.degree : s.left[0] || s.all[0];
+}
+// The answer at the half, two ways, each on or off (this device).
+const ANSWER_KEYS = { chord: 'woodshed.v2.callChord', whisper: 'woodshed.v2.callWhisper' };
+const answers = { chord: ls(ANSWER_KEYS.chord) !== '0', whisper: ls(ANSWER_KEYS.whisper) === '1' };
+for (const [how, id] of [['chord', '#ansChord'], ['whisper', '#ansWhisper']]) {
+  $(id).checked = answers[how];
+  $(id).addEventListener('change', e => { answers[how] = e.target.checked; ls(ANSWER_KEYS[how], answers[how] ? '1' : '0'); againCalls(); });
+}
+const answered = () => Object.keys(answers).filter(how => answers[how] && (how !== 'whisper' || canWhisper(callGap)));
+// The board: each degree's best standing gap and when; lit if that's the gap
+// picked or shorter. A tap works on that one.
+function drawDegrees() {
+  const s = degreesAt(current()), on = degreeOf(current());
+  $('#degKeys').style.setProperty('--n', Math.ceil(s.all.length / 2));
+  $('#degKeys').innerHTML = s.all.map(d => {
+    const e = s.best[d];
+    return `<button data-d="${d}" class="${[e && e.gap <= callGap ? 'there' : '', d === on ? 'on' : ''].join(' ')}" aria-pressed="${d === on}" ` +
+      `aria-label="The ${degreeLabel(d)}, ${e ? `passed at ${e.gap} s, ${ago(e.t)}` : 'not passed'}"><b>${degreeLabel(d)}</b><i>${e ? `${e.gap} s` : '·'}</i><small>${e ? agoShort(e.t) : ''}</small></button>`;
+  }).join('');
+  $('#degCount').textContent = `${s.all.length - s.left.length}/${s.all.length} at ${callGap} s`;
+}
+function workOn(degree) {
+  if (degree === current().degree) return;
+  changeItem({ degree });
+  againCalls();
+}
+$('#degKeys').addEventListener('click', e => { const d = e.target.closest('[data-d]')?.dataset.d; if (d) workOn(d); });
 let callsNote = '';                               // why the last Start didn't: the voice wasn't there
 function drawCalls() {
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
   $('#itStage').classList.add('has-cue');
+  drawDegrees();
+  $('#ansWhisper').disabled = !canWhisper(callGap);   // no room between calls
   const step = run?.call;
   $('#cue').innerHTML = step ? `<div class="cue-big">${chordHTML(step.key, step.quality)}</div>`
-    : `<div class="q-idle">${run && !run.paused ? 'Getting the calls ready…' : callsNote || 'She calls a chord on the 1. See its degrees in your head.'}</div>`;
+    : `<div class="q-idle">${run && !run.paused ? 'Getting the calls ready…' : callsNote || `She calls a chord. See its ${degreeLabel(degreeOf(current()))} in your head.`}</div>`;
 }
 function playCalls() {
   callsNote = '';
   run.call = null;
   run.calls = startCalls(callSteps(cueOf(run.it).qualities, run.it.path || DEFAULT_PATH), {
     gap: () => callGap,
-    sound: () => { const degree = run && hearOf(run.it); return degree ? { degree, offset: HORNS[horn()].offset } : null; },
+    answer: () => (answered().length ? { degree: degreeOf(run.it), chord: answers.chord, whisper: answered().includes('whisper'), offset: HORNS[horn()].offset } : null),
     show: step => { if (run) { run.call = step; drawCalls(); } },
     beat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
     failed: () => { callsNote = 'The voice didn\'t load. Try again with a signal.'; stopRun(); } });
@@ -975,7 +1014,7 @@ function logTime(stopping) {
   run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
   const heard = run.heard.slice(run.heardLogged);
   run.heardLogged = run.heard.length;
-  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, hear: hearOf(it) })
+  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, degree: degreeOf(it), answer: run.calls && answered() })
     .then(() => { reload(); runSync(); });
 }
 
@@ -1043,12 +1082,18 @@ async function verdict(pass, keys = judgedKeys()) {
   const it = current();
   if (!it || it.tool || judging) return;
   judging = true;
+  const degree = degreeOf(it);
   if (cue) cue.moved = true;                      // graded: the key on screen stays until moveOn, whatever is left now
   try {
-    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys, gap: isCalls(cueOf(it)) && callGap, hear: hearOf(it) });
+    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys, gap: isCalls(cueOf(it)) && callGap, degree, answer: degree && answered() });
     $('#note').value = '';
     await reload();
     if (current() === it) moveOn(it, keys);
+    // A degree passed: on to the next one left at this gap. Not yet: he stays on it.
+    if (degree && current() === it) {
+      const { all, left } = degreesAt(it), at = all.indexOf(degree);
+      workOn(!pass ? degree : [...all.slice(at + 1), ...all.slice(0, at)].find(d => left.includes(d)) || degree);
+    }
   } finally { judging = false; }
   runSync();
 }
@@ -1097,7 +1142,7 @@ const inProgramAs = it => items.some(i => i.ex === it.id && sameKeys(i.keys, it.
 $('#itStar').addEventListener('click', () => {
   const it = current();
   if (!it?.lib || inProgramAs(it)) return;
-  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone, hear: it.hear, keys: it.keys }));
+  items.push(normalise({ kind: 'library', ex: it.id, title: it.title, notes: it.notes, bpm: it.bpm, goal: it.goal, path: it.path, drone: it.drone, degree: it.degree, keys: it.keys }));
   commit();
   renderList();
   renderItem();
@@ -1356,7 +1401,7 @@ $('#edForm').addEventListener('submit', e => {
   } else {
     if (k === 'library') {
       const st = settingsOf(lib, ed.ex);
-      Object.assign(fields, { bpm: st.bpm, path: st.path, drone: st.drone, hear: st.hear, keys: st.keys });
+      Object.assign(fields, { bpm: st.bpm, path: st.path, drone: st.drone, degree: st.degree, keys: st.keys });
     }
     const it = normalise({ id: newId(), bpm: 80, ...fields });
     items.push(it);

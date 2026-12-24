@@ -3,16 +3,18 @@
 // list of exercises (each with his best pass and when). HTML only; main.js
 // wires them.
 
-import { SETS, exerciseOf, hasKeys } from './library.js';
+import { SETS, exerciseOf, hasKeys, isCalls } from './library.js';
+import { bestByDegree, degreeLevel } from './degrees.js';
 import { bestByKey, levelOf } from './keys.js';
 import { ago } from './journal.js';
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // Per exercise id, from the verdicts: {best ({bpm, t} of its best pass),
-// keys (how many keys stand passed, at any tempo), last (the latest
-// verdict)}. One that goes round the keys is passed at the tempo all 12
-// stand at (keys.js levelOf); the others at their highest pass.
+// part ("3/12 keys", "2/6 degrees": those that stand passed, at any tempo;
+// '' for none), last (the latest verdict)}. One that goes round the keys is passed at the tempo all 12
+// stand at (keys.js levelOf), one with degrees at the gap they all do
+// (degrees.js); the others at their highest pass.
 export function standing(verdicts) {
   const byItem = new Map();
   for (const e of [...verdicts].sort((a, b) => a.t - b.t)) {
@@ -21,12 +23,17 @@ export function standing(verdicts) {
   }
   return new Map([...byItem].map(([id, list]) => {
     const last = list[list.length - 1];
-    if (hasKeys(exerciseOf(id))) {
+    const ex = exerciseOf(id), part = (best, what) => { const n = best.filter(Boolean).length; return n ? `${n}/${best.length} ${what}` : ''; };
+    if (hasKeys(ex)) {
       const best = bestByKey(list);
-      return [id, { best: levelOf(best), keys: best.filter(Boolean).length, last }];
+      return [id, { best: levelOf(best), part: part(best, 'keys'), last }];
+    }
+    if (isCalls(ex)) {
+      const best = bestByDegree(list, ex.degrees);
+      return [id, { best: degreeLevel(best), part: part(Object.values(best), 'degrees'), last }];
     }
     const best = list.filter(e => e.result === 'pass').reduce((b, e) => (!b || (e.bpm || 0) >= (b.bpm || 0) ? e : b), null);
-    return [id, { best, keys: 0, last }];
+    return [id, { best, part: '', last }];
   }));
 }
 
@@ -54,8 +61,8 @@ export function setListHTML(live, retired, stand, { openId, showRetired, goals }
     const s = stand.get(e.id);
     const goal = goals[e.id];
     const right = s?.best
-      ? `<div class="last pass${goal && s.best.bpm >= goal ? ' there' : ''}">${s.best.bpm ? `${s.best.bpm} ` : ''}✓<small>${ago(s.best.t)}</small></div>`
-      : s?.keys ? `<div class="last pass part">${s.keys}/12 keys<small>${ago(s.last.t)}</small></div>`
+      ? `<div class="last pass${goal && s.best.bpm >= goal ? ' there' : ''}">${s.best.bpm ? `${s.best.bpm} ` : s.best.gap ? `${s.best.gap} s ` : ''}✓<small>${ago(s.best.t)}</small></div>`
+      : s?.part ? `<div class="last pass part">${s.part}<small>${ago(s.last.t)}</small></div>`
       : s?.last ? `<div class="last not">not yet<small>${ago(s.last.t)}</small></div>`
       : '<div class="last">—</div>';
     return `<li class="xrow${e.id === openId ? ' open' : ''}" data-ex="${esc(e.id)}"><div class="what"><b>${esc(e.title)}</b>` +

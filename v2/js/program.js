@@ -56,7 +56,7 @@ export function normalise(it) {
     bpb: [2, 3, 4, 5, 6, 7].includes(Number(it.bpb)) ? Number(it.bpb) : 4,
   };
   // `keys`: the keys it runs through (keys.js) — null = all 12.
-  if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none', hear: it.hear || null, keys: normKeys(it.keys) };
+  if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none', degree: it.degree || null, keys: normKeys(it.keys) };
   if (kind === 'drone' || kind === 'sequence') {
     return { ...base, key: Number.isInteger(it.key) && it.key >= 0 && it.key < 12 ? it.key : 0,
              quality: QUALITIES.includes(it.quality) ? it.quality : '7',
@@ -86,15 +86,16 @@ export function saveProgram(items) {
 export const logKey = it => it.ex || it.id;
 
 // `gap`: Visualization's seconds between calls (its speed), as `bpm` is a
-// tempo's; `hear`: the degree sounded on its chords, if any. Kept for later,
-// shown nowhere yet.
-export async function logResult(item, { pass, bpm, secs, note, keys, gap, hear }) {
+// tempo's; `degree`: the one he was on; `answer`: how it was given him at the
+// half (['chord', 'whisper'], left out when neither).
+export async function logResult(item, { pass, bpm, secs, note, keys, gap, degree, answer }) {
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (note) e.note = note;
   if (gap) e.gap = gap;
-  if (hear) e.hear = hear;
+  if (degree) e.degree = degree;
+  if (answer?.length) e.answer = answer;
   await addEvent(e);
   return e;
 }
@@ -105,13 +106,14 @@ export const MIN_RUN_S = 5;
 // `heard`: an electric horn's notes, raw: [{key, bpm, sounding (written →
 // concert), notes: [[midi, ms since Start], …]}]. The read is worked out from
 // them (read.js), not kept.
-export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap, hear }) {
+export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap, degree, answer }) {
   const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (answers?.length) e.answers = answers;
   if (gap) e.gap = gap;
-  if (hear) e.hear = hear;
+  if (degree) e.degree = degree;
+  if (answer?.length) e.answer = answer;
   if (heard?.length) e.heard = heard.map(({ key, bpm: at, sounding, notes }) => ({ key, bpm: at, sounding, notes }));
   await addEvent(e);
   return e;
