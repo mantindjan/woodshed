@@ -18,8 +18,10 @@
 // the next call, his time to see it over, the answer, if he wants it:
 //   chord    the chord very soft from the call, that degree high above it at
 //            the half. Those sound CONCERT (written + his sax's offset).
-//   whisper  the note's name, whispered at the half: sounds/voice/note/<pc>,
-//            WRITTEN, as he fingers it. Not at 1 s: no room between calls.
+//   whisper  the note's name, whispered by another woman a little later,
+//            between the 3rd and the 4th of four counts (his call):
+//            sounds/voice/note/<pc>, WRITTEN, as he fingers it. Not at 1 s:
+//            no room between calls.
 
 import { QUALITY_ORDER, DEG_SEMI, concertPc } from './music.js';
 import { exerciseKeys } from './celllib.js';
@@ -63,7 +65,10 @@ const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
 const CHORD = 0.17, NOTE = 0.4;                  // the chord heard and its degree, struck this hard: ~10 dB under her
 const CHORD_GAP = 0.1;                           // seconds of air before the next chord
 const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
-const WHISPER = 0.55;                            // under her call, 70-80 % of it to his ear (0.75 was as loud)
+// 10 dB under the calls as an ear weighs it (make_voice.py `ear`), half as
+// loud: set by plain level it measured lower and sounded as loud (boss).
+const WHISPER = 0.42;
+const WHISPER_AT = 0.625;                        // of the gap: between the 3rd and the 4th of its four counts
 const voiceUrl = ({ key, quality }, fast) => `sounds/voice/${fast ? 'quick/' : ''}${quality}-${key}.mp3`;
 const noteUrl = pc => `sounds/voice/note/${pc}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
@@ -106,7 +111,7 @@ export async function renderCalls(steps, gap, answer = null) {
   }));
   const hits = [
     ...chords.map((buf, i) => ({ buf, at: i * gap, gain: 1 })),
-    ...whispers.map((buf, i) => ({ buf, at: (i + 0.5) * gap - onset(buf), gain: WHISPER })),
+    ...whispers.map((buf, i) => ({ buf, at: (i + WHISPER_AT) * gap - onset(buf), gain: WHISPER })),
     ...steps.map((_, i) => ({ buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE })),
     ...kitHits((steps.length * gap) / BEAT).map(h => ({ ...h, buf: kit[h.name] })),
   ];
