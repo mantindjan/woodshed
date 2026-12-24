@@ -1,0 +1,3 @@
+The chord names in this folder (*.mp3) are a computer voice, no real person's
+recording: made for Woodshed with Kokoro-82M (hexgrad, Apache License 2.0,
+https://huggingface.co/hexgrad/Kokoro-82M), a blend of two of its voices.

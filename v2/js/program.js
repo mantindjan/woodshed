@@ -85,11 +85,14 @@ export function saveProgram(items) {
 // The id results are kept under: the library exercise's, else the item's.
 export const logKey = it => it.ex || it.id;
 
-export async function logResult(item, { pass, bpm, secs, note, keys }) {
+// `gap`: Visualization's seconds between calls (its speed), as `bpm` is a
+// tempo's; kept for later, shown nowhere yet.
+export async function logResult(item, { pass, bpm, secs, note, keys, gap }) {
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (note) e.note = note;
+  if (gap) e.gap = gap;
   await addEvent(e);
   return e;
 }
@@ -100,11 +103,12 @@ export const MIN_RUN_S = 5;
 // `heard`: an electric horn's notes, raw: [{key, bpm, sounding (written →
 // concert), notes: [[midi, ms since Start], …]}]. The read is worked out from
 // them (read.js), not kept.
-export async function logRun(item, { round, bpm, secs, keys, answers, heard }) {
+export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap }) {
   const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
   if (answers?.length) e.answers = answers;
+  if (gap) e.gap = gap;
   if (heard?.length) e.heard = heard.map(({ key, bpm: at, sounding, notes }) => ({ key, bpm: at, sounding, notes }));
   await addEvent(e);
   return e;

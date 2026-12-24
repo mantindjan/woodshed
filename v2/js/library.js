@@ -5,6 +5,7 @@
 // always the same exercise.
 //   degrees    deg:<level id>                  the 39 levels (v1's levels.js), fixed
 //   which      which:chord:<quality | all>      the degree asked, among 3 5 7; fixed
+//   visual     visual:<quality | all>          chords called out loud (calls.js); fixed
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
@@ -47,6 +48,7 @@ const AP_TYPES = [
 export const SETS = [
   { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note, or tap it on the horn. Then the answer.' },
   { id: 'which', name: 'Which degree', what: 'A note on a chord: is it the 3, the 5 or the 7?' },
+  { id: 'visual', name: 'Visualization', what: 'A voice calls the chord on the 1. See its degrees in your head.' },
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
@@ -105,6 +107,7 @@ const ARP_NAME = { maj7: 'Major 7', 7: 'Dominant 7', m7: 'Minor 7', m7b5: 'Half-
 const BUILTIN = [
   ...LEVELS.map(l => `deg:${l.id}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `which:chord:${q}`),
+  ...[...QUALITY_ORDER, 'all'].map(q => `visual:${q}`),
   'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
   'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
@@ -138,6 +141,8 @@ export function exerciseOf(id) {
     const cells = (b === 'all' ? QUALITY_ORDER : [b]).flatMap(quality => NAMED.map(degree => ({ quality, degree })));
     return { id, set, builtin, asks: 'degree', level: { cells }, title: `${b === 'all' ? 'All four' : QUALITY_NAME[b]} · which degree`, sub: '', group: `Chord tones · ${NAMED.join(' ')}`, advance: 'quiz' };
   }
+  if (set === 'visual' && builtin)
+    return { id, set, builtin, qualities: a === 'all' ? QUALITY_ORDER : [a], title: `${a === 'all' ? 'All four' : QUALITY_NAME[a]} · visualization`, sub: '', group: 'Chords called out', advance: 'calls' };
   if (set === 'scales' && SCALE_MENU[a] && SCALE_PATTERNS[b] && patternFits(a, b))
     return { id, set, builtin, scale: a, pattern: b, title: `${SCALE_MENU[a].name} · ${SCALE_PATTERNS[b].name.toLowerCase()}`, sub: '', group: SCALE_MENU[a].name, advance: 'tap' };
   if (set === 'arpeggios' && ARP_QUALITIES.includes(a) && ARP_PATTERNS[b])
@@ -217,6 +222,7 @@ export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toStr
 //   tap  (scales, arpeggios): one key per step, "Next key ›" moves on.
 //   bar  (approach, cells): a new step every bar on the click.
 //   quiz (degrees, which): no cue here — questions and answers, quiz.js.
+//   calls (visual): no cue here either — the chord being called, calls.js.
 // The cue of a program item of kind drone/sequence (or a Tools item):
 // an exercise-like object for cueSteps / cueHTML / droneOf.
 //   drone     one key, held: no stepping
@@ -235,9 +241,11 @@ export function cueSteps(ex, path, prevLast = null, keys = null) {
   return exerciseKeys(path, prevLast).filter(k => !among || among.includes(k)).map(key => ({ key }));
 }
 // Whether an exercise (or a drone sequence) goes along a key path, so its
-// keys can be picked: Degrees draws its own roots, a drone holds one.
+// keys can be picked: Degrees draws its own roots, a drone holds one,
+// Visualization always calls all 12.
 export const isQuiz = ex => ex?.advance === 'quiz';
-export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex);
+export const isCalls = ex => ex?.advance === 'calls';
+export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex) && !isCalls(ex);
 
 // What Hint spells on the horn: [{semis (from the root), degree}], the
 // chord's 1 3 5 7, or every note of a scale — degree null for those that

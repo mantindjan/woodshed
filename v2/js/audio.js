@@ -308,6 +308,53 @@ function playBuffer(buf, when) {
   track(src, g);
 }
 
+// --- A loop rendered whole (calls.js, Visualization).
+// A sound file, decoded once and kept; one that failed is tried again.
+const clips = new Map();                 // url → Promise<AudioBuffer>
+export function loadClip(url) {
+  if (!clips.has(url)) {
+    const clip = fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
+      .then(data => ctx.decodeAudioData(data));
+    clip.catch(() => clips.delete(url));
+    clips.set(url, clip);
+  }
+  return clips.get(url);
+}
+// `seconds` of loop out of `hits` [{buf, at (s), gain}]. What starts
+// before 0 or rings past the end is carried round to the other side, so the
+// loop has no seam.
+// Mono at 24 kHz (the voice's own rate): ten minutes is 55 MB, not 200.
+const LOOP_RATE = 24000;
+export function renderLoop(seconds, hits) {
+  const off = new OfflineAudioContext(1, Math.round(seconds * LOOP_RATE), LOOP_RATE);
+  for (const h of hits) {
+    const at = ((h.at % seconds) + seconds) % seconds, over = at + h.buf.duration - seconds;
+    const put = (when, from) => {
+      const src = off.createBufferSource(), g = off.createGain();
+      src.buffer = h.buf;
+      g.gain.value = h.gain;
+      src.connect(g); g.connect(off.destination);
+      src.start(when, from);
+    };
+    put(at, 0);
+    if (over > 0) put(0, h.buf.duration - over);
+  }
+  return off.startRendering();
+}
+// Loop it from `from` seconds in, heard at audio time `when` (or now, if
+// that's gone by). Returns the audio time it does start at.
+export function playLoop(buf, when, from) {
+  const t = Math.max(when, ctx.currentTime + 0.02);
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buf;
+  src.loop = true;
+  src.connect(g);
+  g.connect(ctx.destination);
+  src.start(t, from);
+  track(src, g);
+  return t;
+}
+
 // Listen (scales.js): a run's line on the Rhodes, one note every `step`
 // seconds (MIDI numbers, concert), each held 0.9 of its slot. Rendered
 // once — Promise<AudioBuffer> for playLine — and replayed on every loop

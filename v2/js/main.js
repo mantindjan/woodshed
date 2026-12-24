@@ -22,16 +22,18 @@ import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTime
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
+import { GAPS, DEFAULT_GAP, beatOf, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
+import { chordHTML } from './notation.js';
 import { NOTES, concertPc, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, droneOf, itemCue, hasKeys, isQuiz, isCalls,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { mountHorn } from './horn/horn.js';
@@ -85,8 +87,9 @@ function libItemFor(id) {
 // The cue of an item: a library exercise's, a drone/sequence item's, or none.
 const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
 
-// Whether an item runs on the click: a quiz (Degrees) has its own clock.
-const clicks = it => !!it?.click && !isQuiz(cueOf(it));
+// Whether an item runs on the click: a quiz (Degrees) has its own clock,
+// Visualization its own beat.
+const clicks = it => !!it?.click && !isQuiz(cueOf(it)) && !isCalls(cueOf(it));
 
 // --- Saving: here, then a sync a moment later (edits come in bursts).
 let syncSoon = null;
@@ -213,21 +216,23 @@ function renderItem() {
   $('#itEdit').hidden = !!it.tool;
   $('#itTitle').textContent = it.title;
   $('#itNotes').textContent = it.notes;
-  const click = clicks(it), quiz = isQuiz(ex);
+  const click = clicks(it), quiz = isQuiz(ex), calls = isCalls(ex);
   $('#item').classList.toggle('quiz', quiz);
   $('#item').classList.toggle('naming', asksDegree(ex));
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#tempo').hidden = !click;
-  $('#noClick').hidden = click || quiz;
-  $('#beats').hidden = !click;
+  $('#noClick').hidden = click || quiz || calls;
+  $('#gapPick').hidden = !calls;
+  $('#beats').hidden = !click && !calls;
   $('#beats').innerHTML = '<i></i>'.repeat(it.bpb || 4);
   $('#bpbSel').hidden = it.kind !== 'metronome';
   $('#bpbSel').value = it.bpb || 4;
-  $('#bigClock').hidden = click || quiz;
+  $('#bigClock').hidden = click || quiz || calls;
   $('#clock').hidden = $('#bigClock').hidden === false;
   // Under the cue: what this kind lets him change.
   const own = it.kind === 'drone' || it.kind === 'sequence';
-  $('#pathSel').hidden = $('#keysBtn').hidden = !hasKeys(ex);
+  $('#keysBtn').hidden = !hasKeys(ex);
+  $('#pathSel').hidden = !hasKeys(ex) && !calls;
   $('#pathSel').value = it.path || DEFAULT_PATH;
   $('#keysBtn').textContent = keysLabel(it.keys);
   $('#keySel').hidden = it.kind !== 'drone';
@@ -306,7 +311,7 @@ function goingRound(it) {
   return normKeys(onlyLeft && s?.left.length ? s.left : it.keys);
 }
 function ensureCue(it, ex) {
-  if (!ex || isQuiz(ex)) { cue = null; return; }
+  if (!ex || isQuiz(ex) || isCalls(ex)) { cue = null; return; }
   const keys = goingRound(it);
   const path = it.path || DEFAULT_PATH;
   const key = `${logKey(it)}|${path}|${normKeys(it.keys)}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
@@ -337,6 +342,7 @@ function aimCue(key) {
 }
 function drawCue() {
   if (isQuiz(cueOf(current()))) return drawQuiz();
+  if (isCalls(cueOf(current()))) return drawCalls();
   $('#cue').hidden = !cue;
   $('#itOpts').hidden = !cue && current()?.kind !== 'metronome';
   $('#itStage').classList.toggle('has-cue', !!cue);
@@ -598,6 +604,45 @@ $('#qsKeys').addEventListener('click', e => {
 });
 $('#statsDlg').addEventListener('click', e => { if (e.target === $('#statsDlg')) $('#statsDlg').close(); });   // a tap beside it
 $('#statsDlg').addEventListener('close', () => { if (statsPaused && run?.paused) resumeRun(); statsPaused = false; });
+// --- Visualization (calls.js): the voice calls a chord every `callGap`
+// seconds, its symbol on the stage for a glance; he sees the degrees in his
+// head. The gap is picked where the others have their tempo.
+const GAP_KEY = 'woodshed.v2.callGap';            // this device
+let callGap = GAPS.includes(Number(ls(GAP_KEY))) ? Number(ls(GAP_KEY)) : DEFAULT_GAP;
+$('#gapKeys').innerHTML = GAPS.map(g => `<button data-gap="${g}" aria-label="${g} seconds">${g}</button>`).join('');
+function drawGap() {
+  $$('#gapKeys button').forEach(b => { const on = Number(b.dataset.gap) === callGap; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#gapBpm').textContent = `beat at ${beatOf(callGap).bpm}`;
+}
+drawGap();
+$('#gapKeys').addEventListener('click', e => {
+  const g = Number(e.target.closest('[data-gap]')?.dataset.gap);
+  if (!g || g === callGap) return;
+  callGap = g;
+  ls(GAP_KEY, String(g));
+  drawGap();
+  if (run?.calls && !run.paused) run.calls.retime();   // paused: ▶ Go on picks it up
+});
+let callsNote = '';                               // why the last Start didn't: the voice wasn't there
+function drawCalls() {
+  for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
+  drawBoard();
+  $('#itOpts').hidden = $('#cue').hidden = false;
+  $('#itStage').classList.add('has-cue');
+  const step = run?.call;
+  $('#cue').innerHTML = step ? `<div class="cue-big">${chordHTML(step.key, step.quality)}</div>`
+    : `<div class="q-idle">${run && !run.paused ? 'Getting the calls ready…' : callsNote || 'She calls a chord on the 1. See its degrees in your head.'}</div>`;
+}
+function playCalls() {
+  callsNote = '';
+  run.call = null;
+  run.calls = startCalls(callSteps(cueOf(run.it).qualities, run.it.path || DEFAULT_PATH), {
+    gap: () => callGap,
+    show: step => { if (run) { run.call = step; drawCalls(); } },
+    beat: b => $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b)),
+    failed: () => { callsNote = 'The voice didn\'t load. Try again with a signal.'; stopRun(); } });
+}
+
 // An electric horn's note (horn/horn.js). In Degrees, an answer, as a tap on
 // it is ("Which degree" asks for a number, not a note: nothing to hear). On
 // a scale or an arpeggio it's kept, for the read once he stops.
@@ -684,7 +729,13 @@ function changeItem(change) {
   if (tab === 'program') renderList();
   applyDrone();
 }
-$('#pathSel').addEventListener('change', e => changeItem({ path: e.target.value }));
+$('#pathSel').addEventListener('change', e => {
+  changeItem({ path: e.target.value });
+  if (!run?.calls) return;                        // the calls follow the new path at once
+  run.calls.stop();
+  playCalls();
+  if (run.paused) run.calls.pause();
+});
 $('#droneSel').addEventListener('change', e => changeItem({ drone: e.target.value }));
 $('#keySel').addEventListener('change', e => changeItem({ key: Number(e.target.value) }));
 $('#qualSel').addEventListener('change', e => changeItem({ quality: e.target.value }));
@@ -863,6 +914,7 @@ function startRun() {
       wrong: () => { playBrum(); navigator.vibrate?.(150); },
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
   }
+  if (isCalls(cueOf(it))) { initAudio(); playCalls(); drawCalls(); }
   if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
     showClock();
@@ -912,7 +964,7 @@ function logTime(stopping) {
   run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
   const heard = run.heard.slice(run.heardLogged);
   run.heardLogged = run.heard.length;
-  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard })
+  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap })
     .then(() => { reload(); runSync(); });
 }
 
@@ -923,6 +975,7 @@ function pauseRun() {
   readHeard();
   logTime(false);
   run.quiz?.pause();
+  run.calls?.pause();
   metro.stop();
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -936,6 +989,7 @@ function resumeRun() {
   run.skip = true;
   run.barN = 0;
   run.quiz?.resume();
+  run.calls?.resume();
   drawRead();
   if (clicks(run.it)) metro.start(tempo.get(), run.it.bpb || 4);
   showControls();
@@ -950,11 +1004,13 @@ function stopRun(ended = false) {
   readHeard();
   logTime(true);
   run.quiz?.stop();
+  run.calls?.stop();
   clearInterval(run.tick);
   metro.stop();
   run = null;
   drawRead();
   letSleep();
+  if (isCalls(cueOf(current()))) drawCalls();
   if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
@@ -978,7 +1034,7 @@ async function verdict(pass, keys = judgedKeys()) {
   judging = true;
   if (cue) cue.moved = true;                      // graded: the key on screen stays until moveOn, whatever is left now
   try {
-    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys });
+    await logResult(it, { pass, bpm: clicks(it) ? tempo.get() : null, secs: elapsed(), note: $('#note').value.trim(), keys, gap: isCalls(cueOf(it)) && callGap });
     $('#note').value = '';
     await reload();
     if (current() === it) moveOn(it, keys);
@@ -1203,7 +1259,7 @@ function edShow() {
   $('#edSeqRow').hidden = k !== 'sequence';
   $('#edQualRow').hidden = ed.drone === 'root';
   $('#edLibRow').hidden = isLibItem || k !== 'library' || !!editing;
-  $('#edGoalRow').hidden = k === 'free' || isQuiz(exerciseOf(isLibItem ? editing.id : k === 'library' ? ed.ex : null));   // no tempo in a quiz
+  $('#edGoalRow').hidden = k === 'free' || [isQuiz, isCalls].some(is => is(exerciseOf(isLibItem ? editing.id : k === 'library' ? ed.ex : null)));   // no tempo in those
   const cellEx = isLibItem && exerciseOf(editing.id)?.set === 'cells';
   $('#edTitle').disabled = isLibItem ? !cellEx : k === 'library';
   $('#edCell').hidden = !cellEx;
