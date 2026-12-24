@@ -3,13 +3,15 @@
 // round and round; he sees its degrees in his head. Nothing to answer.
 //
 // He picks the GAP, the seconds between calls, not a tempo; the beat is
-// worked out from it (beatOf), so a call always falls on the 1 of a bar.
+// worked out from it: every gap is a whole number of kick-and-hat pairs at
+// 120, so a call always falls on a kick (the 1; at 1 s, the 1 and the 3).
 //
 // The whole loop is rendered on Start, then played as one buffer (boss:
 // "pre-generated"): nothing is left to schedule while it runs, so nothing
 // can stutter.
 //
-// The voice: sounds/voice/<quality>-<written root>.mp3, one file per chord
+// The voice: sounds/voice/<quality>-<written root>.mp3, and voice/quick/ the
+// same said quickly, for a call every second. One file per chord
 // NAME AS HE READS IT (written pitch, spelt as on screen: music.js NOTES).
 // No chord is heard, so his sax's transposition doesn't matter here.
 
@@ -17,19 +19,11 @@ import { QUALITY_ORDER } from './music.js';
 import { exerciseKeys } from './celllib.js';
 import { loadClip, renderLoop, playLoop, audioTimeAt, stopAll } from './audio.js';
 
-export const GAPS = [2, 4, 8, 10, 12];           // seconds between calls (his choices)
+export const GAPS = [1, 2, 4, 8];                // seconds between calls (his choices)
 export const DEFAULT_GAP = 4;
 export const BEATS = 4;                          // a bar
-const SLOWEST = 80;                              // bpm: under this the beat stops pulling
-
-// The beat under a gap: the fewest bars of 4/4 (1, 2 or 4) that fill it at
-// SLOWEST or faster. 2 s: a bar at 120; 4 and 8 s: 2 and 4 bars at 120;
-// 10 s: 4 bars at 96; 12 s: 4 bars at 80.
-export function beatOf(gap) {
-  const bpm = bars => (bars * BEATS * 60) / gap;
-  const bars = [1, 2, 4].find(n => bpm(n) >= SLOWEST) || 4;
-  return { bars, bpm: bpm(bars), beats: bars * BEATS };
-}
+export const BEAT = 0.5;                         // seconds: 120 bpm
+const QUICK_GAP = 1;                             // her usual call lasts up to 1.6 s: here the quick one
 
 // One loop's chords, [{key, quality}]. One quality: once along the key path.
 // All four mixed: four times, each key with a different quality each time
@@ -54,9 +48,10 @@ function shuffled(list) {
 }
 
 // The levels: the voice in front, the beat well under it (set by measuring;
-// his to retune by ear).
-const VOICE = 1, KICK = 0.16, HAT = 0.12;
-const voiceUrl = ({ key, quality }) => `sounds/voice/${quality}-${key}.mp3`;
+// his to retune by ear). VOICE under 1: the note is the loudest part of a call
+// and lands on the kick; at 1 the two clipped.
+const VOICE = 0.8, KICK = 0.13, HAT = 0.1;
+const voiceUrl = ({ key, quality }, gap) => `sounds/voice/${gap <= QUICK_GAP ? 'quick/' : ''}${quality}-${key}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
 
 // Where a clip's sound begins, seconds: an MP3 decodes with some silence in
@@ -75,15 +70,15 @@ function driven(buf) {
 }
 
 export async function renderCalls(steps, gap) {
-  const { beats } = beatOf(gap), beat = gap / beats;
+  const beats = gap / BEAT;
   // The beat is a nicety: a browser that can't read its files (older iPads,
   // Ogg) still gets the voice.
   const [kick, hat] = await Promise.all(['kick', 'hatfoot'].map(n => loadClip(kitUrl(n)).catch(() => null)))
     .then(([k, h]) => [k && driven(k), h]);
-  const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s))));
+  const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, gap))));
   const hits = steps.flatMap((_, i) => [
     { buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE },
-    ...Array.from({ length: beats }, (_, b) => ({ buf: b % 2 ? hat : kick, at: i * gap + b * beat, gain: b % 2 ? HAT : KICK })),
+    ...Array.from({ length: beats }, (_, b) => ({ buf: b % 2 ? hat : kick, at: i * gap + b * BEAT, gain: b % 2 ? HAT : KICK })),
   ]);
   return renderLoop(steps.length * gap, hits.filter(h => h.buf));
 }
@@ -102,13 +97,13 @@ export function startCalls(steps, { gap, show, beat, failed }) {
     let buf;
     try { buf = await loop.buf; } catch { loop = null; if (mine === turn) failed(); return; }
     if (mine !== turn) return;                   // paused, stopped or changed meanwhile
-    const { beats } = beatOf(g), from = i * g;
+    const beats = g / BEAT, from = i * g;
     const began = playLoop(buf, audioTimeAt(performance.now() + LEAD_MS), from);
     let last = -1;
     // The screen follows the sound's own clock, so they can't drift apart.
     timer = setInterval(() => {
       const at = audioTimeAt(performance.now()) - began;
-      const n = Math.floor(((from + at) * beats) / g + 1e-6);
+      const n = Math.floor((from + at) / BEAT + 1e-6);
       if (at < 0 || n === last) return;
       last = n;
       const now = Math.floor(n / beats) % steps.length;

@@ -22,7 +22,7 @@ import { playPing, playBrum, playChord, playPreview, initAudio, click, audioTime
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
-import { GAPS, DEFAULT_GAP, beatOf, callSteps, startCalls } from './calls.js';
+import { GAPS, DEFAULT_GAP, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
@@ -609,10 +609,9 @@ $('#statsDlg').addEventListener('close', () => { if (statsPaused && run?.paused)
 // head. The gap is picked where the others have their tempo.
 const GAP_KEY = 'woodshed.v2.callGap';            // this device
 let callGap = GAPS.includes(Number(ls(GAP_KEY))) ? Number(ls(GAP_KEY)) : DEFAULT_GAP;
-$('#gapKeys').innerHTML = GAPS.map(g => `<button data-gap="${g}" aria-label="${g} seconds">${g}</button>`).join('');
+$('#gapKeys').innerHTML = GAPS.map(g => `<button data-gap="${g}" aria-label="${g} second${g > 1 ? 's' : ''}">${g}</button>`).join('');
 function drawGap() {
   $$('#gapKeys button').forEach(b => { const on = Number(b.dataset.gap) === callGap; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  $('#gapBpm').textContent = `beat at ${beatOf(callGap).bpm}`;
 }
 drawGap();
 $('#gapKeys').addEventListener('click', e => {

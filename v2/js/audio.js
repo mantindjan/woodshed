@@ -323,7 +323,7 @@ export function loadClip(url) {
 // `seconds` of loop out of `hits` [{buf, at (s), gain}]. What starts
 // before 0 or rings past the end is carried round to the other side, so the
 // loop has no seam.
-// Mono at 24 kHz (the voice's own rate): ten minutes is 55 MB, not 200.
+// Mono at 24 kHz (the voice's own rate): six minutes is 37 MB, not 140.
 const LOOP_RATE = 24000;
 export function renderLoop(seconds, hits) {
   const off = new OfflineAudioContext(1, Math.round(seconds * LOOP_RATE), LOOP_RATE);

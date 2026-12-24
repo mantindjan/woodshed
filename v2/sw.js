@@ -33,6 +33,14 @@ const ASSETS = [
   'sounds/voice/m7-6.mp3', 'sounds/voice/m7-7.mp3', 'sounds/voice/m7-8.mp3', 'sounds/voice/m7-9.mp3', 'sounds/voice/m7-10.mp3', 'sounds/voice/m7-11.mp3',
   'sounds/voice/m7b5-0.mp3', 'sounds/voice/m7b5-1.mp3', 'sounds/voice/m7b5-2.mp3', 'sounds/voice/m7b5-3.mp3', 'sounds/voice/m7b5-4.mp3', 'sounds/voice/m7b5-5.mp3',
   'sounds/voice/m7b5-6.mp3', 'sounds/voice/m7b5-7.mp3', 'sounds/voice/m7b5-8.mp3', 'sounds/voice/m7b5-9.mp3', 'sounds/voice/m7b5-10.mp3', 'sounds/voice/m7b5-11.mp3',
+  'sounds/voice/quick/maj7-0.mp3', 'sounds/voice/quick/maj7-1.mp3', 'sounds/voice/quick/maj7-2.mp3', 'sounds/voice/quick/maj7-3.mp3', 'sounds/voice/quick/maj7-4.mp3', 'sounds/voice/quick/maj7-5.mp3',
+  'sounds/voice/quick/maj7-6.mp3', 'sounds/voice/quick/maj7-7.mp3', 'sounds/voice/quick/maj7-8.mp3', 'sounds/voice/quick/maj7-9.mp3', 'sounds/voice/quick/maj7-10.mp3', 'sounds/voice/quick/maj7-11.mp3',
+  'sounds/voice/quick/7-0.mp3', 'sounds/voice/quick/7-1.mp3', 'sounds/voice/quick/7-2.mp3', 'sounds/voice/quick/7-3.mp3', 'sounds/voice/quick/7-4.mp3', 'sounds/voice/quick/7-5.mp3',
+  'sounds/voice/quick/7-6.mp3', 'sounds/voice/quick/7-7.mp3', 'sounds/voice/quick/7-8.mp3', 'sounds/voice/quick/7-9.mp3', 'sounds/voice/quick/7-10.mp3', 'sounds/voice/quick/7-11.mp3',
+  'sounds/voice/quick/m7-0.mp3', 'sounds/voice/quick/m7-1.mp3', 'sounds/voice/quick/m7-2.mp3', 'sounds/voice/quick/m7-3.mp3', 'sounds/voice/quick/m7-4.mp3', 'sounds/voice/quick/m7-5.mp3',
+  'sounds/voice/quick/m7-6.mp3', 'sounds/voice/quick/m7-7.mp3', 'sounds/voice/quick/m7-8.mp3', 'sounds/voice/quick/m7-9.mp3', 'sounds/voice/quick/m7-10.mp3', 'sounds/voice/quick/m7-11.mp3',
+  'sounds/voice/quick/m7b5-0.mp3', 'sounds/voice/quick/m7b5-1.mp3', 'sounds/voice/quick/m7b5-2.mp3', 'sounds/voice/quick/m7b5-3.mp3', 'sounds/voice/quick/m7b5-4.mp3', 'sounds/voice/quick/m7b5-5.mp3',
+  'sounds/voice/quick/m7b5-6.mp3', 'sounds/voice/quick/m7b5-7.mp3', 'sounds/voice/quick/m7b5-8.mp3', 'sounds/voice/quick/m7b5-9.mp3', 'sounds/voice/quick/m7b5-10.mp3', 'sounds/voice/quick/m7b5-11.mp3',
 ];
 
 self.addEventListener('install', e => {
