@@ -1,10 +1,10 @@
 // Woodshed v2 — Visualization (docs/v2.md "Visualization"; boss,
-// 2026-12-24): a voice calls a chord on the 1, over a plain two-sound beat,
+// 2026-12-24): a voice calls a chord on the 1, over a light jazz beat,
 // round and round; he sees its degrees in his head. Nothing to answer.
 //
 // He picks the GAP, the seconds between calls, not a tempo; the beat is
-// worked out from it: every gap is a whole number of kick-and-hat pairs at
-// 120, so a call always falls on a kick (the 1; at 1 s, the 1 and the 3).
+// worked out from it: every gap is half a bar of 4/4 at 120 or whole bars, so
+// a call always falls on the 1 (at 1 s, on the 1 and the 3).
 //
 // The whole loop is rendered on Start, then played as one buffer (boss:
 // "pre-generated"): nothing is left to schedule while it runs, so nothing
@@ -17,7 +17,7 @@
 
 import { QUALITY_ORDER } from './music.js';
 import { exerciseKeys } from './celllib.js';
-import { loadClip, renderLoop, playLoop, audioTimeAt, stopAll } from './audio.js';
+import { loadClip, renderLoop, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
 
 export const GAPS = [1, 2, 4, 8];                // seconds between calls (his choices)
 export const DEFAULT_GAP = 4;
@@ -49,8 +49,9 @@ function shuffled(list) {
 
 // The levels: the voice in front, the beat well under it (set by measuring;
 // his to retune by ear). VOICE under 1: the note is the loudest part of a call
-// and lands on the kick; at 1 the two clipped.
-const VOICE = 0.8, KICK = 0.13, HAT = 0.1;
+// and lands on a beat; at 1 the two clipped.
+const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
+const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
 const voiceUrl = ({ key, quality }, gap) => `sounds/voice/${gap <= QUICK_GAP ? 'quick/' : ''}${quality}-${key}.mp3`;
 const kitUrl = name => `sounds/kit/${name}.ogg`;
 
@@ -61,25 +62,32 @@ function onset(buf) {
   return Math.max(0, i) / buf.sampleRate;
 }
 
-// The kick, overdriven: a phone speaker can't play its fundamental, the
-// overtones it can (the bass bus's trick, audio.js).
-function driven(buf) {
-  const out = new AudioBuffer({ length: buf.length, sampleRate: buf.sampleRate });
-  out.copyToChannel(buf.getChannelData(0).map(x => Math.tanh(4 * x)), 0);
-  return out;
+// The beat: a light jazz kit, a ride with a little life in it, a muted kick
+// on the 1, a soft snare on the 3 (boss: kick and hi-hat alone were "too
+// heavy"). The swung "and" and the small slips in time and touch are v1's
+// (band.js), dealt afresh each time the loop is rendered.
+// → [{name, at (s), gain}]
+export function kitHits(beats) {
+  const near = (x, by) => x * (1 + (Math.random() * 2 - 1) * by), hits = [];
+  const hit = (name, beat, gain) => hits.push({ name, at: beat * BEAT + (Math.random() * 2 - 1) * SLIP_S, gain: near(gain, 0.15) });
+  for (let b = 0; b < beats; b++) {
+    hit('ride', b, RIDE);
+    if (b % 2 && Math.random() < SKIP) hit('ride', b + swingAt(60 / BEAT), RIDE * 0.6);   // now and then, into the 1 or the 3
+    if (b % BEATS === 0) hit('kick', b, KICK);
+    if (b % BEATS === 2) hit('snare', b, SNARE);
+  }
+  return hits;
 }
 
 export async function renderCalls(steps, gap) {
-  const beats = gap / BEAT;
   // The beat is a nicety: a browser that can't read its files (older iPads,
   // Ogg) still gets the voice.
-  const [kick, hat] = await Promise.all(['kick', 'hatfoot'].map(n => loadClip(kitUrl(n)).catch(() => null)))
-    .then(([k, h]) => [k && driven(k), h]);
+  const kit = Object.fromEntries(await Promise.all(['ride', 'kick', 'snare'].map(async n => [n, await loadClip(kitUrl(n)).catch(() => null)])));
   const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, gap))));
-  const hits = steps.flatMap((_, i) => [
-    { buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE },
-    ...Array.from({ length: beats }, (_, b) => ({ buf: b % 2 ? hat : kick, at: i * gap + b * BEAT, gain: b % 2 ? HAT : KICK })),
-  ]);
+  const hits = [
+    ...steps.map((_, i) => ({ buf: voices[i], at: i * gap - onset(voices[i]), gain: VOICE })),
+    ...kitHits((steps.length * gap) / BEAT).map(h => ({ ...h, buf: kit[h.name] })),
+  ];
   return renderLoop(steps.length * gap, hits.filter(h => h.buf));
 }
 

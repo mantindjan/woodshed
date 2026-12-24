@@ -309,37 +309,36 @@ function playBuffer(buf, when) {
 }
 
 // --- A loop rendered whole (calls.js, Visualization).
-// A sound file, decoded once and kept; one that failed is tried again.
+// Mono at 24 kHz (the voice's own rate): six minutes is 37 MB, not 140.
+const LOOP_RATE = 24000;
+// A sound file, decoded once (at the loop's rate) and kept; one that failed
+// is tried again.
 const clips = new Map();                 // url → Promise<AudioBuffer>
 export function loadClip(url) {
   if (!clips.has(url)) {
     const clip = fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
-      .then(data => ctx.decodeAudioData(data));
+      .then(data => new OfflineAudioContext(1, 1, LOOP_RATE).decodeAudioData(data));
     clip.catch(() => clips.delete(url));
     clips.set(url, clip);
   }
   return clips.get(url);
 }
-// `seconds` of loop out of `hits` [{buf, at (s), gain}]. What starts
-// before 0 or rings past the end is carried round to the other side, so the
-// loop has no seam.
-// Mono at 24 kHz (the voice's own rate): six minutes is 37 MB, not 140.
-const LOOP_RATE = 24000;
+// `seconds` of loop out of `hits` [{buf (from loadClip), at (s), gain}]. What
+// starts before 0 or rings past the end is carried round to the other side, so
+// the loop has no seam.
+// Added up here, not by an OfflineAudioContext: that one drags every sound
+// through the whole render, and the longest loop took 12–22 s to build.
 export function renderLoop(seconds, hits) {
-  const off = new OfflineAudioContext(1, Math.round(seconds * LOOP_RATE), LOOP_RATE);
-  for (const h of hits) {
-    const at = ((h.at % seconds) + seconds) % seconds, over = at + h.buf.duration - seconds;
-    const put = (when, from) => {
-      const src = off.createBufferSource(), g = off.createGain();
-      src.buffer = h.buf;
-      g.gain.value = h.gain;
-      src.connect(g); g.connect(off.destination);
-      src.start(when, from);
-    };
-    put(at, 0);
-    if (over > 0) put(0, h.buf.duration - over);
+  const n = Math.round(seconds * LOOP_RATE), out = new AudioBuffer({ length: n, sampleRate: LOOP_RATE }), mix = out.getChannelData(0);
+  for (const { buf, at, gain } of hits) {
+    const start = Math.round(at * LOOP_RATE), g = gain / buf.numberOfChannels;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      let k = ((start % n) + n) % n;
+      for (let i = 0; i < d.length; i++) { mix[k] += g * d[i]; if (++k === n) k = 0; }
+    }
   }
-  return off.startRendering();
+  return out;
 }
 // Loop it from `from` seconds in, heard at audio time `when` (or now, if
 // that's gone by). Returns the audio time it does start at.
