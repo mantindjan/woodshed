@@ -63,7 +63,9 @@ function shuffled(list) {
 // his to retune by ear). VOICE under 1: the note is the loudest part of a call
 // and lands on a beat; at 1 the two clipped.
 const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
-const CHORD = 0.17, NOTE = 0.4;                  // the chord heard and its degree, struck this hard: ~10 dB under her
+// The chord heard and its degree, struck this hard. The degree rings on under
+// the whisper: at 0.4 it was as loud to the ear and drowned her (boss).
+const CHORD = 0.14, NOTE = 0.24;
 const CHORD_GAP = 0.1;                           // seconds of air before the next chord
 const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
 // 10 dB under the calls as an ear weighs it (make_voice.py `ear`), half as

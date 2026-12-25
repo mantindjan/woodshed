@@ -109,12 +109,13 @@ export const WRITTEN_MIDDLE_C = 72;
 // A note by its place in the chord or scale (boss, 2026-12-24: his names for
 // the keys mustn't name the answers): the 3 of E is three letters up, G♯, not
 // A♭; the 7 of A♭7 is G♭, not F♯. `number`: its degree, 1–13, which gives the
-// letter; the pitch gives the ♯ or ♭. So C♯'s 3 is E♯ and E♭'s ♭9 is F♭. Where
-// that takes a double sharp or flat (♭9 of A♭: B𝄫) the plain name is kept (A):
-// charts write it so, and nobody reads the other at speed.
+// letter; the pitch gives the ♯ or ♭. Only a black key has two names to choose
+// from: a white one is always plain (his convention, 2026-12-25), C♯'s 3 is F,
+// not E♯, A♭−'s is B, not C♭. No double sharps or flats either.
 const LETTERS = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11];
 export function spell(root, semis, number) {
   const i = (LETTERS.indexOf(NOTES[root][0]) + number - 1) % 7, note = pc(root + semis);
+  if (NATURAL.includes(note)) return NOTES[note];
   const off = pc(note - NATURAL[i] + 6) - 6;
   return Math.abs(off) > 1 ? NOTES[note] : LETTERS[i] + ['♭', '', '♯'][off + 1];
 }
