@@ -923,7 +923,9 @@ const metro = createMetronome({
   },
 });
 
-const elapsed = () => (run ? (run.acc + (run.paused ? 0 : performance.now() - run.t0)) / 1000 : lastSecs);
+// By the wall clock (`t0`): performance.now can stand still while the phone
+// sleeps, and a free exercise is timed through that.
+const elapsed = () => (run ? (run.acc + (run.paused ? 0 : Date.now() - run.t0)) / 1000 : lastSecs);
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // The time: in the corner, small — or big on the stage for a free item (no
 // beat to show there). A countdown says what's left; a count-up, how long.
@@ -949,7 +951,7 @@ function startRun() {
   stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
-  run = { t0: performance.now(), acc: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Set(),
+  run = { t0: Date.now(), acc: 0, seen: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Set(),
           began: performance.now(), heard: [], heardLogged: 0 };
   heardRead = null;
   drawRead();
@@ -970,7 +972,12 @@ function startRun() {
   if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
     showClock();
-    if (timerMin && elapsed() >= timerMin * 60) stopRun(true);
+    const secs = elapsed(), end = timerMin * 60;
+    if (!end || secs < end) { run.seen = secs; return; }
+    // Ran out while he was away (no ticks then): the time is the countdown's.
+    // Not when he picks a shorter one than he's already played.
+    if (run.seen < end) { run.acc = end * 1000; run.t0 = Date.now(); }
+    stopRun(true);
   }, 200);
   showControls();
   keepAwake();
@@ -991,10 +998,44 @@ function letSleep() { wake?.release().catch(() => {}); wake = null; }
 // as v1 stops its rounds (drill.js) — the click and drone don't play on
 // unseen, and there's no burst of catch-up beats on return. He carries on
 // with ▶ Go on.
+// A FREE exercise runs on (boss, 2026-12-26): it's only a timer, and he plays
+// along to another app meanwhile. Android may close this one behind his back,
+// so what was played is logged on leaving and the run noted down (AWAY_KEY):
+// back, it's going still, or is started again from the note. Away longer than
+// AWAY_MAX_MS he forgot it: paused at the time he left.
+const AWAY_KEY = 'woodshed.v2.away', AWAY_MAX_MS = 3 * 3600000;
+function leave() {
+  stopListen();
+  if (!run || run.paused) return;
+  if (run.it.kind !== 'free') { pauseRun(); return; }
+  // The time counts as logged only once it's written: on a refresh the page
+  // dies before that, and the minutes would be lost.
+  const { it, round, logged } = run, at = Date.now(), secs = elapsed();
+  const note = done => JSON.stringify({ item: it.id, round, at, secs, logged: done }), first = note(logged);
+  ls(AWAY_KEY, first);
+  logTime(false)?.then(() => { if (ls(AWAY_KEY) === first) ls(AWAY_KEY, note(secs)); });
+}
+function comeBack() {
+  const away = JSON.parse(ls(AWAY_KEY) || 'null');
+  ls(AWAY_KEY, '');
+  if (!away) return;
+  if (!run) {
+    if (!items.some(i => i.id === away.item)) return;
+    open(away.item);
+    startRun();
+    Object.assign(run, { round: away.round, logged: away.logged, acc: away.secs * 1000, t0: away.at, seen: away.secs });
+  }
+  if (!timerMin && Date.now() - away.at > AWAY_MAX_MS) {
+    run.acc = away.secs * 1000;
+    run.t0 = Date.now();
+    pauseRun();
+  }
+}
 // Back in the app: a sync, so what the iPad changed meanwhile shows
 // (an unchanged repo costs one request).
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { stopListen(); if (run && !run.paused) pauseRun(); return; }
+  if (document.hidden) { leave(); return; }
+  comeBack();
   if (run) keepAwake();
   runSync();
 });
@@ -1004,7 +1045,7 @@ document.addEventListener('visibilitychange', () => {
 // then the app closed, the minutes were lost. Degrees only on Stop: its
 // answers are one round. Under MIN_RUN_S it waits for the next Pause or
 // Stop, and a run that short in all is a mis-tap. Synced at once, like v1
-// after every round.
+// after every round. → a promise of the write, when there's something to log.
 function logTime(stopping) {
   const { it, quiz } = run;
   if (it.tool || (quiz && !stopping)) return;
@@ -1016,12 +1057,13 @@ function logTime(stopping) {
   run.keys = new Set();                           // the next stretch's own (the redraw below adds the one on screen)
   const heard = run.heard.slice(run.heardLogged);
   run.heardLogged = run.heard.length;
-  logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, degree: degreeOf(it), answer: run.calls && answered() })
-    .then(() => { reload(); runSync(); });
+  const saved = logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, degree: degreeOf(it), answer: run.calls && answered() });
+  saved.then(() => { reload(); runSync(); });
+  return saved;
 }
 
 function pauseRun() {
-  run.acc += performance.now() - run.t0;
+  run.acc += Date.now() - run.t0;
   run.paused = true;
   if (run.heard.length) run.heard.at(-1).stop = true;   // the next note starts a stretch of its own
   readHeard();
@@ -1036,7 +1078,7 @@ function pauseRun() {
 }
 
 function resumeRun() {
-  run.t0 = performance.now();
+  run.t0 = Date.now();
   run.paused = false;
   run.skip = true;
   run.barN = 0;
@@ -1053,6 +1095,7 @@ function stopRun(ended = false) {
   const secs = elapsed();
   const { it } = run;
   const answers = run.quiz?.answers;
+  ls(AWAY_KEY, '');                               // over, even if it ran out while he was away
   readHeard();
   logTime(true);
   run.quiz?.stop();
@@ -1739,6 +1782,7 @@ $('#syncSave').addEventListener('click', () => {
   if (!items.some(i => i.id === openId)) openId = null;
   await takeJournalFromV1().catch(() => {});   // once per device: the journal v2 kept in v1's database
   await reload();
+  comeBack();                                     // closed by the phone while a free exercise ran
   showSyncStatus();
   requestPersistence();
   runSync();
