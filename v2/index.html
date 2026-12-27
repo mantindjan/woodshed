@@ -203,6 +203,12 @@
   #qTold small { font-size: 12px; color: var(--dim); }
   .q-idle { max-width: 230px; text-align: center; font-size: 14px; color: var(--dim); }
   #qShow { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
+  /* Absolute pitch (pitch.js): the notes not asked for, faint; and the answer
+     for them, a button under his other thumb. */
+  #sax .off { opacity: .28; }
+  #otherNote { order: 1; flex-basis: 100%; min-height: 48px; border: 2px solid var(--brass); border-radius: 12px; font: 700 16px system-ui, sans-serif; color: #fff; background: #1e1e1e; }
+  #otherNote:disabled { opacity: .45; }
+  #otherNote.wrong { --shake: 4px; animation: wobble .5s; background: #b33c3c; border-color: #ff8a8a; opacity: 1; }
   .cuefoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dim); flex: none; }
   .cue-done { font: 800 30px/1.2 system-ui, sans-serif; color: var(--gold); text-align: center; }
   .cue-done small { display: block; font: 400 13px system-ui, sans-serif; color: var(--dim); }
@@ -637,7 +643,7 @@
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><span id="answers" hidden><label title="The chord under her, and the degree over it halfway to the next call"><input type="checkbox" id="ansChord">Chord</label><label title="She whispers the note halfway to the next call (from 2 seconds)"><input type="checkbox" id="ansWhisper">Whisper</label></span><select id="bpbSel" aria-label="Beats a bar"></select><select id="ansSel" hidden aria-label="Time to answer"></select><button id="qShow" hidden>Show</button><span id="cueCount"></span><button id="hintBtn" hidden title="Its notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><span id="answers" hidden><label title="The chord under her, and the degree over it halfway to the next call"><input type="checkbox" id="ansChord">Chord</label><label title="She whispers the note halfway to the next call (from 2 seconds)"><input type="checkbox" id="ansWhisper">Whisper</label></span><select id="bpbSel" aria-label="Beats a bar"></select><select id="ansSel" hidden aria-label="Time to answer"></select><select id="toneSel" hidden aria-label="The sound"></select><button id="qShow" hidden>Show</button><button id="otherNote" hidden>Another note</button><span id="cueCount"></span><button id="hintBtn" hidden title="Its notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <!-- The 12 keys: each one's best pass and when, lit at this tempo; a tap goes to it. -->
       <!-- Visualization's board: its degrees, as the keys are below. -->
       <div class="board" id="degBoard" hidden>

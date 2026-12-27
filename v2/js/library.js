@@ -6,6 +6,7 @@
 //   degrees    deg:<level id>                  the 39 levels (v1's levels.js), fixed
 //   which      which:chord:<quality | all>      the degree asked, among 3 5 7; fixed
 //   visual     visual:<quality | all>          chords called out loud (calls.js); fixed
+//   pitch      pitch:<how many notes, 1–12>    a note heard, named (pitch.js); fixed
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
@@ -30,6 +31,7 @@ import { NOTES, QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, VALID_DEGREES, d
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { NAMED } from './quiz.js';
+import { PITCH_LEVELS, levelNotes } from './pitch.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
 import { normKeys } from './keys.js';
 
@@ -49,6 +51,7 @@ export const SETS = [
   { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note, or tap it on the horn. Then the answer.' },
   { id: 'which', name: 'Which degree', what: 'A note on a chord: is it the 3, the 5 or the 7?' },
   { id: 'visual', name: 'Visualization', what: 'A voice calls the chord on the 1. See its degrees in your head.' },
+  { id: 'pitch', name: 'Absolute pitch', what: 'A note sounds: which one is it, on your sax? One more note at a time.' },
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
@@ -110,6 +113,7 @@ const BUILTIN = [
   ...LEVELS.map(l => `deg:${l.id}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `which:chord:${q}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `visual:${q}`),
+  ...PITCH_LEVELS.map(n => `pitch:${n}`),
   'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
   'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
@@ -142,6 +146,11 @@ export function exerciseOf(id) {
   if (set === 'which' && builtin) {
     const cells = (b === 'all' ? QUALITY_ORDER : [b]).flatMap(quality => NAMED.map(degree => ({ quality, degree })));
     return { id, set, builtin, asks: 'degree', level: { cells }, title: `${b === 'all' ? 'All four' : QUALITY_NAME[b]} · which degree`, sub: '', group: `Chord tones · ${NAMED.join(' ')}`, advance: 'quiz' };
+  }
+  if (set === 'pitch' && builtin) {
+    const notes = levelNotes(Number(a));
+    return { id, set, builtin, asks: 'pitch', level: { cells: [] }, notes, title: `Absolute pitch · ${notes.length} note${notes.length > 1 ? 's' : ''}`,
+             sub: notes.length === 12 ? 'All of them' : notes.map(k => NOTES[k]).join(' '), group: 'One more note at a time', advance: 'quiz' };
   }
   if (set === 'visual' && builtin) {
     const qualities = a === 'all' ? QUALITY_ORDER : [a];
@@ -226,7 +235,7 @@ export const newCellId = () => `c${Date.now().toString(36)}${Math.random().toStr
 // `cueSteps` gives one pass, `cueHTML` one step.
 //   tap  (scales, arpeggios): one key per step, "Next key ›" moves on.
 //   bar  (approach, cells): a new step every bar on the click.
-//   quiz (degrees, which): no cue here — questions and answers, quiz.js.
+//   quiz (degrees, which, pitch): no cue here — questions and answers, quiz.js.
 //   calls (visual): no cue here either — the chord being called, calls.js.
 // The cue of a program item of kind drone/sequence (or a Tools item):
 // an exercise-like object for cueSteps / cueHTML / droneOf.
@@ -249,6 +258,8 @@ export function cueSteps(ex, path, prevLast = null, keys = null) {
 // keys can be picked: Degrees draws its own roots, a drone holds one,
 // Visualization always calls all 12.
 export const isQuiz = ex => ex?.advance === 'quiz';
+// A quiz too, its question a sound (pitch.js).
+export const isPitch = ex => ex?.asks === 'pitch';
 export const isCalls = ex => ex?.advance === 'calls';
 export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex) && !isCalls(ex);
 

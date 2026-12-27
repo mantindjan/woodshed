@@ -1,6 +1,8 @@
 The bass and drum samples in this folder (bass/*.ogg, kit/*.ogg) are taken
 from FluidR3Mono_GM.sf3 (the "Acoustic Bass" preset and the "Jazz" drum kit),
 as distributed with MuseScore 2.1.
+The tenor sax (sax/*.mp3) is FluidR3 GM's "Tenor Sax", from the per-note
+files of github.com/gleitz/midi-js-soundfonts, cut to 1.3 s and levelled.
 
 FluidR3Mono_GM.sf3 — Current version: 2.312 5th December 2016
 Original Stereo version by Frank Wen Copyright © 2000-2002

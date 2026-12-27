@@ -122,10 +122,18 @@ export function newDeck(cells, past = [], { naming = false } = {}) {
   const mixed = !naming && new Set(cells.map(c => c.degree)).size > 1;
   const all = cells.flatMap(c => [...Array(12).keys()].map(root =>
     ({ root, quality: c.quality, degree: c.degree, target: pc(root + DEG_SEMI[c.quality][c.degree]), id: cardId(root, c.quality, c.degree) })));
+  // Never the same question twice running, nor in a mixed level the same
+  // degree (v1: switching is the skill).
+  return deckOf(all, past.filter(a => a.ok !== null).map(a => [cardId(a.rootWritten, a.quality, a.degree), a.ok]),
+                (c, prev) => c.id !== prev.id && !(mixed && c.degree === prev.degree));
+}
+// The deck itself, of any cards ({id}): `past` [[id, ok], …]; `follows(c,
+// prev)`: whether c may come right after prev. (Absolute pitch has its own cards: pitch.js.)
+export function deckOf(all, past, follows) {
   const weights = new Map();
   const weightOf = id => weights.get(id) || 1;
   const weigh = (id, ok) => weights.set(id, Math.max(1, Math.min(MAX_WEIGHT, weightOf(id) + (ok ? -1 : 1))));
-  for (const a of past) if (a.ok !== null) weigh(cardId(a.rootWritten, a.quality, a.degree), a.ok);
+  for (const [id, ok] of past) weigh(id, ok);
 
   const deal = () => {
     const cards = shuffled(all);
@@ -137,10 +145,8 @@ export function newDeck(cells, past = [], { naming = false } = {}) {
   let cards = deal();
   return {
     weightOf: q => weightOf(q.id),
-    // Never the same question twice running, nor in a mixed level the same
-    // degree (v1: switching is the skill).
     next(prev) {
-      const fits = c => !prev || (c.id !== prev.id && !(mixed && c.degree === prev.degree));
+      const fits = c => !prev || follows(c, prev);
       if (!cards.some(fits)) cards = [...cards, ...deal()];
       return cards.splice(cards.findIndex(fits), 1)[0];
     },
@@ -233,9 +239,13 @@ export function missedHTML(root, answers, alone) {
 // not answered), playedWritten (`naming`: playedDegree), ms …; from a horn
 // also midi and offset, raw}, as logged;
 // round.told: the answer is up — at once, or after a wrong tap has shaken red for half a second (boss).
+// Absolute pitch, whose question is a sound (pitch.js), adds: `lead` {ms,
+// before(), sound(q)}: before() runs, and `ms` later the question sounds and
+// can be answered (round.waiting till then); a pause plays it again. Its
+// questions judge themselves (q.right) and say what to log (q.asked).
 const WRONG_MS = 500;
-export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) {
-  const round = { q: null, answer: null, told: false, answers: [], limit: 0, paused: false };
+export function startQuiz(deck, { naming = false, secs, changed, wrong, told, lead = null, rightMs = PAUSE_RIGHT_MS, toldMs = PAUSE_TOLD_MS }) {
+  const round = { q: null, answer: null, told: false, answers: [], limit: 0, paused: false, waiting: false };
   let timer = null, due = 0, then = null, left = 0, shownAt = 0;
   const wait = (ms, fn) => { clearTimeout(timer); then = fn; due = performance.now() + ms; timer = setTimeout(fn, ms); };
 
@@ -243,9 +253,21 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
     round.q = deck.next(round.q);
     round.answer = null;
     round.told = false;
+    begin();
+  }
+  function begin() {
+    if (!lead) return open();
+    round.waiting = true;
+    wait(lead.ms, open);
+    lead.before();
+    changed(round);
+  }
+  function open() {
+    round.waiting = false;
     round.limit = secs();
     clearTimeout(timer);
     then = null;
+    lead?.sound(round.q);
     shownAt = performance.now();
     if (round.limit) wait(round.limit * 1000, () => answer(null));
     changed(round);
@@ -253,8 +275,8 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
   // `at`: when it was given (page time); `heard`: a horn's raw note, for the log.
   function answer(played, { at = performance.now(), ...heard } = {}) {
     const { root, quality, degree, target } = round.q;
-    const ok = played === null ? null : played === (naming ? degree : target);
-    round.answer = { rootWritten: root, quality, degree, targetWritten: target, [naming ? 'playedDegree' : 'playedWritten']: played,
+    const ok = played === null ? null : round.q.right ? round.q.right(played) : played === (naming ? degree : target);
+    round.answer = { ...(round.q.asked || { rootWritten: root, quality, degree }), targetWritten: target, [naming ? 'playedDegree' : 'playedWritten']: played,
                      ms: played === null ? null : Math.max(0, Math.round(at - shownAt)), ok, ...heard };
     round.answers.push(round.answer);
     if (ok !== null) deck.judged(round.q, ok);
@@ -265,14 +287,14 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
   }
   function tell() {
     round.told = true;
-    wait(round.answer.ok ? PAUSE_RIGHT_MS : PAUSE_TOLD_MS, ask);
+    wait(round.answer.ok ? rightMs : toldMs, ask);
     told(round.q);
     changed(round);
   }
   Object.assign(round, {
-    tap(played, how) { if (!round.paused && !round.answer) answer(played, how); },
+    tap(played, how) { if (!round.paused && !round.waiting && !round.answer) answer(played, how); },
     // The button: the answer now, or (once it's out) the next question now.
-    skip() { if (round.paused) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
+    skip() { if (round.paused || round.waiting) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
     pause() {
       round.paused = true;
       clearTimeout(timer);
@@ -282,6 +304,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told }) 
     },
     resume() {
       round.paused = false;
+      if (lead && !round.answer) return begin();
       shownAt += performance.now();
       if (then) wait(left, then);
       changed(round);
