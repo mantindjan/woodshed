@@ -1,0 +1,6 @@
+The piano notes in this folder (*.mp3) are from Salamander Grand Piano by
+Alexander Holm (a Yamaha C5), licensed under Creative Commons Attribution 3.0
+Unported: http://creativecommons.org/licenses/by/3.0/
+Source: https://archive.org/details/SalamanderGrandPianoV3, from the mp3 files
+of https://tonejs.github.io/audio/salamander/
+Changed: mixed to mono, cut to 1.6 s, levelled.

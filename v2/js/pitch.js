@@ -42,10 +42,10 @@ export function soundOf(written, offset, last = null) {
 // notes and as many for "another note" — so a guess is right 1 time in n + 1,
 // and what comes next can't be told from what came. Unlike Degrees' the same
 // note may come twice running, for the same reason. `past`: his logged
-// answers, any level, oldest first. `sax()` {id, offset}, `voice()`: his sax
-// and the sound picked, read at each question.
+// answers, any level, oldest first. `sax()` {id, offset}: his sax,
+// read at each question.
 const CARDS = 24;
-export function pitchDeck(notes, past, { sax, voice }) {
+export function pitchDeck(notes, past, { sax }) {
   const others = ORDER.filter(k => !notes.includes(k) && notes.some(n => Math.min(pc(k - n), pc(n - k)) <= NEAR));
   const classes = [...notes, ...(others.length ? [OTHER] : [])].map(id => ({ id }));
   const copies = Math.ceil(CARDS / classes.length);
@@ -54,7 +54,7 @@ export function pitchDeck(notes, past, { sax, voice }) {
     next(prev) {
       const card = deck.next(prev?.card), target = card.id === OTHER ? pick(others) : card.id;
       const { id, offset } = sax(), sounded = soundOf(target, offset, prev ? prev.sounded : null);
-      return { card, target, sounded, asked: { sounded, sax: id, voice: voice() },
+      return { card, target, sounded, asked: { sounded, sax: id, voice: 'piano' },
                // One of the level's: that very note. Another: anything that isn't the level's.
                right: played => (card.id === OTHER ? !notes.includes(played) : played === target) };
     },

@@ -18,7 +18,7 @@
 // apart: the app is for any sax), the way back to the games.
 
 import { mountTempo } from './tempo.js';
-import { loadSax, playTone, playWipe, playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
+import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
@@ -231,7 +231,6 @@ function renderItem() {
   $('#item').classList.toggle('quiz', quiz);
   $('#item').classList.toggle('naming', asksDegree(ex));
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
-  $('#toneSel').hidden = !isPitch(ex);
   $('#otherNote').hidden = !isPitch(ex);
   $('#tempo').hidden = !click;
   $('#noClick').hidden = click || quiz || calls;
@@ -600,22 +599,15 @@ function drawTimeLeft(quiz) {
 // --- Absolute pitch (pitch.js): the quiz with a sound for a question. The
 // notes outside the level are faint; a tap on one says "another note", as
 // the button does. Before Start a tap on any note plays it.
-const TONE_KEY = 'woodshed.v2.pitchTone';         // this device
-const TONES = { sax: 'Sax', rhodes: 'Rhodes', both: 'Sax + Rhodes' };
-let tone = TONES[ls(TONE_KEY)] ? ls(TONE_KEY) : 'sax';
-$('#toneSel').innerHTML = Object.entries(TONES).map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
-$('#toneSel').value = tone;
-$('#toneSel').addEventListener('change', e => { tone = e.target.value; ls(TONE_KEY, tone); });   // from the next question
-const voiceNow = () => (tone === 'both' ? (Math.random() < 0.5 ? 'sax' : 'rhodes') : tone);
 const NOTE_S = 0.9;                               // how long a note sounds
 const WIPE_S = 2;                                 // the slide before each, then a breath of silence
-const saxFailed = () => { pitchNote = 'The sax didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
+const pianoFailed = () => { pitchNote = 'The piano didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
 let pitchNote = '', pitchLast = null;             // why the last Start didn't; the note last tried
 function tryNote(note) {
   if (note === null) return;
   initAudio();
   pitchLast = soundOf(note, HORNS[horn()].offset, pitchLast);
-  playTone(pitchLast, NOTE_S, voiceNow()).catch(saxFailed);
+  playPiano(pitchLast, NOTE_S).catch(pianoFailed);
 }
 $('#otherNote').addEventListener('pointerdown', () => run?.quiz?.tap(OTHER));
 async function playPitch() {
@@ -623,11 +615,11 @@ async function playPitch() {
   pitchNote = '';
   initAudio();
   drawPitch();
-  try { await loadSax(); } catch { if (run === mine) { stopRun(); saxFailed(); } return; }
+  try { await loadPiano(); } catch { if (run === mine) { stopRun(); pianoFailed(); } return; }
   if (run !== mine) return;
   const past = [...events].reverse().filter(e => e.answers && isPitch(exerciseOf(e.item))).flatMap(e => e.answers);
-  const sound = q => playTone(q.sounded, NOTE_S, q.asked.voice);
-  startQuiz(pitchDeck(notes, past, { sax: () => ({ id: horn(), offset: HORNS[horn()].offset }), voice: voiceNow }), {
+  const sound = q => playPiano(q.sounded, NOTE_S);
+  startQuiz(pitchDeck(notes, past, { sax: () => ({ id: horn(), offset: HORNS[horn()].offset }) }), {
     secs: () => answerSecs,
     lead: { ms: WIPE_S * 1000 + 250, before: () => playWipe(WIPE_S), sound },
     rightMs: 1200, toldMs: 2500,                  // shorter than Degrees': no chord to look at
@@ -664,7 +656,7 @@ function drawPitch() {
   if (!quiz) {
     $('#cue').innerHTML = quizDone?.it === current().id && quizDone.answers.length && !run
       ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${score(quizDone.answers).shown ? `right, and ${score(quizDone.answers).shown} not answered` : 'right'}</small></div>`
-      : `<div class="q-idle">${run ? 'Getting the sax ready…' : pitchNote || `A note sounds. ${notes.length > 1 ? 'Which one is it?' : `Is it ${NOTES[notes[0]]}, or another note?`} Tap a note to hear it first.<br>Named as on: ${HORNS[horn()].name}`}</div>`;
+      : `<div class="q-idle">${run ? 'Getting the piano ready…' : pitchNote || `A note sounds. ${notes.length > 1 ? 'Which one is it?' : `Is it ${NOTES[notes[0]]}, or another note?`} Tap a note to hear it first.<br>Named as on: ${HORNS[horn()].name}`}</div>`;
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     return;
   }

@@ -386,30 +386,29 @@ export function playLine(buf, when) {
 }
 
 // --- Absolute pitch (pitch.js).
-// A tenor sax: FluidR3's, a clip every 3 half steps, each played a half step
-// up or down at most. [MIDI note, cents it runs sharp over its first 0.8 s —
-// measured, taken off].
-const SAX = [[46, 3], [49, 2], [52, 1], [55, 3.5], [58, 0.5], [61, -3], [64, 5], [67, 3], [70, 9], [73, 7], [76, 3], [79, 3]];
-const saxUrl = root => `sounds/sax/${root}.mp3`;
-export const loadSax = () => Promise.all(SAX.map(([root]) => loadClip(saxUrl(root))));
-// One note now, CONCERT MIDI, for `dur` s: 'sax' (loadSax first) or 'rhodes'.
-const SAX_LEVEL = 0.5;
-export async function playTone(midi, dur, voice) {
+// A recorded grand piano (sounds/piano/SOURCE.txt; boss, 2026-12-27: a sampled
+// sax was a "noisy quack"), a clip every 3 half steps, each played a half step
+// up or down at most. [MIDI note, cents it runs sharp — measured, taken off].
+const PIANO = [[45, -2], [48, -4.5], [51, -3], [54, -4.5], [57, 0], [60, -1], [63, 0.5], [66, -2], [69, 2], [72, 4.5], [75, 4.5], [78, 5], [81, 9]];
+const pianoUrl = root => `sounds/piano/${root}.mp3`;
+export const loadPiano = () => Promise.all(PIANO.map(([root]) => loadClip(pianoUrl(root))));
+// One note now, CONCERT MIDI, for `dur` s. Straight to the output: the
+// Rhodes' room would colour it.
+const PIANO_LEVEL = 1.5;
+export async function playPiano(midi, dur) {
   if (!ctx) return;
-  if (voice !== 'sax') { stopAll(); rhodesNote(midi, ctx.currentTime + 0.02, dur, 1.2, 0); return; }
-  const [root, sharp] = SAX.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
-  const buf = await loadClip(saxUrl(root));
+  const [root, sharp] = PIANO.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
+  const buf = await loadClip(pianoUrl(root));
   stopAll();
   const t = ctx.currentTime + 0.02, src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buf;
   src.playbackRate.value = 2 ** ((midi - root - sharp / 100) / 12);
   src.connect(g);
-  g.connect(room);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(SAX_LEVEL, t + 0.004);
-  g.gain.setTargetAtTime(0, t + dur, 0.05);
+  g.connect(out);
+  g.gain.setValueAtTime(PIANO_LEVEL, t);
+  g.gain.setTargetAtTime(0, t + dur, 0.07);        // the damper
   src.start(t);
-  src.stop(t + dur + 0.4);
+  src.stop(t + dur + 0.5);
   track(src, g);
 }
 // The ear wiped: every octave of one note at once, sliding an octave up or
@@ -419,8 +418,8 @@ export function playWipe(dur) {
   if (!ctx) return;
   stopAll();
   const t = ctx.currentTime + 0.02, from = Math.random(), way = Math.random() < 0.5 ? -1 : 1, STEPS = 32;
-  // Loudest around 440 Hz, nothing at either end, so none is heard to come or go.
-  const level = oct => 0.09 * Math.exp(-((oct - 4) ** 2) / 2.4);
+  // Loudest around 440 Hz, nothing at either end, so none is heard to come or go. Under the piano.
+  const level = oct => 0.05 * Math.exp(-((oct - 4) ** 2) / 2.4);
   for (let k = 0; k < 8; k++) {
     const o = ctx.createOscillator(), g = ctx.createGain(), curve = new Float32Array(STEPS + 1);
     const start = k + from + (way < 0 ? 1 : 0);     // octaves above 27.5 Hz
