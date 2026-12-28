@@ -781,25 +781,26 @@ function playHands() {
   run.pitch = { note: plan.note, step: what.step, set: what.set };
   run.making = true;
   run.hands = playSession(() => makeSession(what, timerMin || LOOP_MIN, past, sax), {
-    loop: !timerMin, title: planTitle(plan),
+    loop: !timerMin, title: handsTitle(what.set),
     ready: () => { mine.making = false; mine.t0 = Date.now(); mine.acc = 0; if (run === mine) drawHands(); },
     paused: () => { if (run === mine && !run.paused) pauseRun(); },
     resumed: () => { if (run === mine && run.paused) resumeRun(); },
     ended: () => { if (run === mine) stopRun(); },
     failed: () => { if (run !== mine) return; handsNote = 'The sounds didn\'t load. Try again with a signal.'; stopRun(); } });
 }
-const planTitle = ({ note, set }) => (set.length === 1 ? `${NOTES[note]} or not ${NOTES[note]}?` : set.length === 12 ? 'All 12 notes' : `Name it: ${set.map(k => NOTES[k]).join(' ')}`);
+// His reference notes: what the lock screen and the stage say.
+const handsTitle = set => (set.length === 12 ? 'All 12 notes' : `Reference note${set.length > 1 ? 's' : ''}: ${set.map(k => NOTES[k]).join(' ')}`);
 function drawHands() {
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
   $('#itStage').classList.add('has-cue');
-  const plan = planNow(), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
-  $('#cue').innerHTML = run?.making ? words(planTitle(plan), 'Getting it ready…')
-    : run ? words(planTitle(run.pitch), run.paused ? 'Paused.' : 'Name the note in your head, then she sings it. Lock the phone if you like.')
+  const plan = planNow(), title = handsTitle(run?.pitch?.set || handsPlan(plan).set), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
+  $('#cue').innerHTML = run?.making ? words(title, 'Getting it ready…')
+    : run ? words(title, run.paused ? 'Paused.' : 'Name the note in your head. Then she sings it, or says nope. Lock the phone if you like.')
     : handsNote ? words('', handsNote)
     : plan.due && plan.stands.includes('cold') ? words('Your cold check is ready', 'Do that first: hearing notes here puts it off another day.')
-    : words(planTitle(plan), `A note, time to name it, then she sings it. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
+    : words(title, `A note, time to name it, then she sings it, or says nope if it isn\'t one of these. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
 // pauses, counts the round so far, and goes on when closed. On a mixed

@@ -1,7 +1,8 @@
 // Woodshed v2 — Absolute pitch, hands-free (docs/v2.md "Hands-free"; boss,
 // 2026-12-28): the exercise he's on, to listen to when he can't tap, walking.
-// A note, a few seconds to name it in his head, then a woman sings its name,
-// at its pitch, in her own octave. Nothing is graded. A new note is first given as the reference.
+// His REFERENCE NOTES are the ones he has and the one he's on, maybe just one:
+// she gives them first. Then a note, a few seconds to name it in his head, and
+// she sings its name at the very pitch it had; or "Nope": not one of them. Nothing is graded.
 //
 // The whole session is made on Start into ONE sound file and played by an
 // <audio> element, not Web Audio: Android lets a media player go on with the
@@ -9,46 +10,52 @@
 // graph are stopped. The lock screen and the headphones' button work it too
 // (Media Session).
 
-import { NOTES, pc } from './music.js';
-import { pitchDeck, octavesOf } from './pitch.js';
+import { NOTES } from './music.js';
+import { pitchDeck, octavesOf, referenceSet } from './pitch.js';
 import { loadClip, loadPiano, renderPiano, renderWipe } from './audio.js';
 
 const RATE = 24000;                     // audio.js LOOP_RATE: every clip is decoded at it
 // Seconds: the slide that clears the ear, a breath, the note, held; the voice
 // this long after the note began; air before the next.
-const WIPE_S = 2, BREATH_S = 0.25, HELD_S = 3.5, THINK_S = 4.2, NAME_S = 1.9, AIR_S = 0.6;
+const WIPE_S = 2, BREATH_S = 0.25, HELD_S = 3.5, THINK_S = 4.2, NAME_S = 1.4, AIR_S = 0.6;
 export const LOOP_MIN = 15;             // with no length picked: this much, round and round
 // Out loud in the street: near full scale (the loudest clips peak at 0.95), the
 // note and the voice about alike to the ear (measured).
 const NOTE = 1.25, VOICE = 1.1, WIPE = 1.2;
-// tools/sing_voice.py's: a note's name (WRITTEN) sung at its CONCERT pitch,
-// G3 to F♯4, so a file for each key of sax; and "The reference note is …".
+// tools/sing_voice.py's: a note's name (WRITTEN) sung at a CONCERT pitch, so
+// one for each key of sax; "The reference note is …", "The reference notes
+// are"; and three ways of saying "Nope".
 const fileName = note => NOTES[note].toLowerCase().replace('♯', '-sharp').replace('♭', '-flat');
-export const sungUrl = (note, offset) => `sounds/voice/sung/${fileName(note)}-${55 + pc(note + offset - 7)}.mp3`;
-const refUrl = note => `sounds/voice/sung/ref-${fileName(note)}.mp3`;
+export const sungUrl = (note, midi) => `sounds/voice/sung/${fileName(note)}-${midi}.mp3`;
+const refUrl = note => `sounds/voice/sung/ref-${fileName(note)}.mp3`, refsUrl = 'sounds/voice/sung/refs.mp3', NOPES = [1, 2, 3].map(n => `sounds/voice/sung/nope-${n}.mp3`);
 
 // What it plays, from where he is (pitch.js pitchPlan): the practice of that
-// step, never a check. `reference`: the note to give first, or null.
-export function handsPlan({ note, step, set, extra }) {
-  return { step: set.length > 1 ? 'name' : 'one', set, reference: step === 'one' && !extra ? note : null };
+// step, never a check, among all his reference notes.
+export function handsPlan(plan) {
+  const set = referenceSet(plan);
+  return { step: set.length > 1 ? 'name' : 'one', set };
 }
 
 // The questions that fill `seconds`, round after round:
-// [{target (written), sounded (concert MIDI)}].
+// [{target (written), sounded (concert MIDI), mine (a reference note)}].
 export function handsQuestions({ step, set }, seconds, past, sax) {
   const list = [], ROUND = 20;
   for (let deck, q = null; list.length * (WIPE_S + BREATH_S + THINK_S + NAME_S + AIR_S) < seconds; ) {
     if (list.length % (step === 'one' ? 24 : ROUND) === 0) deck = pitchDeck({ step, set }, past, { sax });
     list.push(q = deck.next(q));
   }
-  return list.map(({ target, sounded }) => ({ target, sounded }));
+  return list.map(({ target, sounded }) => ({ target, sounded, mine: set.includes(target) }));
 }
 
 // → {blob, seconds}
 export async function makeSession(plan, minutes, past, sax) {
   const questions = handsQuestions(plan, minutes * 60, past, sax);
   await loadPiano();
-  const said = new Map(await Promise.all([...new Set(questions.map(q => q.target))].map(async k => [k, await loadClip(sungUrl(k, sax().offset))])));
+  // The intro: each reference note where it sits in the middle of the three
+  // octaves. All 12: nothing to tell them from, so none.
+  const { set } = plan, intro = set.length === 12 ? [] : set.map(k => [k, octavesOf(k, sax().offset)[1]]);
+  const sung = new Map(), nopes = await Promise.all(NOPES.map(loadClip)), key = (k, midi) => `${k} ${midi}`;
+  await Promise.all([...intro, ...questions.filter(q => q.mine).map(q => [q.target, q.sounded])].map(async ([k, midi]) => sung.set(key(k, midi), await loadClip(sungUrl(k, midi)))));
   const notes = new Map();
   for (const m of new Set(questions.map(q => q.sounded))) notes.set(m, await renderPiano(m, HELD_S));
   const wipes = [];
@@ -56,13 +63,17 @@ export async function makeSession(plan, minutes, past, sax) {
   const parts = [];
   let samples = 0;
   const add = (seconds, hits) => { const x = mix(seconds, hits); samples += x.length; parts.push(x); };
-  if (plan.reference !== null) {
-    const ref = await loadClip(refUrl(plan.reference)), [, middle] = octavesOf(plan.reference, sax().offset);
-    const at = 0.5 + ref.duration + 0.2;
-    add(at + HELD_S + 1, [[ref, 0.5, VOICE], [notes.get(middle) || await renderPiano(middle, HELD_S), at, NOTE]]);
+  if (intro.length === 1) {
+    const [[k, midi]] = intro, ref = await loadClip(refUrl(k)), at = 0.5 + ref.duration + 0.2;
+    add(at + HELD_S + 1, [[ref, 0.5, VOICE], [notes.get(midi) || await renderPiano(midi, HELD_S), at, NOTE]]);
+  } else if (intro.length) {
+    const refs = await loadClip(refsUrl);
+    add(0.5 + refs.duration + 0.4, [[refs, 0.5, VOICE]]);
+    for (const [k, midi] of intro) { const name = sung.get(key(k, midi)); add(name.duration + 0.3, [[name, 0, VOICE]]); }
+    add(0.8, []);
   }
-  for (const { target, sounded } of questions) {
-    const at = WIPE_S + BREATH_S, name = said.get(target);
+  for (const { target, sounded, mine } of questions) {
+    const at = WIPE_S + BREATH_S, name = mine ? sung.get(key(target, sounded)) : nopes[Math.floor(Math.random() * nopes.length)];
     add(at + THINK_S + name.duration + AIR_S, [[wipes[Math.floor(Math.random() * wipes.length)], 0, WIPE], [notes.get(sounded), at, NOTE], [name, at + THINK_S, VOICE]]);
   }
   return { blob: new Blob([wavHeader(samples), ...parts], { type: 'audio/wav' }), seconds: samples / RATE };

@@ -85,6 +85,9 @@ export function pitchPlan(events, { now = Date.now(), picked = null } = {}) {
   if (stands[note] === 'cold' && due) return plan('cold');
   return plan(picked === null && mixes(note) ? 'name' : 'one', true);
 }
+// The notes he has (won, or only a cold check away) and the one he's on, low to
+// high: his reference notes, hands-free.
+export const referenceSet = ({ stands, note }) => lowToHigh(ORDER.filter(k => k === note || note === null || stands[k] === 'cold' || stands[k] === 'own'));
 export const ownedOf = stands => stands.filter(s => s === 'own').length;
 // Nothing told till the end.
 export const isBlind = step => step === 'blind' || step === 'cold' || step === 'keep';
@@ -97,8 +100,9 @@ export const markOf = n => Math.ceil(n * 0.9);
 // for one note to 12; a thumb takes longer.
 export const BLIND_SECS = 2.5;
 
-// Three octaves, A2 to A♭5: every note has three places to sound.
-const LOW = 45, HIGH = 80;
+// A tenor's range and an alto's together (boss, 2026-12-28), low B♭ to high F♯
+// on each: A♭2 to A5. Every note has three places to sound, two of them four.
+const LOW = 44, HIGH = 81;
 const placesOf = concertPc => [...Array(HIGH - LOW + 1).keys()].map(i => LOW + i).filter(m => m % 12 === concertPc);
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -110,7 +114,7 @@ export function soundOf(written, offset, last = null) {
   const far = places.filter(m => Math.abs(m - last) > 12);
   return far.length ? pick(far) : places.reduce((a, b) => (Math.abs(b - last) > Math.abs(a - last) ? b : a));
 }
-// A note in each of the three octaves, low to high: a new one introduced.
+// Everywhere a note sounds, low to high: a new one introduced.
 export const octavesOf = (written, offset) => placesOf(pc(written + offset));
 
 const apart = (a, b) => Math.min(pc(a - b), pc(b - a));   // half steps, 0 to 6
