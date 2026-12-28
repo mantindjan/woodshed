@@ -110,10 +110,12 @@ export const MIN_RUN_S = 5;
 // `heard`: an electric horn's notes, raw: [{key, bpm, sounding (written →
 // concert), notes: [[midi, ms since Start], …]}]. The read is worked out from
 // them (read.js), not kept.
-export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap, degree, answer, pitch }) {
+// `tempos`: {key: bpm}, when its keys weren't all played at one (`bpm` is the last).
+export async function logRun(item, { round, bpm, secs, keys, tempos, answers, heard, gap, degree, answer, pitch }) {
   const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
+  if (tempos) e.tempos = tempos;
   if (answers?.length) e.answers = answers;
   if (gap) e.gap = gap;
   if (degree) e.degree = degree;

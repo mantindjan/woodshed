@@ -58,6 +58,18 @@ export function bestByKey(verdicts) {
   for (const e of [...verdicts].sort((a, b) => a.t - b.t)) addToTally(tally, e);
   return bestOfTally(tally);
 }
+// The tempo each key is worked at (boss, 2026-12-28: "C is at 100, then the
+// tempo should move to 100 automatically"), null where it never had one.
+// Where he left it (`left`: {key: {bpm, t}}, this device), or what the
+// journal says: its best standing pass, or a later "not yet" on that key
+// alone (he was trying that tempo). A verdict since he left it only ever
+// raises it: a round of all 12 at 70 doesn't bring C down from 100.
+export const workingTempos = (verdicts, best, left = {}) => ALL_KEYS.map(k => {
+  const tried = verdicts.filter(e => e.result === 'not' && sameKeys(e.keys, [k])).reduce((a, b) => (a && a.t > b.t ? a : b), null);
+  const graded = tried && tried.t > (best[k]?.t || 0) ? tried : best[k], own = left[k];
+  if (!own) return graded?.bpm || null;
+  return graded && graded.t > own.t ? Math.max(graded.bpm || 0, own.bpm) : own.bpm;
+});
 // The exercise as a whole, from its keys' best passes: the tempo all 12
 // stand at and when the last of them got there; null if one never passed.
 export const levelOf = best => (best.every(Boolean)
