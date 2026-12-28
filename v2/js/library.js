@@ -8,6 +8,7 @@
 //   visual     visual:<quality | all>          chords called out loud (calls.js); fixed
 //   hear       hear:<quality | all>:<chord | all>  a degree heard over its chord; in the Degrees set; fixed
 //   pitch      pitch                           a note heard, named (pitch.js): the one exercise
+//              pitch:hands                     the same to listen to, hands-free (handsfree.js)
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
@@ -32,7 +33,7 @@ import { NOTES, QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, VALID_DEGREES, d
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { NAMED } from './quiz.js';
-import { PITCH_ID } from './pitch.js';
+import { PITCH_ID, HANDS_ID } from './pitch.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
 import { normKeys } from './keys.js';
 
@@ -115,7 +116,7 @@ const BUILTIN = [
   ...LEVELS.map(l => `deg:${l.id}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `which:chord:${q}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `visual:${q}`),
-  PITCH_ID,
+  PITCH_ID, HANDS_ID,
   'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
   'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
@@ -158,6 +159,7 @@ export function exerciseOf(id) {
              sub: b === 'chord' ? '' : pad.map(degreeLabel).join(' '), group: 'Hear the degree', advance: 'quiz' };
   }
   if (id === PITCH_ID) return { id, set, builtin, asks: 'pitch', level: { cells: [] }, title: 'Absolute pitch', sub: 'All 12, a note at a time', group: 'Press Start, every day', advance: 'quiz' };
+  if (id === HANDS_ID) return { id, set, builtin, title: 'Absolute pitch · hands-free', sub: 'To listen to, phone in the pocket', group: 'Not graded', advance: 'hands' };
   if (set === 'visual' && builtin) {
     const qualities = a === 'all' ? QUALITY_ORDER : [a];
     // Its board: the degrees that belong on every chord it calls.
@@ -267,7 +269,8 @@ export const isQuiz = ex => ex?.advance === 'quiz';
 // A quiz too, its question a sound (pitch.js).
 export const isPitch = ex => ex?.asks === 'pitch';
 export const isCalls = ex => ex?.advance === 'calls';
-export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex) && !isCalls(ex);
+export const isHands = ex => ex?.advance === 'hands';
+export const hasKeys = ex => !!ex && ex.advance !== 'none' && !isQuiz(ex) && !isCalls(ex) && !isHands(ex);
 
 // What Hint spells on the horn: [{semis (from the root), number (for its
 // letter), degree}], the

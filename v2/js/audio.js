@@ -395,12 +395,21 @@ export const loadPiano = () => Promise.all(PIANO.map(([root]) => loadClip(pianoU
 // One note now, CONCERT MIDI, for `dur` s. Straight to the output: the
 // Rhodes' room would colour it.
 const PIANO_LEVEL = 1.5;
+const pianoClip = midi => PIANO.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
 export async function playPiano(midi, dur) {
   if (!ctx) return;
-  const [root, sharp] = PIANO.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
-  const buf = await loadClip(pianoUrl(root));
+  const buf = await loadClip(pianoUrl(pianoClip(midi)[0]));
   stopAll();
-  const t = ctx.currentTime + 0.02, src = ctx.createBufferSource(), g = ctx.createGain();
+  pianoNote(buf, midi, ctx.currentTime + 0.02, dur);
+}
+// The same, and the slide below, as buffers (handsfree.js).
+export async function renderPiano(midi, dur) {
+  const buf = await loadClip(pianoUrl(pianoClip(midi)[0]));
+  return prerender(dur, () => pianoNote(buf, midi, 0, dur), 1, LOOP_RATE);
+}
+export const renderWipe = dur => prerender(dur, () => wipe(0, dur), 1, LOOP_RATE);
+function pianoNote(buf, midi, t, dur) {
+  const [root, sharp] = pianoClip(midi), src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buf;
   src.playbackRate.value = 2 ** ((midi - root - sharp / 100) / 12);
   src.connect(g);
@@ -417,7 +426,10 @@ export async function playPiano(midi, dur) {
 export function playWipe(dur) {
   if (!ctx) return;
   stopAll();
-  const t = ctx.currentTime + 0.02, from = Math.random(), way = Math.random() < 0.5 ? -1 : 1, far = Math.max(1, Math.round(dur / 3)), STEPS = 32;
+  wipe(ctx.currentTime + 0.02, dur);
+}
+function wipe(t, dur) {
+  const from = Math.random(), way = Math.random() < 0.5 ? -1 : 1, far = Math.max(1, Math.round(dur / 3)), STEPS = 32;
   // Loudest around 440 Hz, nothing at either end, so none is heard to come or go. Under the piano.
   const level = oct => 0.05 * Math.exp(-((oct - 4) ** 2) / 2.4);
   // Each voice from where it comes in, low or high (octaves above 27.5 Hz: 0

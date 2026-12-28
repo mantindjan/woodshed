@@ -19,7 +19,7 @@ const NETWORK_TIMEOUT_MS = 3000;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/main.js', 'js/program.js', 'js/library.js', 'js/dashboard.js', 'js/journal.js', 'js/drone.js', 'js/metronome.js',
-  'js/sync.js', 'js/events.js', 'js/keys.js', 'js/lines.js', 'js/quiz.js', 'js/pitch.js', 'js/read.js', 'js/music.js', 'js/notation.js', 'js/levels.js', 'js/celllib.js', 'js/audio.js', 'js/tempo.js',
+  'js/sync.js', 'js/events.js', 'js/keys.js', 'js/lines.js', 'js/quiz.js', 'js/pitch.js', 'js/handsfree.js', 'js/read.js', 'js/music.js', 'js/notation.js', 'js/levels.js', 'js/celllib.js', 'js/audio.js', 'js/tempo.js',
   'js/calls.js', 'js/degrees.js', 'js/horn/horn.js', 'js/horn/midi.js', 'js/horn/latency.js',
   'fonts/realbook.woff2', 'fonts/symbols.woff2', 'fonts/REALBOOK-LICENSE.txt', 'fonts/DEJAVU-LICENSE.txt',
   'sounds/bass/bass-28.ogg', 'sounds/bass/bass-29.ogg', 'sounds/bass/bass-36.ogg', 'sounds/bass/bass-41.ogg',
@@ -38,6 +38,8 @@ const ASSETS = [
   'sounds/voice/note/c.mp3', 'sounds/voice/note/c-sharp.mp3', 'sounds/voice/note/d.mp3', 'sounds/voice/note/d-sharp.mp3', 'sounds/voice/note/d-flat.mp3', 'sounds/voice/note/e.mp3',
   'sounds/voice/note/e-flat.mp3', 'sounds/voice/note/f.mp3', 'sounds/voice/note/f-sharp.mp3', 'sounds/voice/note/g.mp3', 'sounds/voice/note/g-sharp.mp3',
   'sounds/voice/note/g-flat.mp3', 'sounds/voice/note/a.mp3', 'sounds/voice/note/a-sharp.mp3', 'sounds/voice/note/a-flat.mp3', 'sounds/voice/note/b.mp3', 'sounds/voice/note/b-flat.mp3',
+  'sounds/voice/said/c.mp3', 'sounds/voice/said/c-sharp.mp3', 'sounds/voice/said/d.mp3', 'sounds/voice/said/e-flat.mp3', 'sounds/voice/said/e.mp3', 'sounds/voice/said/f.mp3', 'sounds/voice/said/f-sharp.mp3', 'sounds/voice/said/g.mp3', 'sounds/voice/said/a-flat.mp3', 'sounds/voice/said/a.mp3', 'sounds/voice/said/b-flat.mp3', 'sounds/voice/said/b.mp3',
+  'sounds/voice/said/ref-c.mp3', 'sounds/voice/said/ref-c-sharp.mp3', 'sounds/voice/said/ref-d.mp3', 'sounds/voice/said/ref-e-flat.mp3', 'sounds/voice/said/ref-e.mp3', 'sounds/voice/said/ref-f.mp3', 'sounds/voice/said/ref-f-sharp.mp3', 'sounds/voice/said/ref-g.mp3', 'sounds/voice/said/ref-a-flat.mp3', 'sounds/voice/said/ref-a.mp3', 'sounds/voice/said/ref-b-flat.mp3', 'sounds/voice/said/ref-b.mp3',
   'sounds/voice/quick/maj7-0.mp3', 'sounds/voice/quick/maj7-1.mp3', 'sounds/voice/quick/maj7-2.mp3', 'sounds/voice/quick/maj7-3.mp3', 'sounds/voice/quick/maj7-4.mp3', 'sounds/voice/quick/maj7-5.mp3',
   'sounds/voice/quick/maj7-6.mp3', 'sounds/voice/quick/maj7-7.mp3', 'sounds/voice/quick/maj7-8.mp3', 'sounds/voice/quick/maj7-9.mp3', 'sounds/voice/quick/maj7-10.mp3', 'sounds/voice/quick/maj7-11.mp3',
   'sounds/voice/quick/7-0.mp3', 'sounds/voice/quick/7-1.mp3', 'sounds/voice/quick/7-2.mp3', 'sounds/voice/quick/7-3.mp3', 'sounds/voice/quick/7-4.mp3', 'sounds/voice/quick/7-5.mp3',

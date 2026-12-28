@@ -24,7 +24,7 @@
 import { NOTES, pc } from './music.js';
 import { deckOf } from './quiz.js';
 
-export const PITCH_ID = 'pitch';
+export const PITCH_ID = 'pitch', HANDS_ID = 'pitch:hands';
 // Its ids while it was twelve exercises (2026-12-27 → 28): read as the one.
 export const isOldPitchId = id => /^pitch:\d+$/.test(id);
 
@@ -41,23 +41,25 @@ export const OTHER = 'other';
 // it's the same on every device). `events`: this exercise's, newest first:
 //   a run's     pitch: {note, step, set, whole (played to the end), extra}
 //   a verdict's pitch: {note, step, set}
+// A hands-free session (handsfree.js) counts as notes heard, nothing else.
 // `extra`: a round outside the steps (waiting for a cold check, or a note he
 // has taken back to `one`): nothing to pass. `picked`: a note he tapped.
 // → {stands (12: 'one' 'name' 'blind' 'cold' 'own'), note, step, set, extra,
 //    waiting (the note whose cold check is for another day), due (a cold
-//    check can be taken now), open (the run that awaits his ✓)}
+//    check can be taken now), coldFrom (when one can), open (the run that awaits his ✓)}
 //
 // Another day, and this long since the last note heard here. (The study
 // says 12 h; a late evening and an early morning are fine too.)
 const COLD_AFTER_MS = 8 * 36e5;
-const dayOf = t => new Date(t).setHours(0, 0, 0, 0);
+const coldAfter = heardAt => Math.max(new Date(heardAt).setHours(24, 0, 0, 0), heardAt + COLD_AFTER_MS);
 export function pitchPlan(events, { now = Date.now(), picked = null } = {}) {
   const stands = Array(12).fill('one');
   const has = k => stands[k] === 'cold' || stands[k] === 'own';
   const mixes = note => ORDER.some(k => k !== note && has(k));
   let heardAt = 0, last = null, open = null;
   for (const e of [...events].reverse()) {
-    if (e.answers) heardAt = e.t;
+    if (e.answers || e.item === HANDS_ID) heardAt = e.t;
+    if (e.item === HANDS_ID) continue;
     const p = e.pitch;
     if (!p) continue;
     if (!e.result) { last = p.note; open = p.whole && !p.extra ? e : null; continue; }
@@ -71,12 +73,12 @@ export function pitchPlan(events, { now = Date.now(), picked = null } = {}) {
       else for (const k of p.set) if (stands[k] === 'cold') stands[k] = 'own';   // the round asked them all
     } else if (p.step === 'blind' || p.step === 'cold') stands[p.note] = mixes(p.note) ? 'name' : 'one';
   }
-  const due = !heardAt || (dayOf(now) !== dayOf(heardAt) && now - heardAt >= COLD_AFTER_MS);
+  const coldFrom = heardAt ? coldAfter(heardAt) : 0, due = now >= coldFrom;
   const cold = ORDER.find(k => stands[k] === 'cold') ?? null;
   const note = picked ?? (due && cold !== null ? cold : null) ?? (last !== null && !has(last) ? last : null)
     ?? ORDER.find(k => stands[k] !== 'own') ?? null;
   const setOf = (k, step) => (step === 'one' ? [k] : lowToHigh(ORDER.filter(x => x === k || has(x))));
-  const plan = (step, extra = false) => ({ stands, note, step, set: note === null ? lowToHigh(ORDER) : setOf(note, step), extra, due,
+  const plan = (step, extra = false) => ({ stands, note, step, set: note === null ? lowToHigh(ORDER) : setOf(note, step), extra, due, coldFrom,
                                            waiting: note !== null && stands[note] === 'cold' && step !== 'cold' ? note : null, open });
   if (note === null) return plan('keep', true);     // all 12 are his: a blind round to keep them
   if (!has(note)) return plan(stands[note]);
@@ -164,6 +166,37 @@ export function planWords({ note, step, set, extra, waiting }) {
   if (step === 'name') return { head: `Name it: ${names}`, text: `${n} among the notes you have.` };
   if (step === 'blind') return { head: `Blind round: ${names}`, text: checks };
   return { head: `Cold check: ${names}`, text: `First thing today, nothing heard before. ${checks}` };
+}
+// --- Where he is (boss, 2026-12-28: "it's a game that evolves, you can't make
+// me blind to that"). The steps of the note he's on: [{step, name, is: 'done'
+// | 'now' | 'next'}]; the first note has no `name` step.
+export function stepsOf({ note, stands }) {
+  const first = !ORDER.some(k => k !== note && (stands[k] === 'cold' || stands[k] === 'own'));
+  const steps = ['one', ...(first ? [] : ['name']), 'blind', 'cold'], at = steps.indexOf(stands[note]);
+  const NAMES = { one: `${NOTES[note]} or not`, name: 'Name it', blind: 'Blind round', cold: 'Cold check' };
+  return steps.map((step, i) => ({ step, name: NAMES[step], is: at < 0 || i < at ? 'done' : i === at ? 'now' : 'next' }));
+}
+// When a cold check can be taken: "now", "tomorrow", "tomorrow from 06:30".
+export function coldWhen(from, now = Date.now()) {
+  if (from <= now) return 'now';
+  const day = Math.round((new Date(from).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5), d = new Date(from);
+  const time = d.getHours() || d.getMinutes() ? ` from ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+  return `${day ? 'tomorrow' : 'today'}${time}`;
+}
+// The map in Stats: the note he's on and its steps, what comes next and
+// when, and the 12 notes in the order they come. `last`: his latest whole round.
+const ROAD = { own: '✓', cold: 'cold', blind: 'blind', name: 'name', one: '·' };
+export function whereHTML(plan, last = null, now = Date.now()) {
+  const { note, stands, coldFrom, due } = plan, owned = ownedOf(stands);
+  const road = `<div class="road">${ORDER.map(k => `<div class="${stands[k]}${k === note ? ' at' : ''}"><b>${NOTES[k]}</b><i>${k === note && stands[k] === 'one' ? 'now' : ROAD[stands[k]]}</i></div>`).join('')}</div>`;
+  if (note === null) return `<p><b>All 12 notes are yours.</b> Start keeps them.</p>${road}`;
+  const n = NOTES[note], step = stands[note], after = ORDER.find(k => k !== note && stands[k] !== 'own');
+  const then = after === undefined ? 'and that\'s all 12' : `and ${NOTES[after]} comes ${stands[after] === 'one' ? 'in' : 'next'}`, won = `Pass it and ${n} is yours, ${then}.`;
+  const next = step === 'own' ? `${n} is yours already: a round on it changes nothing.`
+    : step === 'cold' ? `<b>Cold check: ${due ? 'ready now' : coldWhen(coldFrom, now)}.</b> ${due ? 'Do it before you hear any note.' : 'It needs a new day and 8 hours without pitch practice.'} ${won} If not, back to practising it.`
+    : `<b>Now: ${step === 'one' ? `${n} or not ${n}` : step === 'name' ? `name ${n} among the notes you have` : 'the blind round'}.</b> Then ${step === 'blind' ? '' : 'the blind round, then '}the cold check, another day. ${won}`;
+  return `<ol class="steps">${stepsOf(plan).map(s => `<li class="${s.is}">${s.name}</li>`).join('')}<li class="${step === 'own' ? 'done' : 'next'}">Yours</li></ol>` +
+    `<p>${next}</p>${road}<p class="lastround">${owned} of 12 notes yours${last ? ` · Last round: ${last}` : ''}</p>`;
 }
 // The two buttons after a round. `after`: the plan if he passes it.
 const NEXT = { name: 'name it', blind: 'blind round' };

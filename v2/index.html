@@ -204,6 +204,7 @@
   #qTold b { display: block; font: 800 24px/1.1 system-ui, sans-serif; color: var(--gold); }
   #qTold small { font-size: 12px; color: var(--dim); }
   .q-idle b { display: block; font: 800 19px/1.2 system-ui, sans-serif; color: var(--gold); margin-bottom: 4px; } .q-idle i { font-style: normal; font-size: 12px; opacity: .8; }
+  .hands #go { flex: 1; } .hands .q-idle { max-width: 300px !important; }
   .q-idle { max-width: 230px; text-align: center; font-size: 14px; color: var(--dim); }
   #qShow, #hearAgain { padding: 5px 12px; color: var(--gold); border-color: var(--brass); }
   #hearAgain:disabled { opacity: .45; }
@@ -411,6 +412,16 @@
   /* Degrees' Stats: 12 keys coloured by their last answers, grey = none yet. */
   .item .top #qStats { color: var(--gold); border-color: var(--brass); }
   #statsDlg { width: min(460px, calc(100vw - 24px)); }
+  /* Absolute pitch's map (pitch.js whereHTML): the note's steps, then the 12
+     in the order they come, coloured as on the board. */
+  #qsWhere p { margin: 6px 0; font-size: 14px; line-height: 1.35; } #qsWhere .lastround { font-size: 12px; color: var(--dim); }
+  .steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .steps li { flex: 1; min-width: 0; padding: 7px 2px; text-align: center; font: 700 12px/1.15 system-ui, sans-serif; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+  .steps .done { background: #f0b43c; border-color: #f0b43c; color: #111; } .steps .now { border: 2px solid #fff; color: #fff; }
+  .road { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .road div { text-align: center; padding: 5px 0 4px; border-radius: 6px; background: #222; color: var(--dim); border: 2px solid transparent; }
+  .road b { display: block; font-size: 13px; } .road i { font-style: normal; font-size: 10px; }
+  .road .own { background: #f0b43c; color: #111; } .road .cold { border-color: #f0b43c; color: var(--ink); } .road .at { border-color: #fff; color: #fff; } .road .own.at { color: #111; }
   .keystats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .keystats button { cursor: default; border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 8px; color: #fff; }
   .keystats b { font-size: 18px; } .keystats i { font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -431,6 +442,7 @@
     #statsDlg { width: min(680px, calc(100vw - 24px)); }
     .keystats { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
     .keystats b { font-size: 16px; }
+    .where .actions { position: absolute; top: 7px; right: 14px; margin: 0; } .where .actions .save { padding: 4px 14px; font-size: 13px; } .where form { gap: 5px; } .where .keystats button { padding: 4px 0 3px; }     /* the map takes the height */
   }
   /* The board: 12 keys in a row (portrait: two rows of 6). Lit = passed at
      the tempo on the strip; the light frame = the key on screen; a thick
@@ -767,7 +779,8 @@
 <!-- Degrees: how each key goes (quiz.js keyScores). -->
 <dialog id="statsDlg">
   <form method="dialog">
-    <h2>Your keys</h2>
+    <h2 id="qsHead">Your keys</h2>
+    <div id="qsWhere"></div>
     <div class="small-note" id="qsWhat"></div>
     <div class="keystats" id="qsKeys"></div>
     <div id="qsMissed" aria-live="polite"></div>

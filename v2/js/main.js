@@ -22,7 +22,8 @@ import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChor
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
-import { OTHER, BLIND_SECS, pitchPlan, ownedOf, isBlind, questionsIn, markOf, pitchDeck, soundOf, octavesOf, planWords, verdictWords, pitchTold } from './pitch.js';
+import { OTHER, HANDS_ID, BLIND_SECS, pitchPlan, ownedOf, isBlind, questionsIn, markOf, pitchDeck, soundOf, octavesOf, planWords, verdictWords, stepsOf, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
+import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
@@ -35,7 +36,7 @@ import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercis
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft } from './keys.js';
 import { bestByDegree, degreesLeft } from './degrees.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
-         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, noteIn, droneOf, itemCue, hasKeys, isQuiz, isPitch, isCalls,
+         exerciseOf, scaleId, arpId, loadLibrary, saveLibrary, setExercises, settingsOf, cueSteps, cueHTML, hintNotes, noteIn, droneOf, itemCue, hasKeys, isQuiz, isPitch, isCalls, isHands,
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { mountHorn } from './horn/horn.js';
@@ -91,7 +92,7 @@ const cueOf = it => (!it ? null : it.ex ? exerciseOf(it.ex) : itemCue(it));
 
 // Whether an item runs on the click: a quiz (Degrees) has its own clock,
 // Visualization its own beat.
-const clicks = it => !!it?.click && !isQuiz(cueOf(it)) && !isCalls(cueOf(it));
+const clicks = it => !!it?.click && !isQuiz(cueOf(it)) && !isCalls(cueOf(it)) && !isHands(cueOf(it));
 
 // --- Saving: here, then a sync a moment later (edits come in bursts).
 let syncSoon = null;
@@ -227,25 +228,27 @@ function renderItem() {
   if (!it) { $('#itOpts').hidden = true; showHint(false); return; }   // the options row is outside the stage: hidden with the rest
   const ex = cueOf(it);
   $('#verdict').hidden = $('#itHist').hidden = !!it.tool;      // a tool logs nothing
+  if (isHands(ex)) $('#verdict').hidden = true;     // only listened to: nothing to grade
   $('#itEdit').hidden = !!it.tool;
   $('#itTitle').textContent = it.title;
   $('#itNotes').textContent = it.notes;
-  const click = clicks(it), quiz = isQuiz(ex), calls = isCalls(ex);
+  const click = clicks(it), quiz = isQuiz(ex), calls = isCalls(ex), hands = isHands(ex);
   $('#item').classList.toggle('quiz', quiz);
   $('#item').classList.toggle('naming', asksDegree(ex));
   $('#item').classList.toggle('pitch', isPitch(ex));
+  $('#item').classList.toggle('hands', isHands(ex));
   $('#timerSel').hidden = isPitch(ex);              // its rounds have their own length
   $('#hearAgain').hidden = !hearsDegree(ex);
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#otherNote').hidden = !isPitch(ex);
   $('#tempo').hidden = !click;
-  $('#noClick').hidden = click || quiz || calls;
+  $('#noClick').hidden = click || quiz || calls || hands;
   $('#gapPick').hidden = !calls;
   $('#beats').hidden = !click && !calls;
   $('#beats').innerHTML = '<i></i>'.repeat(it.bpb || 4);
   $('#bpbSel').hidden = it.kind !== 'metronome';
   $('#bpbSel').value = it.bpb || 4;
-  $('#bigClock').hidden = click || quiz || calls;
+  $('#bigClock').hidden = click || quiz || calls || hands;
   $('#clock').hidden = $('#bigClock').hidden === false;
   // Under the cue: what this kind lets him change.
   const own = it.kind === 'drone' || it.kind === 'sequence';
@@ -331,7 +334,7 @@ function goingRound(it) {
   return normKeys(onlyLeft && s?.left.length ? s.left : it.keys);
 }
 function ensureCue(it, ex) {
-  if (!ex || isQuiz(ex) || isCalls(ex)) { cue = null; return; }
+  if (!ex || isQuiz(ex) || isCalls(ex) || isHands(ex)) { cue = null; return; }
   const keys = goingRound(it);
   const path = it.path || DEFAULT_PATH;
   const key = `${logKey(it)}|${path}|${normKeys(it.keys)}|${it.key}|${it.quality}|${it.drone}|${it.bars}`;
@@ -363,6 +366,7 @@ function aimCue(key) {
 function drawCue() {
   if (isQuiz(cueOf(current()))) return drawQuiz();
   if (isCalls(cueOf(current()))) return drawCalls();
+  if (isHands(cueOf(current()))) return drawHands();
   $('#cue').hidden = !cue;
   $('#itOpts').hidden = !cue && current()?.kind !== 'metronome';
   $('#itStage').classList.toggle('has-cue', !!cue);
@@ -627,15 +631,15 @@ function drawTimeLeft(quiz) {
 const LEARN_S = 3.5, CHECK_S = 1, INTRO_S = 2.6;
 const WIPE_S = 2;                                 // the slide before each, a blind round's first too (the study's 15 s there: "are you mental???")
 let pitchNote = '', pitchPick = null, pitchLast = null;      // why the last Start didn't; the note tapped to work on; the one last heard
-const planNow = () => pitchPlan(events.filter(e => e.item === 'pitch'), { picked: pitchPick });
+const pitchEvents = () => events.filter(e => e.item === 'pitch' || e.item === HANDS_ID);
+const planNow = () => pitchPlan(pitchEvents(), { picked: pitchPick });
 const pianoFailed = () => { pitchNote = 'The piano didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
 // The round that awaits his ✓: {pitch, answers, words}, or null.
 function pitchCard() {
   if (run || pitchPick !== null || !isPitch(cueOf(current()))) return null;
   const { open } = planNow();
   if (!open) return null;
-  const mine = events.filter(e => e.item === 'pitch');
-  return { ...open, words: verdictWords(open.pitch, pitchPlan([{ t: Date.now(), result: 'pass', pitch: open.pitch }, ...mine])) };
+  return { ...open, words: verdictWords(open.pitch, pitchPlan([{ t: Date.now(), result: 'pass', pitch: open.pitch }, ...pitchEvents()])) };
 }
 // A tap on a note, stopped: he works on that one, and hears it — not while a
 // cold check is there to take, which hearing any note would spoil.
@@ -754,12 +758,48 @@ function drawPitch() {
     if (done?.length) {
       const right = done.filter(x => x.ok).length, mark = markOf(done.length);
       $('#cue').innerHTML = `<div class="cue-done">${right}/${done.length}<small>${card ? `${w.head}<br>${right >= mark ? 'That\'s enough to go on.' : `${mark} is the mark.`}` : w.head}</small></div>`;
-    } else $('#cue').innerHTML = words(w.head, `${w.text}<br><i>Named as on: ${HORNS[horn()].name}</i>`);
+    } else $('#cue').innerHTML = words(w.head, `${w.text}<br><i>${whereShort(plan)}Named as on: ${HORNS[horn()].name}</i>`);
     return;
   }
   $('#cue').innerHTML = quiz.waiting ? `<div class="q-idle">Clearing your ear…${blind && !quiz.answers.length ? `<br>Then ${questionsIn(plan)} notes, nothing told till the end.` : ''}</div>` : `<div class="cue-big">${a ? noteHTML(a.targetWritten) : '?'}</div>`;
   $('#qTold').innerHTML = a ? pitchTold(a) : '';
   drawTimeLeft(quiz);
+}
+// "Step 1 of 3 · 0 of 12 notes yours": the whole map is in Stats.
+function whereShort(plan) {
+  const at = plan.note === null ? -1 : stepsOf(plan).findIndex(s => s.is === 'now');
+  return `${at < 0 ? '' : `Step ${at + 1} of ${stepsOf(plan).length} · `}${ownedOf(plan.stands)} of 12 notes yours<br>`;
+}
+// --- Absolute pitch, hands-free (handsfree.js): the step he's on, made into
+// one sound file and played, the phone locked or not. No grade, no stats.
+let handsNote = '';                               // why the last Start didn't
+function playHands() {
+  const mine = run, plan = planNow(), what = handsPlan(plan), sax = () => ({ id: horn(), offset: HORNS[horn()].offset });
+  const past = [...events].reverse().filter(e => e.item === 'pitch' && e.answers).flatMap(e => e.answers);
+  handsNote = '';
+  initAudio();
+  run.pitch = { note: plan.note, step: what.step, set: what.set };
+  run.making = true;
+  run.hands = playSession(() => makeSession(what, timerMin || LOOP_MIN, past, sax), {
+    loop: !timerMin, title: planTitle(plan),
+    ready: () => { mine.making = false; mine.t0 = Date.now(); mine.acc = 0; if (run === mine) drawHands(); },
+    paused: () => { if (run === mine && !run.paused) pauseRun(); },
+    resumed: () => { if (run === mine && run.paused) resumeRun(); },
+    ended: () => { if (run === mine) stopRun(); },
+    failed: () => { if (run !== mine) return; handsNote = 'The sounds didn\'t load. Try again with a signal.'; stopRun(); } });
+}
+const planTitle = ({ note, set }) => (set.length === 1 ? `${NOTES[note]} or not ${NOTES[note]}?` : set.length === 12 ? 'All 12 notes' : `Name it: ${set.map(k => NOTES[k]).join(' ')}`);
+function drawHands() {
+  for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
+  drawBoard();
+  $('#itOpts').hidden = $('#cue').hidden = false;
+  $('#itStage').classList.add('has-cue');
+  const plan = planNow(), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
+  $('#cue').innerHTML = run?.making ? words(planTitle(plan), 'Getting it ready…')
+    : run ? words(planTitle(run.pitch), run.paused ? 'Paused.' : 'Name the note in your head, then she says it. Lock the phone if you like.')
+    : handsNote ? words('', handsNote)
+    : plan.due && plan.stands.includes('cold') ? words('Your cold check is ready', 'Do that first: hearing notes here puts it off another day.')
+    : words(planTitle(plan), `A note, time to name it, then she says it. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
 // pauses, counts the round so far, and goes on when closed. On a mixed
@@ -778,7 +818,12 @@ $('#qStats').addEventListener('click', () => {
   const heard = isPitch(cueOf(it));
   if (heard) statsAnswers = statsAnswers.map(a => ({ ...a, rootWritten: a.targetWritten }));
   const mixed = !heard && !isAlone(cueOf(it));
-  $('#qsWhat').textContent = `${it.title} — right answers out of the last ${KEY_LAST} ${heard ? 'on each note' : 'in each key'}.${mixed ? ' Tap a key to see what you missed.' : ''}`;
+  $('#qsWhat').textContent = `${heard ? 'R' : `${it.title} — r`}ight answers out of the last ${KEY_LAST} ${heard ? 'on each note' : 'in each key'}.${mixed ? ' Tap a key to see what you missed.' : ''}`;
+  // Absolute pitch: where he is first (its rounds, and what comes next).
+  const whole = heard && events.find(e => e.item === 'pitch' && e.pitch?.whole);
+  $('#qsWhere').innerHTML = heard ? whereHTML(planNow(), whole ? `${NOTES[whole.pitch.note]} ${STEP_NAME[whole.pitch.step] || 'all 12'}, ${whole.answers.filter(a => a.ok).length}/${whole.answers.length}, ${ago(whole.t)}` : null) : '';
+  $('#statsDlg').classList.toggle('where', heard);
+  $('#qsHead').textContent = heard ? 'Where you are' : 'Your keys';
   $('#qsKeys').innerHTML = keyScoresHTML(statsAnswers);
   $('#qsKeys').classList.toggle('mixed', mixed);
   $('#qsMissed').innerHTML = '';
@@ -1154,10 +1199,11 @@ function startRun() {
     else begin();
   }
   if (isCalls(cueOf(it))) { initAudio(); playCalls(); drawCalls(); }
+  if (isHands(cueOf(it))) { playHands(); drawHands(); }
   if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
   run.tick = setInterval(() => {
     showClock();
-    const secs = elapsed(), end = isPitch(cueOf(run.it)) ? 0 : timerMin * 60;
+    const secs = elapsed(), end = isPitch(cueOf(run.it)) || run.hands ? 0 : timerMin * 60;     // (hands-free: when its sound ends)
     if (!end || secs < end) { run.seen = secs; return; }
     // Ran out while he was away (no ticks then): the time is the countdown's.
     // Not when he picks a shorter one than he's already played.
@@ -1165,7 +1211,7 @@ function startRun() {
     stopRun(true);
   }, 200);
   showControls();
-  keepAwake();
+  if (!run.hands) keepAwake();                      // hands-free is for the pocket
 }
 
 // The screen stays on while a run is going (paused too — he's still at the
@@ -1192,6 +1238,7 @@ const AWAY_KEY = 'woodshed.v2.away', AWAY_MAX_MS = 3 * 3600000;
 function leave() {
   stopListen();
   if (!run || run.paused) return;
+  if (run.hands) { logTime(false); return; }        // it plays on: that's what it's for
   if (run.it.kind !== 'free') { pauseRun(); return; }
   // The time counts as logged only once it's written: on a refresh the page
   // dies before that, and the minutes would be lost.
@@ -1221,7 +1268,7 @@ function comeBack() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { leave(); return; }
   comeBack();
-  if (run) keepAwake();
+  if (run && !run.hands) keepAwake();
   runSync();
 });
 
@@ -1257,6 +1304,8 @@ function pauseRun() {
   run.quiz?.pause();
   if (run.intro) { clearTimeout(run.intro.timer); stopAll(); }
   run.calls?.pause();
+  run.hands?.pause();
+  if (run.hands) drawHands();
   metro.stop();
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');
@@ -1272,6 +1321,8 @@ function resumeRun() {
   run.quiz?.resume();
   if (run.intro) introduce();
   run.calls?.resume();
+  run.hands?.resume();
+  if (run.hands) drawHands();
   drawRead();
   if (clicks(run.it)) metro.start(tempo.get(), run.it.bpb || 4);
   showControls();
@@ -1290,12 +1341,14 @@ function stopRun(ended = false) {
   clearTimeout(run.intro?.timer);
   if (run.pitch && !run.pitch.whole) stopAll();     // a note that would ring on
   run.calls?.stop();
+  run.hands?.stop();
   clearInterval(run.tick);
   metro.stop();
   run = null;
   drawRead();
   letSleep();
   if (isCalls(cueOf(current()))) drawCalls();
+  if (isHands(cueOf(current()))) drawHands();
   if (!answers && isPitch(cueOf(current()))) drawQuiz();   // stopped before the first note
   if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
   lastSecs = secs;
@@ -1703,9 +1756,7 @@ $('#tiles').addEventListener('click', e => {
   libSet = t.dataset.set;
   libItem = null;
   showRetired = false;
-  const { live } = setExercises(libSet, lib);
-  if (live.length === 1 && isPitch(live[0])) openLib(live[0].id);   // the set is the one exercise: straight to it
-  else renderExercises();
+  renderExercises();
   // Zoom in from the tile tapped.
   const r = t.getBoundingClientRect(), v = $('#setView').getBoundingClientRect();
   $('#setView').style.transformOrigin = `${r.left + r.width / 2 - v.left}px ${r.top + r.height / 2 - v.top}px`;
