@@ -1,3 +1,4 @@
 The chord names and notes in this folder (*.mp3) are a computer voice, no real person's
 recording: made for Woodshed with Kokoro-82M (hexgrad, Apache License 2.0,
-https://huggingface.co/hexgrad/Kokoro-82M), a blend of two of its voices.
+https://huggingface.co/hexgrad/Kokoro-82M), a blend of two of its voices (sung/: one of them,
+tuned and held with Praat: tools/sing_voice.py).

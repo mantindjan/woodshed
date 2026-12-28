@@ -796,10 +796,10 @@ function drawHands() {
   $('#itStage').classList.add('has-cue');
   const plan = planNow(), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
   $('#cue').innerHTML = run?.making ? words(planTitle(plan), 'Getting it ready…')
-    : run ? words(planTitle(run.pitch), run.paused ? 'Paused.' : 'Name the note in your head, then she says it. Lock the phone if you like.')
+    : run ? words(planTitle(run.pitch), run.paused ? 'Paused.' : 'Name the note in your head, then she sings it. Lock the phone if you like.')
     : handsNote ? words('', handsNote)
     : plan.due && plan.stands.includes('cold') ? words('Your cold check is ready', 'Do that first: hearing notes here puts it off another day.')
-    : words(planTitle(plan), `A note, time to name it, then she says it. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
+    : words(planTitle(plan), `A note, time to name it, then she sings it. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
 // pauses, counts the round so far, and goes on when closed. On a mixed
