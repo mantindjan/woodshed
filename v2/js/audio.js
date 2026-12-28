@@ -411,27 +411,38 @@ export async function playPiano(midi, dur) {
   src.stop(t + dur + 0.5);
   track(src, g);
 }
-// The ear wiped: every octave of one note at once, sliding an octave up or
-// down (a Shepard tone, as the study used), from anywhere — it passes over
-// all 12 notes and rests on none.
+// The ear wiped: every octave of one note at once, sliding up or down (a
+// Shepard tone, as the study used), from anywhere — it passes over all 12
+// notes and rests on none: an octave every 2 or 3 s, however long it lasts.
 export function playWipe(dur) {
   if (!ctx) return;
   stopAll();
-  const t = ctx.currentTime + 0.02, from = Math.random(), way = Math.random() < 0.5 ? -1 : 1, STEPS = 32;
+  const t = ctx.currentTime + 0.02, from = Math.random(), way = Math.random() < 0.5 ? -1 : 1, far = Math.max(1, Math.round(dur / 3)), STEPS = 32;
   // Loudest around 440 Hz, nothing at either end, so none is heard to come or go. Under the piano.
   const level = oct => 0.05 * Math.exp(-((oct - 4) ** 2) / 2.4);
-  for (let k = 0; k < 8; k++) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), curve = new Float32Array(STEPS + 1);
-    const start = k + from + (way < 0 ? 1 : 0);     // octaves above 27.5 Hz
-    for (let i = 0; i <= STEPS; i++) curve[i] = level(start + way * i / STEPS) * Math.min(1, i / 3, (STEPS - i) / 5);
-    o.frequency.setValueAtTime(27.5 * 2 ** start, t);
-    o.frequency.exponentialRampToValueAtTime(27.5 * 2 ** (start + way), t + dur);
-    g.gain.setValueAtTime(0, t);
-    g.gain.setValueCurveAtTime(curve, t, dur);
-    o.connect(g);
+  // Each voice from where it comes in, low or high (octaves above 27.5 Hz: 0
+  // to 8), or from where it is at the start, to where it goes out.
+  for (let k = 0; k < 8 + far; k++) {
+    const start = way > 0 ? k - far + from : k + from;
+    const a = Math.max(0, way > 0 ? -start : start - 8), b = Math.min(far, way > 0 ? 8 - start : start);
+    if (b - a < 0.05) continue;
+    // The curve on a gain of its own (`c`), stopAll's fade on another: cutting
+    // short a gain that's in the middle of a curve crashes Chrome's page.
+    const o = ctx.createOscillator(), c = ctx.createGain(), g = ctx.createGain(), n = Math.ceil(STEPS * (b - a)), curve = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i++) {
+      const at = a + (b - a) * i / n, done = at / far * STEPS;                 // in and out with the whole slide
+      curve[i] = level(start + way * at) * Math.min(1, done / 3, (STEPS - done) / 5);
+    }
+    const t0 = t + dur * a / far, len = dur * (b - a) / far;
+    o.frequency.setValueAtTime(27.5 * 2 ** (start + way * a), t0);
+    o.frequency.exponentialRampToValueAtTime(27.5 * 2 ** (start + way * b), t0 + len);
+    c.gain.setValueAtTime(0, t);
+    c.gain.setValueCurveAtTime(curve, t0, len);
+    o.connect(c);
+    c.connect(g);
     g.connect(master);
-    o.start(t);
-    o.stop(t + dur + 0.02);
+    o.start(t0);
+    o.stop(t0 + len + 0.02);
     track(o, g);
   }
 }
@@ -455,6 +466,12 @@ function bell(midi, t, dur, vel = 1) {
     o.stop(t + dur + 0.15);
     track(o, g);
   }
+}
+
+// Hear the degree: the note, over the chord already sounding (playChord),
+// `after` s from now. CONCERT pitch class; where the ping sits.
+export function playNoteOver(concertPitchClass, dur, after = 0) {
+  if (ctx) bell(72 + concertPitchClass, ctx.currentTime + 0.02 + after, dur, 1.6);
 }
 
 // --- Swing ---

@@ -32,6 +32,7 @@
 import { isVerdict } from './program.js';
 import { NOTES, degreeLabel } from './music.js';
 import { scoreText } from './quiz.js';
+import { STEP_NAME } from './pitch.js';
 import { ALL_KEYS, allKeys, normKeys, keysLabel, keyStripHTML, newTally, addToTally, bestOfTally, levelOf } from './keys.js';
 
 const DAY = 864e5;
@@ -61,14 +62,15 @@ export function ago(t) {
     : d < 30 ? count(Math.floor(d / 7), 'week') : count(Math.floor(d / 30), 'month');
 }
 // Visualization's: the degree, and the gap that is its tempo: "♭9 · 2 s ✓".
-const degreeText = e => (e.degree ? `${degreeLabel(e.degree)} · ${e.gap} s ` : '');
+// Absolute pitch's: the note and the step, "G blind ✓".
+const degreeText = e => (e.degree ? `${degreeLabel(e.degree)} · ${e.gap} s ` : e.pitch ? `${NOTES[e.pitch.note]} ${STEP_NAME[e.pitch.step]} ` : '');
 const verdictText = e => `${degreeText(e)}${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${allKeys(e) ? '' : ` ${keysLabel(e.keys)}`}`;
 // Verdicts over a few keys gathered per day, tempo and result (one with a
 // note stays on its own), each at its latest moment. In: oldest first; out: too.
 function gather(verdicts) {
   const groups = new Map();
   for (const e of verdicts) {
-    const id = allKeys(e) || e.note ? e.round || e.t : `${dayKey(e.t)}|${e.bpm}|${e.result}`;
+    const id = allKeys(e) || e.note || e.pitch ? e.round || e.t : `${dayKey(e.t)}|${e.bpm}|${e.result}`;
     const was = groups.get(id);
     groups.delete(id);                                  // re-added last: the latest moment's place
     groups.set(id, was ? { ...e, keys: normKeys([...(was.keys || ALL_KEYS), ...e.keys]) } : e);

@@ -1,34 +1,105 @@
 // Woodshed v2 — Absolute pitch (docs/v2.md "Absolute pitch"; boss,
 // 2026-12-27): a note sounds, he taps which one it is, by the name it has on
-// HIS sax (⚙ Your sax). Twelve exercises, one more note in each. The round
-// is the quiz's (quiz.js startQuiz); this file is what it asks.
+// HIS sax (⚙ Your sax). ONE exercise, one Start (boss, 2026-12-28: "I have to
+// remember which note I want to learn … feels a bit complicated"): the app
+// knows which note he's on and what comes next. The round is the quiz's
+// (quiz.js startQuiz); this file is the plan, and what each round asks.
 //
-// Built on the training in Wong et al. 2025 (Psychonomic Bulletin & Review),
-// the best result found in adults: one note against its close neighbours,
-// then the next one below, above, below …; any octave; the ear wiped between
-// questions, so the last note can't be used to work out the next.
+// A note goes through four steps, a round each:
+//   one    "G or not G?": the others far away first, then closing in
+//   name   it among the notes he has (skipped by the first: nothing to mix)
+//   blind  the same, right and wrong told only at the end, a short clock
+//   cold   the blind round again, first thing another day; then it's his
+// He says when a step is done (✓), the score only suggests; a blind or cold
+// round not passed goes back to practising.
+//
+// Built on Wong et al. 2025 (Psychonomic Bulletin & Review), the best result
+// found in adults: one note, then the next one below, above, below …; the
+// close neighbours asked too; any octave; the ear wiped between questions;
+// each set passed again with nothing told. The wide start of `one` is not
+// theirs: it's how teachers start (Burge, AP Super), untested either way.
 //
 // Pitches: `target` is a WRITTEN pitch class, `sounded` a CONCERT MIDI note.
 
 import { NOTES, pc } from './music.js';
 import { deckOf } from './quiz.js';
 
+export const PITCH_ID = 'pitch';
+// Its ids while it was twelve exercises (2026-12-27 → 28): read as the one.
+export const isOldPitchId = id => /^pitch:\d+$/.test(id);
+
 // G first: the middle of the horn, and on a tenor the study's own first
 // note (concert F). Then outwards, a half step at a time, below first.
-const ORDER = [7, 6, 8, 5, 9, 4, 10, 3, 11, 2, 0, 1];
-export const PITCH_LEVELS = ORDER.map((_, i) => i + 1);
-// A level's notes, low to high as they go outwards from G.
-export const levelNotes = n => ORDER.slice(0, n).sort((a, b) => fromG(a) - fromG(b));
+export const ORDER = [7, 6, 8, 5, 9, 4, 10, 3, 11, 2, 0, 1];
 const fromG = k => (k > 1 ? k : k + 12);
+const lowToHigh = notes => [...notes].sort((a, b) => fromG(a) - fromG(b));
 
-// What he can answer besides a note: none of the level's.
+// What he can answer besides a note: none of the round's.
 export const OTHER = 'other';
-const NEAR = 2;                         // the other notes asked: within this many half steps of the level's
+
+// --- The plan, worked out from the journal alone (nothing else is kept, so
+// it's the same on every device). `events`: this exercise's, newest first:
+//   a run's     pitch: {note, step, set, whole (played to the end), extra}
+//   a verdict's pitch: {note, step, set}
+// `extra`: a round outside the steps (waiting for a cold check, or a note he
+// has taken back to `one`): nothing to pass. `picked`: a note he tapped.
+// → {stands (12: 'one' 'name' 'blind' 'cold' 'own'), note, step, set, extra,
+//    waiting (the note whose cold check is for another day), due (a cold
+//    check can be taken now), open (the run that awaits his ✓)}
+//
+// Another day, and this long since the last note heard here. (The study
+// says 12 h; a late evening and an early morning are fine too.)
+const COLD_AFTER_MS = 8 * 36e5;
+const dayOf = t => new Date(t).setHours(0, 0, 0, 0);
+export function pitchPlan(events, { now = Date.now(), picked = null } = {}) {
+  const stands = Array(12).fill('one');
+  const has = k => stands[k] === 'cold' || stands[k] === 'own';
+  const mixes = note => ORDER.some(k => k !== note && has(k));
+  let heardAt = 0, last = null, open = null;
+  for (const e of [...events].reverse()) {
+    if (e.answers) heardAt = e.t;
+    const p = e.pitch;
+    if (!p) continue;
+    if (!e.result) { last = p.note; open = p.whole && !p.extra ? e : null; continue; }
+    open = null;
+    const at = stands[p.note], pass = e.result === 'pass';
+    if (at !== p.step) continue;                    // given twice, or on two devices
+    if (pass) {
+      if (p.step === 'one') stands[p.note] = mixes(p.note) ? 'name' : 'blind';
+      else if (p.step === 'name') stands[p.note] = 'blind';
+      else if (p.step === 'blind') stands[p.note] = 'cold';
+      else for (const k of p.set) if (stands[k] === 'cold') stands[k] = 'own';   // the round asked them all
+    } else if (p.step === 'blind' || p.step === 'cold') stands[p.note] = mixes(p.note) ? 'name' : 'one';
+  }
+  const due = !heardAt || (dayOf(now) !== dayOf(heardAt) && now - heardAt >= COLD_AFTER_MS);
+  const cold = ORDER.find(k => stands[k] === 'cold') ?? null;
+  const note = picked ?? (due && cold !== null ? cold : null) ?? (last !== null && !has(last) ? last : null)
+    ?? ORDER.find(k => stands[k] !== 'own') ?? null;
+  const setOf = (k, step) => (step === 'one' ? [k] : lowToHigh(ORDER.filter(x => x === k || has(x))));
+  const plan = (step, extra = false) => ({ stands, note, step, set: note === null ? lowToHigh(ORDER) : setOf(note, step), extra, due,
+                                           waiting: note !== null && stands[note] === 'cold' && step !== 'cold' ? note : null, open });
+  if (note === null) return plan('keep', true);     // all 12 are his: a blind round to keep them
+  if (!has(note)) return plan(stands[note]);
+  if (stands[note] === 'cold' && due) return plan('cold');
+  return plan(picked === null && mixes(note) ? 'name' : 'one', true);
+}
+export const ownedOf = stands => stands.filter(s => s === 'own').length;
+// Nothing told till the end.
+export const isBlind = step => step === 'blind' || step === 'cold' || step === 'keep';
+
+// --- A round: how many questions, and right answers to suggest ✓ (9 in 10,
+// the study's).
+export const questionsIn = ({ step, set }) => (step === 'one' ? STAGES.length * STAGE : set.length <= 6 ? 20 : 30);
+export const markOf = n => Math.ceil(n * 0.9);
+// Seconds to answer a blind round. The study's 1.2 to 2 s was by keyboard,
+// for one note to 12; a thumb takes longer.
+export const BLIND_SECS = 2.5;
 
 // Three octaves, A2 to A♭5: every note has three places to sound.
 const LOW = 45, HIGH = 80;
 const placesOf = concertPc => [...Array(HIGH - LOW + 1).keys()].map(i => LOW + i).filter(m => m % 12 === concertPc);
 const pick = list => list[Math.floor(Math.random() * list.length)];
+const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 // Where a WRITTEN note sounds this time: more than an octave from the last
 // one (too far to feel the step between them), else as far as it goes.
 export function soundOf(written, offset, last = null) {
@@ -37,31 +108,68 @@ export function soundOf(written, offset, last = null) {
   const far = places.filter(m => Math.abs(m - last) > 12);
   return far.length ? pick(far) : places.reduce((a, b) => (Math.abs(b - last) > Math.abs(a - last) ? b : a));
 }
+// A note in each of the three octaves, low to high: a new one introduced.
+export const octavesOf = (written, offset) => placesOf(pc(written + offset));
 
-// The questions of a level: a deck (quiz.js), several cards of each of its
-// notes and as many for "another note" — so a guess is right 1 time in n + 1,
-// and what comes next can't be told from what came. Unlike Degrees' the same
-// note may come twice running, for the same reason. `past`: his logged
-// answers, any level, oldest first. `sax()` {id, offset}: his sax,
-// read at each question.
-const CARDS = 24;
-export function pitchDeck(notes, past, { sax }) {
-  const others = ORDER.filter(k => !notes.includes(k) && notes.some(n => Math.min(pc(k - n), pc(n - k)) <= NEAR));
-  const classes = [...notes, ...(others.length ? [OTHER] : [])].map(id => ({ id }));
-  const copies = Math.ceil(CARDS / classes.length);
-  const deck = deckOf(classes.flatMap(c => Array(copies).fill(c)), past.filter(a => a.ok !== null).map(a => [a.targetWritten, a.ok]), () => true);
+const apart = (a, b) => Math.min(pc(a - b), pc(b - a));   // half steps, 0 to 6
+const NEAR = 2;                         // the other notes asked in name, blind and cold: this close to the set's
+// `one`: how far the other notes are, stage by stage; half of each stage is
+// the note itself.
+const STAGES = [[5, 6], [3, 4], [2], [1]], STAGE = 6;
+
+// The questions of a round. A guess is right 1 time in (the set + 1), and
+// what comes next can't be told from what came: unlike Degrees' the same note
+// may come twice running. `past`: his logged answers, oldest first (they
+// weigh in `name` only: a check asks every note as often). `sax()` {id,
+// offset}: his sax, read at each question.
+export function pitchDeck({ step, set }, past, { sax }) {
+  const others = ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
+  const classes = [...set, ...(others.length ? [OTHER] : [])];
+  const count = questionsIn({ step, set });
+  let cards;                                        // [{id, target}]: next(), the card dealt; judged(), told how it went
+  if (step === 'one') {
+    const queue = STAGES.flatMap(far => shuffled(Array.from({ length: STAGE }, (_, i) => (i % 2 ? set[0] : pick(ORDER.filter(k => far.includes(apart(k, set[0]))))))))
+      .map(target => ({ id: target === set[0] ? target : OTHER, target }));
+    cards = { next: () => queue.shift(), judged() {} };
+  } else if (isBlind(step)) {
+    const each = Math.floor(count / classes.length);
+    const queue = shuffled([...classes.flatMap(id => Array(each).fill(id)), ...shuffled(classes).slice(0, count - each * classes.length)]).map(id => ({ id }));
+    cards = { next: () => queue.shift(), judged() {} };
+  } else {
+    const copies = Math.ceil(count / classes.length);
+    cards = deckOf(classes.flatMap(id => Array(copies).fill({ id })), past.filter(a => a.ok !== null).map(a => [a.targetWritten, a.ok]), () => true);
+  }
   return {
     next(prev) {
-      const card = deck.next(prev?.card), target = card.id === OTHER ? pick(others) : card.id;
+      const card = cards.next(prev?.card), target = card.target ?? (card.id === OTHER ? pick(others) : card.id);
       const { id, offset } = sax(), sounded = soundOf(target, offset, prev ? prev.sounded : null);
       return { card, target, sounded, asked: { sounded, sax: id, voice: 'piano' },
-               // One of the level's: that very note. Another: anything that isn't the level's.
-               right: played => (card.id === OTHER ? !notes.includes(played) : played === target) };
+               // One of the set's: that very note. Another: anything that isn't the set's.
+               right: played => (card.id === OTHER ? !set.includes(played) : played === target) };
     },
-    judged: (q, ok) => deck.judged(q.card, ok),
+    judged: (q, ok) => cards.judged(q.card, ok),
   };
 }
 
+// --- The words.
+const list = set => set.map(k => NOTES[k]).join(' ');
+export const STEP_NAME = { one: 'or not', name: 'named', blind: 'blind', cold: 'cold' };
+// Before Start: {head, text}. After a round: the same, its score as the head.
+export function planWords({ note, step, set, extra, waiting }) {
+  const n = NOTES[note], names = set.length === 12 ? 'all 12' : list(set);
+  const checks = `${questionsIn({ step, set })} notes. Right or wrong only at the end.`;
+  if (step === 'keep') return { head: 'All 12 are yours', text: `Keep them: ${checks}` };
+  if (waiting !== null) return { head: `${n}: cold check another day`, text: step === 'one' ? `Till then, Start practises it.` : `Till then, Start practises ${names}.` };
+  if (step === 'one') return { head: `${n} or not ${n}?`, text: extra ? 'Yours already: a round on it alone.' : 'The other notes start far away, then close in.' };
+  if (step === 'name') return { head: `Name it: ${names}`, text: `${n} among the notes you have.` };
+  if (step === 'blind') return { head: `Blind round: ${names}`, text: checks };
+  return { head: `Cold check: ${names}`, text: `First thing today, nothing heard before. ${checks}` };
+}
+// The two buttons after a round. `after`: the plan if he passes it.
+const NEXT = { name: 'name it', blind: 'blind round' };
+export const verdictWords = ({ note, step }, after) => ({
+  pass: after.waiting !== null ? '✓ Done for today' : after.note === null ? '✓ All 12 yours' : `✓ Next: ${after.note === note ? NEXT[after.step] : NOTES[after.note]}`,
+  not: isBlind(step) ? 'Practise more' : 'Again' });
 // The words under the note, once it's told (its name is in the cue).
 export function pitchTold({ ok, ms, playedWritten }) {
   if (ok) return `<b>✓</b><small>${(ms / 1000).toFixed(1)} s</small>`;

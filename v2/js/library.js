@@ -6,7 +6,8 @@
 //   degrees    deg:<level id>                  the 39 levels (v1's levels.js), fixed
 //   which      which:chord:<quality | all>      the degree asked, among 3 5 7; fixed
 //   visual     visual:<quality | all>          chords called out loud (calls.js); fixed
-//   pitch      pitch:<how many notes, 1–12>    a note heard, named (pitch.js); fixed
+//   hear       hear:<quality | all>:<chord | all>  a degree heard over its chord; in the Degrees set; fixed
+//   pitch      pitch                           a note heard, named (pitch.js): the one exercise
 //   scales     scales:<scale>:<pattern>        built-ins + his own from the menus
 //   arpeggios  arpeggios:<quality>:<pattern>   built-ins + his own from the menus
 //   approach   approach:<kind>:<quality>       every kind × chord (v1's approachlib), fixed
@@ -31,7 +32,7 @@ import { NOTES, QUALITY_NAME, QUALITY_ORDER, DEG_SEMI, DEGREES, VALID_DEGREES, d
 import { noteHTML, chordHTML } from './notation.js';
 import { LEVELS } from './levels.js';
 import { NAMED } from './quiz.js';
-import { PITCH_LEVELS, levelNotes } from './pitch.js';
+import { PITCH_ID } from './pitch.js';
 import { EXERCISES as KEY_PATHS, TEST_PATHS, exerciseKeys, degreesText, autoName } from './celllib.js';
 import { normKeys } from './keys.js';
 
@@ -48,10 +49,10 @@ const AP_TYPES = [
 ];
 
 export const SETS = [
-  { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: play the note, or tap it on the horn. Then the answer.' },
+  { id: 'degrees', name: 'Degrees', what: 'A chord and a degree: find the note. Or hear a note on a chord: name its degree.' },
   { id: 'which', name: 'Which degree', what: 'A note on a chord: is it the 3, the 5 or the 7?' },
   { id: 'visual', name: 'Visualization', what: 'A voice calls the chord on the 1. See its degrees in your head.' },
-  { id: 'pitch', name: 'Absolute pitch', what: 'A note sounds: which one is it, on your sax? One more note at a time.' },
+  { id: 'pitch', name: 'Absolute pitch', what: 'A note sounds: which one is it, on your sax? Start, and it takes you note by note.' },
   { id: 'scales', name: 'Scales', what: 'A scale and a pattern, round the keys.' },
   { id: 'arpeggios', name: 'Arpeggios', what: 'A chord\'s arpeggio, round the keys.' },
   { id: 'approach', name: 'Approach', what: 'A half step into the target, on the beat before each chord.' },
@@ -110,10 +111,11 @@ const ARP_NAME = { maj7: 'Major 7', 7: 'Dominant 7', m7: 'Minor 7', m7b5: 'Half-
 
 // The built-ins: what v1 had, under the same names.
 const BUILTIN = [
+  ...['chord', 'all'].flatMap(degrees => [...QUALITY_ORDER, 'all'].map(q => `hear:${q}:${degrees}`)),
   ...LEVELS.map(l => `deg:${l.id}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `which:chord:${q}`),
   ...[...QUALITY_ORDER, 'all'].map(q => `visual:${q}`),
-  ...PITCH_LEVELS.map(n => `pitch:${n}`),
+  PITCH_ID,
   'scales:major:linear', 'scales:major:thirdsUp', 'scales:major:thirdsDown', 'scales:major:sevenUp', 'scales:major:sevenDown',
   'scales:penta:linear',
   ...ARP_QUALITIES.map(q => `arpeggios:${q}:mastery`),
@@ -147,11 +149,15 @@ export function exerciseOf(id) {
     const cells = (b === 'all' ? QUALITY_ORDER : [b]).flatMap(quality => NAMED.map(degree => ({ quality, degree })));
     return { id, set, builtin, asks: 'degree', level: { cells }, title: `${b === 'all' ? 'All four' : QUALITY_NAME[b]} · which degree`, sub: '', group: `Chord tones · ${NAMED.join(' ')}`, advance: 'quiz' };
   }
-  if (set === 'pitch' && builtin) {
-    const notes = levelNotes(Number(a));
-    return { id, set, builtin, asks: 'pitch', level: { cells: [] }, notes, title: `Absolute pitch · ${notes.length} note${notes.length > 1 ? 's' : ''}`,
-             sub: notes.length === 12 ? 'All of them' : notes.map(k => NOTES[k]).join(' '), group: 'One more note at a time', advance: 'quiz' };
+  // "Hear the degree": the same, by ear (boss, 2026-12-28: "part of the
+  // degrees exercises"). `pad`: the answers offered, low to high.
+  if (set === 'hear' && builtin) {
+    const cells = (a === 'all' ? QUALITY_ORDER : [a]).flatMap(quality => (b === 'chord' ? NAMED : DEGREES.filter(d => VALID_DEGREES[quality].includes(d))).map(degree => ({ quality, degree })));
+    const pad = DEGREES.filter(d => cells.some(c => c.degree === d));
+    return { id, set: 'degrees', builtin, asks: 'heard', level: { cells }, pad, title: `Hear · ${a === 'all' ? 'All four' : QUALITY_NAME[a]} · ${b === 'chord' ? pad.join(' ') : 'every degree'}`,
+             sub: b === 'chord' ? '' : pad.map(degreeLabel).join(' '), group: 'Hear the degree', advance: 'quiz' };
   }
+  if (id === PITCH_ID) return { id, set, builtin, asks: 'pitch', level: { cells: [] }, title: 'Absolute pitch', sub: 'All 12, a note at a time', group: 'Press Start, every day', advance: 'quiz' };
   if (set === 'visual' && builtin) {
     const qualities = a === 'all' ? QUALITY_ORDER : [a];
     // Its board: the degrees that belong on every chord it calls.

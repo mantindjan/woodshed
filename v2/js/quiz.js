@@ -15,6 +15,8 @@
 //
 // "Which degree" (boss, 2026-12-22) is the same quiz the other way: a note
 // and a chord, and he taps which degree it is, 3 5 or 7 (`naming`, below).
+// "Hear the degree" (boss, 2026-12-28) is that by ear: the chord sounds, then
+// the note, and nothing says which note it is till he's answered.
 //
 // This file is the round and the drawing of the notes; main.js wires it to
 // the panel and the sound. Every pitch here is a WRITTEN pitch class.
@@ -71,8 +73,11 @@ export function nameNotes(svg, names) {
 // What "Which degree" asks among: no 1 — the root is in the chord's name, it
 // asks nothing (boss, 2026-12-22: "we don't need 1").
 export const NAMED = ['3', '5', '7'];
-// The answers, stacked as the horn's notes are: up the screen is up.
-export const padHTML = () => [...NAMED].reverse().map(d => `<button type="button" data-d="${d}">${d}</button>`).join('');
+// The answers, stacked as the horn's notes are: up the screen is up. More
+// than the chord's own (Hear the degree): a column for each kind.
+const KINDS = [['3', '5', '7'], ['9', '11', '13'], ['b9', '#9', '#11']];
+export const padHTML = (degrees = NAMED) => KINDS.map(kind => kind.filter(d => degrees.includes(d))).filter(kind => kind.length)
+  .map(kind => `<div>${kind.reverse().map(d => `<button type="button" data-d="${d}">${degreeLabel(d)}</button>`).join('')}</div>`).join('');
 
 // The chord's own notes, lit with the answer so he sees where they lie:
 // a Map of the note to its degree.
@@ -169,6 +174,10 @@ export const namingHTML = (q, told) => `<div class="cue-pair"><div class="cue-no
   `<span>on</span><div class="cue-big">${chordHTML(q.root, q.quality)}</div></div>` +
   (told ? `<div class="cue-deg" data-d="${q.degree}">${q.degree}</div>` : '<div class="cue-deg open">?</div>');
 
+// "Hear the degree": the chord, and a disc for the answer.
+export const hearingHTML = (q, told) => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
+  (told ? `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}" data-d="${q.degree}">${degreeLabel(q.degree)}</div>` : '<div class="cue-deg open">?</div>');
+
 const secsText = ms => `${(ms / 1000).toFixed(1)} s`;
 
 // How a round went, from its answers: taps right out of taps made, their
@@ -225,7 +234,7 @@ export function missedHTML(root, answers, alone) {
   const list = missedIn(root, answers, alone);
   if (!list.length) return `<p>${NOTES[root]}: ${lastIn(answers, root).length ? 'nothing missed.' : 'not asked yet.'}</p>`;
   if (!alone) return `<div class="missed">${list.map(m => `<div><span class="q">${nameHTML(spellDegree(m.root, m.quality, m.degree))}<small> on </small>${chordHTML(m.root, m.quality)}</span>` +
-    `<b>${m.degree}</b><span>missed ${m.times}</span></div>`).join('')}</div>`;
+    `<b>${degreeLabel(m.degree)}</b><span>missed ${m.times}</span></div>`).join('')}</div>`;
   return `<div class="missed">${list.map(m => `<div><span class="q">${chordHTML(m.root, m.quality)}</span><b>${degreeLabel(m.degree)}</b>` +
     `<span>missed ${m.times}</span><span class="alone${m.alone.n ? '' : ' none'}"${m.alone.n ? ` style="background:${colour(m.alone.right / m.alone.n)}"` : ''}>` +
     `alone ${m.alone.n ? `${m.alone.right}/${m.alone.n}` : '–'}</span></div>`).join('')}</div>` +
@@ -239,17 +248,21 @@ export function missedHTML(root, answers, alone) {
 // not answered), playedWritten (`naming`: playedDegree), ms …; from a horn
 // also midi and offset, raw}, as logged;
 // round.told: the answer is up — at once, or after a wrong tap has shaken red for half a second (boss).
-// Absolute pitch, whose question is a sound (pitch.js), adds: `lead` {ms,
-// before(), sound(q)}: before() runs, and `ms` later the question sounds and
-// can be answered (round.waiting till then); a pause plays it again. Its
-// questions judge themselves (q.right) and say what to log (q.asked).
-const WRONG_MS = 500;
-export function startQuiz(deck, { naming = false, secs, changed, wrong, told, lead = null, rightMs = PAUSE_RIGHT_MS, toldMs = PAUSE_TOLD_MS }) {
+// Where the question is a sound (Absolute pitch, Hear the degree): `lead`
+// {ms(first), before(q, ms), sound(q)}: before() runs, and `ms` later the
+// question sounds and can be answered (round.waiting till then); a pause plays
+// it again. `first`: nothing's been asked yet.
+// Absolute pitch's questions also judge themselves (q.right) and say what to
+// log (q.asked); its rounds are `count` long, then ended(); and in a `blind`
+// one no answer is told: on to the next.
+const WRONG_MS = 500, BLIND_MS = 250;
+export function startQuiz(deck, { naming = false, secs, changed, wrong, told, lead = null, rightMs = PAUSE_RIGHT_MS, toldMs = PAUSE_TOLD_MS, count = 0, ended = null, blind = false }) {
   const round = { q: null, answer: null, told: false, answers: [], limit: 0, paused: false, waiting: false };
   let timer = null, due = 0, then = null, left = 0, shownAt = 0;
   const wait = (ms, fn) => { clearTimeout(timer); then = fn; due = performance.now() + ms; timer = setTimeout(fn, ms); };
 
   function ask() {
+    if (count && round.answers.length >= count) return ended();
     round.q = deck.next(round.q);
     round.answer = null;
     round.told = false;
@@ -258,8 +271,9 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
   function begin() {
     if (!lead) return open();
     round.waiting = true;
-    wait(lead.ms, open);
-    lead.before();
+    const ms = lead.ms(!round.answers.length);
+    wait(ms, open);
+    lead.before(round.q, ms);
     changed(round);
   }
   function open() {
@@ -280,6 +294,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
                      ms: played === null ? null : Math.max(0, Math.round(at - shownAt)), ok, ...heard };
     round.answers.push(round.answer);
     if (ok !== null) deck.judged(round.q, ok);
+    if (blind) { wait(BLIND_MS, ask); return changed(round); }
     if (ok !== false) return tell();
     wait(WRONG_MS, tell);
     wrong();
@@ -294,7 +309,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
   Object.assign(round, {
     tap(played, how) { if (!round.paused && !round.waiting && !round.answer) answer(played, how); },
     // The button: the answer now, or (once it's out) the next question now.
-    skip() { if (round.paused || round.waiting) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
+    skip() { if (round.paused || round.waiting || blind) return; if (round.told) ask(); else if (round.answer) tell(); else answer(null); },
     pause() {
       round.paused = true;
       clearTimeout(timer);
@@ -319,7 +334,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
 // degree" has the answer in its disc already.)
 export function toldHTML(answer) {
   if ('playedDegree' in answer) return answer.ok ? `<b>✓</b><small>${secsText(answer.ms)}</small>`
-    : `<small>${answer.ok === null ? 'the answer' : `you said ${answer.playedDegree}`}</small>`;
+    : `<small>${answer.ok === null ? 'the answer' : `you said ${degreeLabel(answer.playedDegree)}`}</small>`;
   const names = questionNames({ ...answer, root: answer.rootWritten }), note = names.get(answer.targetWritten);
   if (answer.ok) return `<b>${note} ✓</b><small>${secsText(answer.ms)}</small>`;
   if (answer.ok === null) return `<b>${note}</b><small>the answer</small>`;

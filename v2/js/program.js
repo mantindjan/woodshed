@@ -26,6 +26,7 @@
 
 import { addEvent, allEvents } from './events.js';
 import { normKeys } from './keys.js';
+import { PITCH_ID, isOldPitchId } from './pitch.js';
 
 export const PROGRAM_KEY = 'woodshed.v2.program';
 export const GAME = 'v2';
@@ -56,6 +57,7 @@ export function normalise(it) {
     bpb: [2, 3, 4, 5, 6, 7].includes(Number(it.bpb)) ? Number(it.bpb) : 4,
   };
   // `keys`: the keys it runs through (keys.js) — null = all 12.
+  if (kind === 'library' && isOldPitchId(it.ex)) return normalise({ ...it, kind, ex: PITCH_ID, title: 'Absolute pitch' });
   if (kind === 'library') return { ...base, ex: String(it.ex), path: it.path || null, drone: it.drone || 'none', degree: it.degree || null, keys: normKeys(it.keys) };
   if (kind === 'drone' || kind === 'sequence') {
     return { ...base, key: Number.isInteger(it.key) && it.key >= 0 && it.key < 12 ? it.key : 0,
@@ -87,8 +89,9 @@ export const logKey = it => it.ex || it.id;
 
 // `gap`: Visualization's seconds between calls (its speed), as `bpm` is a
 // tempo's; `degree`: the one he was on; `answer`: how it was given him at the
-// half (['chord', 'whisper'], left out when neither).
-export async function logResult(item, { pass, bpm, secs, note, keys, gap, degree, answer }) {
+// half (['chord', 'whisper'], left out when neither). `pitch`: Absolute
+// pitch's step (pitch.js pitchPlan).
+export async function logResult(item, { pass, bpm, secs, note, keys, gap, degree, answer, pitch }) {
   const e = { v: EVENT_V, t: Date.now(), round: newId(), game: GAME, item: logKey(item), title: item.title,
               result: pass ? 'pass' : 'not', bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
@@ -96,6 +99,7 @@ export async function logResult(item, { pass, bpm, secs, note, keys, gap, degree
   if (gap) e.gap = gap;
   if (degree) e.degree = degree;
   if (answer?.length) e.answer = answer;
+  if (pitch) e.pitch = pitch;
   await addEvent(e);
   return e;
 }
@@ -106,7 +110,7 @@ export const MIN_RUN_S = 5;
 // `heard`: an electric horn's notes, raw: [{key, bpm, sounding (written →
 // concert), notes: [[midi, ms since Start], …]}]. The read is worked out from
 // them (read.js), not kept.
-export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap, degree, answer }) {
+export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap, degree, answer, pitch }) {
   const e = { v: EVENT_V, t: Date.now(), round, game: GAME, kind: 'run', item: logKey(item), title: item.title,
               bpm, secs: Math.round(secs) };
   if (normKeys(keys)) e.keys = normKeys(keys);
@@ -114,6 +118,7 @@ export async function logRun(item, { round, bpm, secs, keys, answers, heard, gap
   if (gap) e.gap = gap;
   if (degree) e.degree = degree;
   if (answer?.length) e.answer = answer;
+  if (pitch) e.pitch = pitch;
   if (heard?.length) e.heard = heard.map(({ key, bpm: at, sounding, notes }) => ({ key, bpm: at, sounding, notes }));
   await addEvent(e);
   return e;
@@ -123,5 +128,6 @@ export const isVerdict = e => !!e.result;
 
 // Every v2 event (verdicts and runs), newest first.
 export async function journal() {
-  return (await allEvents()).filter(e => e.game === GAME).sort((a, b) => b.t - a.t);
+  return (await allEvents()).filter(e => e.game === GAME).sort((a, b) => b.t - a.t)
+    .map(e => (isOldPitchId(e.item) ? { ...e, item: PITCH_ID, title: 'Absolute pitch' } : e));
 }
