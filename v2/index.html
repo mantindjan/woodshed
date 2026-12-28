@@ -432,6 +432,15 @@
   .keystats .thin { opacity: .55; }
   .keystats .none { background: #262626; color: var(--dim); }
   .keystats.mixed button { cursor: pointer; } .keystats button.on { border-color: #fff; opacity: 1; }
+  /* Hear the degree: a row for what sounded, a column for what he said. */
+  .mix { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; text-align: center; font-variant-numeric: tabular-nums; }
+  .mix .end { width: 40px; }
+  .mix th { font-size: 14px; font-weight: 800; white-space: nowrap; color: var(--deg, var(--brass)); padding: 0; }
+  .mix th[colspan], .mix th[rowspan] { font-size: 11px; font-weight: 400; color: var(--dim); } .mix th[rowspan] { vertical-align: bottom; }
+  .mix td { height: 32px; padding: 0; border-radius: 5px; background: #222; color: #fff; font-size: 15px; font-weight: 700; }
+  .mix .diag { box-shadow: inset 0 0 0 1px #555; } .mix .sum { background: none; font-size: 13px; font-weight: 400; color: var(--ink); }
+  .mix .thin td { opacity: .55; }
+  #qsMix p { margin: 6px 0 0; font-size: 13px; } .byear #qsKeys { display: none; }
   /* What he missed in the key tapped: chord, degree, times, its score alone. */
   .missed { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
   .missed > div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
@@ -446,6 +455,9 @@
     #statsDlg { width: min(680px, calc(100vw - 24px)); }
     .keystats { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
     .keystats b { font-size: 16px; }
+    .byear form { display: grid; grid-template-columns: minmax(0, 1fr) 170px; grid-template-rows: auto auto auto 1fr; gap: 6px 16px; }      /* nine degrees need the height: the words beside them */
+    .byear #qsMix { display: contents; } .byear .mix { grid-area: 1 / 1 / -1 / 2; } .byear :is(h2, #qsWhat, #qsMix p, .actions) { grid-column: 2; margin: 0; } .byear .actions { grid-row: 4; align-self: end; } .byear :is(#qsWhere, #qsMissed) { display: none; }
+    .mix td { height: 25px; font-size: 14px; } .mix th { font-size: 15px; line-height: 1.1; }
     .where .actions { position: absolute; top: 7px; right: 14px; margin: 0; } .where .actions .save { padding: 4px 14px; font-size: 13px; } .where form { gap: 5px; } .where .keystats button { padding: 4px 0 3px; }     /* the map takes the height */
   }
   /* The board: 12 keys in a row (portrait: two rows of 6). Lit = passed at
@@ -782,13 +794,14 @@
   </form>
 </dialog>
 
-<!-- Degrees: how each key goes (quiz.js keyScores). -->
+<!-- Degrees: how each key goes (quiz.js keyScores); by ear, each degree (mixHTML). -->
 <dialog id="statsDlg">
   <form method="dialog">
     <h2 id="qsHead">Your keys</h2>
     <div id="qsWhere"></div>
     <div class="small-note" id="qsWhat"></div>
     <div class="keystats" id="qsKeys"></div>
+    <div id="qsMix"></div>
     <div id="qsMissed" aria-live="polite"></div>
     <div class="actions"><button type="submit" class="save">Close</button></div>
   </form>

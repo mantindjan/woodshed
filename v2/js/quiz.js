@@ -241,6 +241,33 @@ export function missedHTML(root, answers, alone) {
     '<p>Good alone: it\'s the switching. Missed alone too: practise it alone.</p>';
 }
 
+// --- Hear the degree's Stats: what sounded against what he said (boss,
+// 2026-12-28: "it should be by degree … a confusion matrix": by ear the key
+// says nothing, taking the 5 for the 3 does). A row per degree, its last
+// MIX_LAST taps, as with the keys above: old mistakes drop out. More than
+// theirs, for one row's answers spread over up to nine. The diagonal is what
+// he got right (green), the rest what he took it for (red), both stronger
+// with their share of the row.
+export const MIX_LAST = 20;
+export function mixHTML(answers, degrees) {
+  const rows = degrees.map(d => {
+    const last = answers.filter(a => a.degree === d && a.ok !== null).slice(-MIX_LAST);
+    return { d, n: last.length, said: degrees.map(s => last.filter(a => a.playedDegree === s).length) };
+  });
+  const cell = (r, s, i) => {
+    const k = r.said[i], right = s === r.d;
+    return `<td${right ? ' class="diag"' : ''}${k ? ` style="background:hsl(${right ? '130 60% 34%' : '4 68% 44%'} / ${(0.25 + 0.75 * k / r.n).toFixed(2)})"` : ''}>${k || ''}</td>`;
+  };
+  // The one mistake to hear about first: the biggest share of its row.
+  const worst = rows.filter(r => r.n >= THIN).flatMap(r => r.said.map((k, i) => ({ d: r.d, s: degrees[i], k, n: r.n })))
+    .filter(m => m.s !== m.d && m.k > 1).sort((a, b) => b.k / b.n - a.k / a.n)[0];
+  return `<table class="mix"><colgroup><col class="end"><col span="${degrees.length}"><col class="end"></colgroup><thead><tr><th rowspan="2">It was</th><th colspan="${degrees.length}">You said</th><th rowspan="2">Right</th></tr>` +
+    `<tr>${degrees.map(s => `<th scope="col" data-d="${s}">${degreeLabel(s)}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(r => `<tr data-row="${r.d}"${r.n >= THIN ? '' : ' class="thin"'}><th scope="row" data-d="${r.d}">${degreeLabel(r.d)}</th>${degrees.map((s, i) => cell(r, s, i)).join('')}` +
+      `<td class="sum">${r.n ? `${r.said[degrees.indexOf(r.d)]}/${r.n}` : '–'}</td></tr>`).join('') + '</tbody></table>' +
+    (worst ? `<p>Mixed up most: the <b>${degreeLabel(worst.d)}</b>, taken for the <b>${degreeLabel(worst.s)}</b> (${worst.k} out of ${worst.n}).</p>` : '');
+}
+
 // --- A round, from Start to Stop. `secs`: read at each question (he can
 // change it as it runs). `changed(round)`: draw it. `wrong()`: a wrong tap,
 // just now — sound it. `told(q)`: the answer is out — sound it.

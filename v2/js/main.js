@@ -21,7 +21,7 @@ import { mountTempo } from './tempo.js';
 import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChordOnBass, playNoteOver, loadTrio, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
 import { OTHER, HANDS_ID, BLIND_SECS, pitchPlan, count, nextNote, isBlind, questionsIn, pitchDeck, soundOf, octavesOf, doName, planWords, roundWords, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
 import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
@@ -799,7 +799,8 @@ function drawHands() {
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
 // pauses, counts the round so far, and goes on when closed. On a mixed
-// level a tap on a key says what he missed there.
+// level a tap on a key says what he missed there. Hear the degree: by
+// degree, what sounded against what he said.
 let statsPaused = false;
 let statsAnswers = [];
 const isAlone = ex => isQuiz(ex) && ex.level.cells.length === 1;
@@ -819,8 +820,12 @@ $('#qStats').addEventListener('click', () => {
   const whole = heard && events.find(e => e.item === 'pitch' && e.pitch && e.answers);
   $('#qsWhere').innerHTML = heard ? whereHTML(planNow(), whole ? `${whole.pitch.step === 'one' ? `${NOTES[whole.pitch.note]} ` : ''}${STEP_NAME[whole.pitch.step]} ${whole.answers.filter(a => a.ok).length}/${whole.answers.length}, ${ago(whole.t)}` : null) : '';
   $('#statsDlg').classList.toggle('where', heard);
-  $('#qsHead').textContent = heard ? 'Where you are' : 'Your keys';
-  $('#qsKeys').innerHTML = keyScoresHTML(statsAnswers);
+  const byEar = cueOf(it).asks === 'heard';
+  if (byEar) $('#qsWhat').textContent = `${it.title} — the last ${MIX_LAST} times you answered each one.`;
+  $('#statsDlg').classList.toggle('byear', byEar);
+  $('#qsMix').innerHTML = byEar ? mixHTML(statsAnswers, cueOf(it).pad) : '';
+  $('#qsHead').textContent = heard ? 'Where you are' : byEar ? 'Your degrees' : 'Your keys';
+  $('#qsKeys').innerHTML = byEar ? '' : keyScoresHTML(statsAnswers);
   $('#qsKeys').classList.toggle('mixed', mixed);
   $('#qsMissed').innerHTML = '';
   $('#statsDlg').showModal();
