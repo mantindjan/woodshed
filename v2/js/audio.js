@@ -468,7 +468,21 @@ function bell(midi, t, dur, vel = 1) {
   }
 }
 
-// Hear the degree: the note, over the chord already sounding (playChord),
+// Hear the degree: the chord on a clear bass (boss, 2026-12-28: "any degree
+// will be judged against that"). As the drone does it (drone.js): the sampled
+// bass on the root, G1 to F♯2, and the root again on the Rhodes, hard, in the
+// chord's own octave (C3 to B3: lower, a phone's speaker loses it); its 3 5 7
+// softer over them. The bass needs loadTrio; without it the Rhodes' root still says where it is.
+const BASS_VEL = 1.6, ROOT_VEL = 1.9, OVER_VEL = 0.5;
+export function playChordOnBass(rootConcertPc, quality, dur) {
+  if (!ctx) return;
+  stopAll();
+  const t = ctx.currentTime + 0.02;
+  bassNote(31 + (rootConcertPc + 5) % 12, t, dur, BASS_VEL);      // 31: G1
+  rhodesNote(48 + rootConcertPc, t, dur, ROOT_VEL, 0);
+  VOICING[quality].slice(2, 5).forEach((semi, i) => rhodesNote(48 + rootConcertPc + semi, t + rnd(0, 0.012), dur, OVER_VEL * rnd(0.85, 1), i % 2 ? 0.35 : -0.35));
+}
+// The note, over the chord already sounding,
 // `after` s from now. CONCERT pitch class; where the ping sits.
 export function playNoteOver(concertPitchClass, dur, after = 0) {
   if (ctx) bell(72 + concertPitchClass, ctx.currentTime + 0.02 + after, dur, 1.6);

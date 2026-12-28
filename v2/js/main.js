@@ -18,7 +18,7 @@
 // apart: the app is for any sax), the way back to the games.
 
 import { mountTempo } from './tempo.js';
-import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playNoteOver, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
+import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChordOnBass, playNoteOver, loadTrio, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
@@ -563,9 +563,10 @@ $('#degPad').addEventListener('pointerdown', e => {
   const b = e.target.closest('button');
   if (b) run?.quiz?.tap(b.dataset.d ?? (b.dataset.n === OTHER ? OTHER : Number(b.dataset.n)));
 });
-// The chord, then its note over it, held (boss, 2026-12-28: long enough).
-const NOTE_AFTER_S = 1.1, HELD_S = 2.5;
-const heardChord = q => playChord(concertPc(q.root, HORNS[horn()].offset), q.quality, NOTE_AFTER_S + HELD_S, 0.6);
+// The chord on its bass, then the note over it, both held (boss, 2026-12-28:
+// the chord should ring 50 to 75 % longer; it was 1.1 + 2.5).
+const NOTE_AFTER_S = 1.7, HELD_S = 4.2;
+const heardChord = q => playChordOnBass(concertPc(q.root, HORNS[horn()].offset), q.quality, NOTE_AFTER_S + HELD_S);
 const heardNote = (q, after = 0) => playNoteOver(concertPc(q.target, HORNS[horn()].offset), HELD_S, after);
 const heardBoth = q => { heardChord(q); heardNote(q, NOTE_AFTER_S); };
 $('#hearAgain').addEventListener('click', () => { if (run?.quiz && !run.paused && !run.quiz.waiting) heardBoth(run.quiz.q); });
@@ -1139,13 +1140,18 @@ function startRun() {
     // game: finding a note and naming its degree are two skills.
     const naming = asksDegree(cueOf(it)), hears = hearsDegree(cueOf(it));
     const past = [...events].reverse().filter(e => e.answers && exerciseOf(e.item)?.asks === cueOf(it).asks).flatMap(e => e.answers);
-    startQuiz(newDeck(cueOf(it).level.cells, past, { naming }), {
+    const begin = () => startQuiz(newDeck(cueOf(it).level.cells, past, { naming }), {
       naming, secs: () => answerSecs,
-      ...(hears ? { lead: { ms: NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) } } : {}),
+      // (Once told, time for it to ring; Next › goes on at once.)
+      ...(hears ? { lead: { ms: NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) }, rightMs: 3000, toldMs: (NOTE_AFTER_S + HELD_S) * 1000 } : {}),
       // By ear, a right answer's note is still sounding; a miss is heard again, with its name.
       told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardBoth(q); },
       wrong: () => { if (!hears) playBrum(); navigator.vibrate?.(150); },   // no "brum" over a note he's listening to
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
+    // The bass first, for the first chord too; without it (no signal, first visit) it goes on.
+    const mine = run;
+    if (hears) loadTrio().catch(() => {}).then(() => { if (run === mine) { begin(); if (run.paused) run.quiz.pause(); } });
+    else begin();
   }
   if (isCalls(cueOf(it))) { initAudio(); playCalls(); drawCalls(); }
   if (clicks(it)) metro.start(tempo.get(), it.bpb || 4);
