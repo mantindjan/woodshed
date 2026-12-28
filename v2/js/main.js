@@ -22,7 +22,7 @@ import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChor
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
 import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML } from './quiz.js';
-import { OTHER, HANDS_ID, BLIND_SECS, pitchPlan, ownedOf, isBlind, questionsIn, markOf, pitchDeck, soundOf, octavesOf, planWords, verdictWords, stepsOf, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
+import { OTHER, HANDS_ID, BLIND_SECS, pitchPlan, count, nextNote, isBlind, questionsIn, pitchDeck, soundOf, octavesOf, doName, planWords, roundWords, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
 import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
 import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
@@ -164,7 +164,7 @@ const NAMED_LEFT = 4;
 function standText(it, e) {
   if (!e) return '';
   const s = standsAt(it, it.bpm), d = degreesAt(it);
-  if (isPitch(cueOf(it))) { const n = ownedOf(planNow().stands); return `<em${n ? ' class="pass"' : ''}>${n}/12 notes</em>`; }
+  if (isPitch(cueOf(it))) { const n = count(planNow().got); return `<em${n ? ' class="pass"' : ''}>${n}/12 notes</em>`; }
   if (d) return `<em${d.left.length < d.all.length ? ' class="pass"' : ''}>${d.left.length ? `${d.all.length - d.left.length}/${d.all.length} at ${callGap} s` : `${callGap} s ✓`}</em>`;
   if (!s) return `<em class="${e.result === 'pass' ? 'pass' : 'not'}">${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : 'not yet'}${keysOf(e) ? ` ${keysOf(e)}` : ''}</em>`;
   if (!s.left.length) return `<em class="pass">${it.bpm} ✓</em>`;
@@ -197,8 +197,7 @@ const tempo = mountTempo($('#tempo'), { value: 80, onChange: bpm => {
 // What ✓ says it's for: the key(s) it counts for, and the tempo.
 const passLabel = () => {
   const it = current(), keys = judgedKeys(), degree = degreeOf(it);
-  const card = pitchCard();
-  if (card) return card.words.pass;
+  if (isPitch(cueOf(it))) { const { note } = planNow(), next = note === null ? null : nextNote(planNow()); return note === null ? '' : `✓ Got ${NOTES[note]}${next === null ? '' : ` · next: ${NOTES[next]}`}`; }
   if (degree) return `✓ The ${degreeLabel(degree)} at ${callGap} s`;
   if (!clicks(it)) return '✓ Passed';
   return keys ? `✓ ${keysLabel(keys)} at ${tempo.get()}` : `✓ Passed at ${tempo.get()}`;
@@ -239,6 +238,7 @@ function renderItem() {
   $('#item').classList.toggle('hands', isHands(ex));
   $('#timerSel').hidden = isPitch(ex);              // its rounds have their own length
   $('#hearAgain').hidden = !hearsDegree(ex);
+  $('#pitchDo').hidden = !isPitch(ex);
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#otherNote').hidden = !isPitch(ex);
   $('#tempo').hidden = !click;
@@ -289,7 +289,7 @@ function renderItem() {
 
 function opened() {
   if (run) stopRun();
-  pitchPick = null;
+  pitchPick = pitchDo = null;
   showHint(false);
   lastSecs = 0;
   timeUp = false;
@@ -447,8 +447,9 @@ function drawBoard() {
   $('#degBoard').hidden = !isCalls(cueOf(current()));
   $('#item').classList.toggle('keyed', !!s || !$('#degBoard').hidden);      // the panel makes room for it (landscape: beside the cue)
   $('#pass').textContent = passLabel();
-  $('#notYet').textContent = pitchCard()?.words.not || 'Not yet';
-  for (const id of ['#pass', '#notYet']) $(id).classList.remove('suggested');
+  $('#notYet').textContent = isPitch(cueOf(current())) ? `Take ${NOTES[planNow().note]} back` : 'Not yet';
+  $('#pass').hidden = $('#notYet').hidden = false;
+  $('#pass').classList.remove('suggested');
   if (!s) return;
   const on = cue && !cue.done ? cue.steps[cue.i].key : null;
   $$('#bdKeys button').forEach((b, k) => {
@@ -624,30 +625,24 @@ function drawTimeLeft(quiz) {
 }
 // --- Absolute pitch (pitch.js): one Start, the next step of the plan. The
 // quiz with a sound for a question; the 12 notes are the board while it's
-// stopped (his, the one he's on), and the answers while it runs. After a round his ✓
-// starts the next one.
+// stopped (got, proven, the one he's on), and the answers while it runs.
+// Stopped, he can choose what Start does (#pitchDo), or say he's got the note
+// (#pass) and go on: nothing makes him wait (pitch.js).
 // How long a note sounds: held while he's learning it (boss, 2026-12-28:
 // "make sure when learning notes that it's played long enough"), short in a check.
 const LEARN_S = 3.5, CHECK_S = 1, INTRO_S = 2.6;
 const WIPE_S = 2;                                 // the slide before each, a blind round's first too (the study's 15 s there: "are you mental???")
-let pitchNote = '', pitchPick = null, pitchLast = null;      // why the last Start didn't; the note tapped to work on; the one last heard
+let pitchNote = '', pitchPick = null, pitchDo = null, pitchLast = null;      // why the last Start didn't; the note tapped to work on; the step chosen over the advice; the note last heard
 const pitchEvents = () => events.filter(e => e.item === 'pitch' || e.item === HANDS_ID);
-const planNow = () => pitchPlan(pitchEvents(), { picked: pitchPick });
+const planNow = () => pitchPlan(pitchEvents(), { picked: pitchPick, doing: pitchDo });
 const pianoFailed = () => { pitchNote = 'The piano didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
-// The round that awaits his ✓: {pitch, answers, words}, or null.
-function pitchCard() {
-  if (run || pitchPick !== null || !isPitch(cueOf(current()))) return null;
-  const { open } = planNow();
-  if (!open) return null;
-  return { ...open, words: verdictWords(open.pitch, pitchPlan([{ t: Date.now(), result: 'pass', pitch: open.pitch }, ...pitchEvents()])) };
-}
-// A tap on a note, stopped: he works on that one, and hears it — not while a
-// cold check is there to take, which hearing any note would spoil.
+// A tap on a note, stopped: he works on that one, and hears it — not while
+// today's test is there to take first thing, which hearing any note would spoil.
 function pickNote(note) {
   if (note === null) return;
   const was = planNow();
-  if (note !== was.note) { pitchPick = note; quizDone = null; }
-  if (!was.due || !was.stands.includes('cold')) {
+  if (note !== was.note) { pitchPick = note; pitchDo = quizDone = null; }
+  if (!was.due) {
     initAudio();
     pitchLast = soundOf(note, HORNS[horn()].offset, pitchLast);
     playPiano(pitchLast, LEARN_S).catch(pianoFailed);
@@ -658,15 +653,14 @@ $('#otherNote').addEventListener('pointerdown', () => run?.quiz?.tap(OTHER));
 async function playPitch() {
   const mine = run;
   run.pitch = planNow();
-  if (!run.pitch.extra) pitchPick = null;           // it's the note he's on now
   pitchNote = '';
   initAudio();
   drawPitch();
   try { await loadPiano(); } catch { if (run === mine) { stopRun(); pianoFailed(); } return; }
   if (run !== mine) return;
-  const { step, extra, note } = run.pitch;
+  const { step, note, did, got } = run.pitch;
   // A new note, first: this is how it sounds, low, middle and high.
-  if (step === 'one' && !extra) { run.intro = { notes: octavesOf(note, HORNS[horn()].offset), at: 0, timer: null }; if (!run.paused) introduce(); drawPitch(); } else askPitch();
+  if (step === 'one' && !did.has('one') && !got[note]) { run.intro = { notes: octavesOf(note, HORNS[horn()].offset), at: 0, timer: null }; if (!run.paused) introduce(); drawPitch(); } else askPitch();
 }
 function introduce() {
   const { intro } = run;
@@ -680,7 +674,7 @@ function askPitch() {
   const sound = q => playPiano(q.sounded, blind ? CHECK_S : LEARN_S);
   startQuiz(pitchDeck({ step, set }, past, { sax: () => ({ id: horn(), offset: HORNS[horn()].offset }) }), {
     secs: () => (blind ? BLIND_SECS : answerSecs), blind, count: questionsIn({ step, set }),
-    ended: () => { run.pitch.whole = true; stopRun(); },
+    ended: () => stopRun(),
     lead: { ms: WIPE_S * 1000 + 250, before: () => playWipe(WIPE_S), sound },
     rightMs: 2000, toldMs: 3700,                  // the note rings on under its name; missed, it's heard again, whole
     // No "brum" on a miss: always the same pitch, it would be a note to measure from.
@@ -689,34 +683,38 @@ function askPitch() {
     changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
   if (run.paused) run.quiz.pause();
 }
-// His word on the round just played: logged, and the next one starts — unless
-// what's next is a cold check, for another day.
+// "Got G": his word, any time; on to the next note. Or a note taken back.
 async function judgePitch(it, pass) {
-  const card = pitchCard();
-  if (!card) return;
+  const { note } = planNow();
+  if (note === null) return;
   judging = true;
   try {
-    const { note, step, set } = card.pitch;
-    await logResult(it, { pass, bpm: null, secs: card.secs, note: '', pitch: { note, step, set } });
-    quizDone = null;
+    await logResult(it, { pass, bpm: null, secs: 0, note: '', pitch: { note, step: 'got' } });
+    pitchPick = pitchDo = quizDone = null;
     await reload();
-    const next = planNow();
-    if (current() === it && !run && next.waiting === null && next.step !== 'keep') startRun();
   } finally { judging = false; }
   runSync();
 }
+$('#pitchDo').addEventListener('click', e => {
+  const b = e.target.closest('[data-do]');
+  if (!b || run) return;
+  pitchDo = b.dataset.do;
+  quizDone = null;
+  drawCue();
+});
 function drawPitch() {
-  const quiz = run?.quiz, plan = run?.pitch || planNow(), { note, step, set, stands } = plan, card = pitchCard();
+  const quiz = run?.quiz, plan = run?.pitch || planNow(), { note, step, set, got, proven } = plan;
   const blind = !!run && isBlind(step), a = quiz?.told ? quiz.answer : null;
   const wrong = quiz?.answer && !quiz.told && !blind ? quiz.answer.playedWritten : null;
   for (const id of ['#nextKey', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
-  // After a round the two buttons are the way on (either starts the next one).
-  $('#verdict').hidden = !card;
-  $('#itStrip').hidden = !!card;
-  const enough = card && card.answers.filter(x => x.ok).length >= markOf(card.answers.length);
-  $('#pass').classList.toggle('suggested', !!card && enough);
-  $('#notYet').classList.toggle('suggested', !!card && !enough);
+  // "Got G", whenever it's stopped; a note he has already can be taken back.
+  $('#verdict').hidden = !!run || note === null;
+  $('#pass').hidden = got[note];
+  $('#notYet').hidden = !got[note];
+  $('#pass').classList.toggle('suggested', plan.steps.every(s => plan.did.has(s)));
+  $('#pitchDo').hidden = !!run;
+  $('#pitchDo').innerHTML = plan.steps.map(s => `<button type="button" data-do="${s}" class="${s === step ? 'on' : ''}" aria-pressed="${s === step}">${plan.did.has(s) ? '✓ ' : ''}${doName(s, plan)}</button>`).join('');
   $('#itOpts').hidden = $('#cue').hidden = false;
   $('#itStage').classList.add('has-cue');
   // One note asked: "G" and "Not G", big. More: the 12 notes.
@@ -742,8 +740,8 @@ function drawPitch() {
     const k = Number(g.dataset.pc), told = k === a?.targetWritten;
     g.classList.toggle('answer', told);
     g.classList.toggle('off', !!run && !set.includes(k) && !told && k !== wrong);
-    g.classList.toggle('own', !run && stands[k] === 'own');
-    g.classList.toggle('near', !run && stands[k] === 'cold');
+    g.classList.toggle('own', !run && proven[k]);
+    g.classList.toggle('near', !run && got[k] && !proven[k]);
     g.classList.toggle('at', !run && k === note);
     g.classList.remove('tone');
     markDegree(g, null);
@@ -754,21 +752,18 @@ function drawPitch() {
     const words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
     if (run) { $('#cue').innerHTML = run.intro ? `<div class="cue-big">${noteHTML(note)}</div>` : words('', 'Getting the piano ready…'); if (run.intro) $('#qTold').innerHTML = '<small>This is it. Listen.</small>'; return; }
     if (pitchNote) { $('#cue').innerHTML = words('', pitchNote); return; }
-    const w = planWords(card ? { ...card.pitch, waiting: null } : plan), done = card?.answers || (quizDone?.it === current().id && quizDone.answers);
-    if (done?.length) {
-      const right = done.filter(x => x.ok).length, mark = markOf(done.length);
-      $('#cue').innerHTML = `<div class="cue-done">${right}/${done.length}<small>${card ? `${w.head}<br>${right >= mark ? 'That\'s enough to go on.' : `${mark} is the mark.`}` : w.head}</small></div>`;
-    } else $('#cue').innerHTML = words(w.head, `${w.text}<br><i>${whereShort(plan)}Named as on: ${HORNS[horn()].name}</i>`);
+    const w = planWords(plan), done = quizDone?.it === current().id && quizDone.answers.length ? quizDone : null;
+    $('#cue').innerHTML = done
+      ? `<div class="cue-done">${done.answers.filter(x => x.ok).length}/${done.answers.length}<small>${roundWords(done.pitch, done.answers)}<br><i class="when">${w.when}</i></small></div>`
+      : words(w.head, `<span class="long">${w.text}<br></span><i class="when">${w.when}</i><i class="long"><br>Named as on: ${HORNS[horn()].name}</i>`);
+    // Just played: its words take the room of what he'd set.
+    $('#ansSel').hidden = isBlind(step) || !!done;
+    $('#itStar').hidden = !current().lib || !!done;
     return;
   }
   $('#cue').innerHTML = quiz.waiting ? `<div class="q-idle">Clearing your ear…${blind && !quiz.answers.length ? `<br>Then ${questionsIn(plan)} notes, nothing told till the end.` : ''}</div>` : `<div class="cue-big">${a ? noteHTML(a.targetWritten) : '?'}</div>`;
   $('#qTold').innerHTML = a ? pitchTold(a) : '';
   drawTimeLeft(quiz);
-}
-// "Step 1 of 3 · 0 of 12 notes yours": the whole map is in Stats.
-function whereShort(plan) {
-  const at = plan.note === null ? -1 : stepsOf(plan).findIndex(s => s.is === 'now');
-  return `${at < 0 ? '' : `Step ${at + 1} of ${stepsOf(plan).length} · `}${ownedOf(plan.stands)} of 12 notes yours<br>`;
 }
 // --- Absolute pitch, hands-free (handsfree.js): the step he's on, made into
 // one sound file and played, the phone locked or not. No grade, no stats.
@@ -799,7 +794,7 @@ function drawHands() {
   $('#cue').innerHTML = run?.making ? words(title, 'Getting it ready…')
     : run ? words(title, run.paused ? 'Paused.' : 'Name the note in your head. Then she sings it, or says nope. Lock the phone if you like.')
     : handsNote ? words('', handsNote)
-    : plan.due && plan.stands.includes('cold') ? words('Your cold check is ready', 'Do that first: hearing notes here puts it off another day.')
+    : plan.due ? words('Daily test first?', 'It shows what stuck, and only counts before you hear a note. Or just Start: tomorrow is fine too.')
     : words(title, `A note, time to name it, then she sings it, or says nope if it isn\'t one of these. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
@@ -821,8 +816,8 @@ $('#qStats').addEventListener('click', () => {
   const mixed = !heard && !isAlone(cueOf(it));
   $('#qsWhat').textContent = `${heard ? 'R' : `${it.title} — r`}ight answers out of the last ${KEY_LAST} ${heard ? 'on each note' : 'in each key'}.${mixed ? ' Tap a key to see what you missed.' : ''}`;
   // Absolute pitch: where he is first (its rounds, and what comes next).
-  const whole = heard && events.find(e => e.item === 'pitch' && e.pitch?.whole);
-  $('#qsWhere').innerHTML = heard ? whereHTML(planNow(), whole ? `${NOTES[whole.pitch.note]} ${STEP_NAME[whole.pitch.step] || 'all 12'}, ${whole.answers.filter(a => a.ok).length}/${whole.answers.length}, ${ago(whole.t)}` : null) : '';
+  const whole = heard && events.find(e => e.item === 'pitch' && e.pitch && e.answers);
+  $('#qsWhere').innerHTML = heard ? whereHTML(planNow(), whole ? `${whole.pitch.step === 'one' ? `${NOTES[whole.pitch.note]} ` : ''}${STEP_NAME[whole.pitch.step]} ${whole.answers.filter(a => a.ok).length}/${whole.answers.length}, ${ago(whole.t)}` : null) : '';
   $('#statsDlg').classList.toggle('where', heard);
   $('#qsHead').textContent = heard ? 'Where you are' : 'Your keys';
   $('#qsKeys').innerHTML = keyScoresHTML(statsAnswers);
@@ -1291,7 +1286,7 @@ function logTime(stopping) {
   const heard = run.heard.slice(run.heardLogged);
   run.heardLogged = run.heard.length;
   const saved = logRun(it, { round: run.round, bpm: clicks(it) ? tempo.get() : null, secs, keys, answers: quiz?.answers, heard, gap: run.calls && callGap, degree: degreeOf(it), answer: run.calls && answered(),
-                             pitch: run.pitch && { note: run.pitch.note, step: run.pitch.step, set: run.pitch.set, ...(run.pitch.extra ? { extra: true } : {}), ...(run.pitch.whole ? { whole: true } : {}) } });
+                             pitch: run.pitch && { note: run.pitch.note, step: run.pitch.step, set: run.pitch.set, ...(run.pitch.step === 'test' && run.pitch.due ? { cold: true } : {}) } });
   saved.then(() => { reload(); runSync(); });
   return saved;
 }
@@ -1334,13 +1329,13 @@ function stopRun(ended = false) {
   if (!run) return;
   const secs = elapsed();
   const { it } = run;
-  const answers = run.quiz?.answers;
+  const answers = run.quiz?.answers, played = run.pitch && { ...run.pitch, cold: run.pitch.due };
   ls(AWAY_KEY, '');                               // over, even if it ran out while he was away
   readHeard();
   logTime(true);
   run.quiz?.stop();
   clearTimeout(run.intro?.timer);
-  if (run.pitch && !run.pitch.whole) stopAll();     // a note that would ring on
+  if (run.pitch) stopAll();                         // a note that would ring on
   run.calls?.stop();
   run.hands?.stop();
   clearInterval(run.tick);
@@ -1351,7 +1346,7 @@ function stopRun(ended = false) {
   if (isCalls(cueOf(current()))) drawCalls();
   if (isHands(cueOf(current()))) drawHands();
   if (!answers && isPitch(cueOf(current()))) drawQuiz();   // stopped before the first note
-  if (answers) { quizDone = { it: it.id, answers }; if (current()?.id === it.id) drawQuiz(); }
+  if (answers) { quizDone = { it: it.id, answers, pitch: played }; pitchDo = null; if (current()?.id === it.id) drawQuiz(); }
   lastSecs = secs;
   $$('#beats i').forEach(el => el.classList.remove('on'));
   $('#itStage').classList.remove('next-on');

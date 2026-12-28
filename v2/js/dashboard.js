@@ -4,7 +4,7 @@
 // wires them.
 
 import { SETS, exerciseOf, hasKeys, isCalls, isPitch } from './library.js';
-import { pitchPlan, ownedOf } from './pitch.js';
+import { pitchPlan, count } from './pitch.js';
 import { bestByDegree, degreeLevel } from './degrees.js';
 import { bestByKey, levelOf } from './keys.js';
 import { ago } from './journal.js';
@@ -33,9 +33,9 @@ export function standing(verdicts) {
       const best = bestByDegree(list, ex.degrees);
       return [id, { best: degreeLevel(best), part: part(Object.values(best), 'degrees'), last }];
     }
-    if (isPitch(ex)) {                              // passed once all 12 notes are his
-      const owned = ownedOf(pitchPlan([...list].reverse()).stands);
-      return [id, { best: owned === 12 ? last : null, owned, part: owned ? `${owned}/12 notes` : '', last }];
+    if (isPitch(ex)) {                              // passed once he's got all 12 notes
+      const got = count(pitchPlan([...list].reverse()).got);
+      return [id, { best: got === 12 ? last : null, got, part: got ? `${got}/12 notes` : '', last }];
     }
     const best = list.filter(e => e.result === 'pass').reduce((b, e) => (!b || (e.bpm || 0) >= (b.bpm || 0) ? e : b), null);
     return [id, { best, part: '', last }];
@@ -50,7 +50,7 @@ export function tilesHTML(perSet, stand) {
     const passed = exs.filter(e => stand.get(e.id)?.best).length;
     const lastT = Math.max(0, ...exs.map(e => stand.get(e.id)?.last?.t || 0));
     // Absolute pitch is one exercise: its notes are counted.
-    const [n, of, what] = set.id === 'pitch' ? [stand.get('pitch')?.owned || 0, 12, 'notes yours'] : [passed, exs.length, 'passed'];
+    const [n, of, what] = set.id === 'pitch' ? [stand.get('pitch')?.got || 0, 12, 'notes got'] : [passed, exs.length, 'passed'];
     const share = of ? n / of : 0;
     return `<button class="tile${set.soon ? ' soon' : ''}" data-set="${set.id}"${set.soon ? ' disabled' : ''}>` +
       `<b>${set.name}</b><span class="tw">${set.what}</span>` +
