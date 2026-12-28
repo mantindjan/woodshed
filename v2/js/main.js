@@ -624,7 +624,7 @@ function drawTimeLeft(quiz) {
 // How long a note sounds: held while he's learning it (boss, 2026-12-28:
 // "make sure when learning notes that it's played long enough"), short in a check.
 const LEARN_S = 3.5, CHECK_S = 1, INTRO_S = 2.6;
-const WIPE_S = 2, LONG_WIPE_S = 15;               // the slide before each, and before a blind round (the study's 15–20 s): he's just heard the notes
+const WIPE_S = 2;                                 // the slide before each, a blind round's first too (the study's 15 s there: "are you mental???")
 let pitchNote = '', pitchPick = null, pitchLast = null;      // why the last Start didn't; the note tapped to work on; the one last heard
 const planNow = () => pitchPlan(events.filter(e => e.item === 'pitch'), { picked: pitchPick });
 const pianoFailed = () => { pitchNote = 'The piano didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
@@ -676,7 +676,7 @@ function askPitch() {
   startQuiz(pitchDeck({ step, set }, past, { sax: () => ({ id: horn(), offset: HORNS[horn()].offset }) }), {
     secs: () => (blind ? BLIND_SECS : answerSecs), blind, count: questionsIn({ step, set }),
     ended: () => { run.pitch.whole = true; stopRun(); },
-    lead: { ms: first => (first && step === 'blind' ? LONG_WIPE_S : WIPE_S) * 1000 + 250, before: (q, ms) => playWipe((ms - 250) / 1000), sound },
+    lead: { ms: WIPE_S * 1000 + 250, before: () => playWipe(WIPE_S), sound },
     rightMs: 2000, toldMs: 3700,                  // the note rings on under its name; missed, it's heard again, whole
     // No "brum" on a miss: always the same pitch, it would be a note to measure from.
     wrong: () => navigator.vibrate?.(150),
@@ -1141,7 +1141,7 @@ function startRun() {
     const past = [...events].reverse().filter(e => e.answers && exerciseOf(e.item)?.asks === cueOf(it).asks).flatMap(e => e.answers);
     startQuiz(newDeck(cueOf(it).level.cells, past, { naming }), {
       naming, secs: () => answerSecs,
-      ...(hears ? { lead: { ms: () => NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) } } : {}),
+      ...(hears ? { lead: { ms: NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) } } : {}),
       // By ear, a right answer's note is still sounding; a miss is heard again, with its name.
       told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardBoth(q); },
       wrong: () => { if (!hears) playBrum(); navigator.vibrate?.(150); },   // no "brum" over a note he's listening to

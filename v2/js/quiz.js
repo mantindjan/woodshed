@@ -249,9 +249,9 @@ export function missedHTML(root, answers, alone) {
 // also midi and offset, raw}, as logged;
 // round.told: the answer is up — at once, or after a wrong tap has shaken red for half a second (boss).
 // Where the question is a sound (Absolute pitch, Hear the degree): `lead`
-// {ms(first), before(q, ms), sound(q)}: before() runs, and `ms` later the
+// {ms, before(q), sound(q)}: before() runs, and `ms` later the
 // question sounds and can be answered (round.waiting till then); a pause plays
-// it again. `first`: nothing's been asked yet.
+// it again.
 // Absolute pitch's questions also judge themselves (q.right) and say what to
 // log (q.asked); its rounds are `count` long, then ended(); and in a `blind`
 // one no answer is told: on to the next.
@@ -271,9 +271,8 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
   function begin() {
     if (!lead) return open();
     round.waiting = true;
-    const ms = lead.ms(!round.answers.length);
-    wait(ms, open);
-    lead.before(round.q, ms);
+    wait(lead.ms, open);
+    lead.before(round.q);
     changed(round);
   }
   function open() {
