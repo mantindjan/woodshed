@@ -979,7 +979,7 @@ function drawRead() {
 function soundAnswer(q) {
   const { offset } = HORNS[horn()];
   playChord(concertPc(q.root, offset), q.quality, 0.9);
-  playPing(concertPc(q.target, offset));
+  playNoteOver(concertPc(q.target, offset), 0.9);
 }
 
 // "Next ›": on at once; the drone follows from the next bar's 1 (never a
@@ -1227,9 +1227,10 @@ function startRun() {
       told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardBoth(q); },
       wrong: () => { if (!hears) playBrum(); navigator.vibrate?.(150); },   // no "brum" over a note he's listening to
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
-    // The bass first, for the first chord too; without it (no signal, first visit) it goes on.
-    const mine = run;
-    if (hears) loadTrio().catch(() => {}).then(() => { if (run === mine) { begin(); if (run.paused) run.quiz.pause(); } });
+    // By ear, the piano and the bass first, for the first chord too; without them
+    // (no signal, first visit) it goes on. The others sound only at the answer: no wait.
+    const mine = run, piano = loadPiano().catch(() => {});
+    if (hears) Promise.all([piano, loadTrio().catch(() => {})]).then(() => { if (run === mine) { begin(); if (run.paused) run.quiz.pause(); } });
     else begin();
   }
   if (isCalls(cueOf(it))) { initAudio(); playCalls(); drawCalls(); }

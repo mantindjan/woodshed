@@ -1,7 +1,7 @@
 // Taken from v1 (public/js/audio.js, as of 2166337) on 2026-12-21: v2's own copy.
 // v1 is a museum — v2 copies from it and never imports or edits it
 // (CLAUDE.md "V2 is V2"). Change this copy freely; v1's stays as it is.
-// The app's sound, synthesised (no samples, nothing to download or cache).
+// The app's sound: synthesised, but for the trio, the piano and the voices.
 //
 // Chords: an FM electric piano (DX7-style Rhodes tine), in a generated
 // room — chosen by the boss by ear on 2026-09-26 over the old sawtooth pad
@@ -246,13 +246,6 @@ function rhodesChord(rootConcertPc, quality, t, dur, vel = 1) {
   });
 }
 
-// Play a chord now (the degree drill: a new question cuts the last one).
-export function playChord(rootConcertPc, quality, dur, vel = 1) {
-  if (!ctx) return;
-  stopAll();
-  rhodesChord(rootConcertPc, quality, ctx.currentTime + 0.02, dur, vel);
-}
-
 // A cell heard from its card (cells-ui): the chord soft underneath (vel
 // 0.55), the line on the clear bell, one note every `beat` seconds (MIDI
 // numbers, concert). PRE-RENDERED: built in an OfflineAudioContext with
@@ -385,13 +378,14 @@ export function playLine(buf, when) {
   if (ctx && buf) playBuffer(buf, when);
 }
 
-// --- Absolute pitch (pitch.js).
+// --- The piano: Absolute pitch (pitch.js) and Degrees.
 // A recorded grand piano (sounds/piano/SOURCE.txt; boss, 2026-12-27: a sampled
 // sax was a "noisy quack"), a clip every 3 half steps, each played a half step
-// up or down at most. [MIDI note, cents it runs sharp — measured, taken off].
+// up or down at most (Degrees' B5 two). [MIDI note, cents it runs sharp — measured, taken off].
 const PIANO = [[45, -2], [48, -4.5], [51, -3], [54, -4.5], [57, 0], [60, -1], [63, 0.5], [66, -2], [69, 2], [72, 4.5], [75, 4.5], [78, 5], [81, 9]];
 const pianoUrl = root => `sounds/piano/${root}.mp3`;
-export const loadPiano = () => Promise.all(PIANO.map(([root]) => loadClip(pianoUrl(root))));
+let piano = null;                        // its clips by MIDI note, once they're all in
+export const loadPiano = async () => { piano = new Map(await Promise.all(PIANO.map(async ([root]) => [root, await loadClip(pianoUrl(root))]))); };
 // One note now, CONCERT MIDI, for `dur` s. Straight to the output: the
 // Rhodes' room would colour it.
 const PIANO_LEVEL = 1.5;
@@ -408,13 +402,17 @@ export async function renderPiano(midi, dur) {
   return prerender(dur, () => pianoNote(buf, midi, 0, dur), 1, LOOP_RATE);
 }
 export const renderWipe = dur => prerender(dur, () => wipe(0, dur), 1, LOOP_RATE);
-function pianoNote(buf, midi, t, dur) {
+// `level`: how hard, 1 as recorded; `ring`: its tail lifted, so many times
+// louder by RING_S (a piano dies away some 20 dB in 2 s).
+const RING_S = 2;
+function pianoNote(buf, midi, t, dur, { level = 1, ring = 1, pan = 0 } = {}) {
   const [root, sharp] = pianoClip(midi), src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buf;
   src.playbackRate.value = 2 ** ((midi - root - sharp / 100) / 12);
-  src.connect(g);
-  g.connect(out);
-  g.gain.setValueAtTime(PIANO_LEVEL, t);
+  const p = ctx.createStereoPanner(); p.pan.value = pan;
+  src.connect(g); g.connect(p); p.connect(out);
+  g.gain.setValueAtTime(PIANO_LEVEL * level, t);
+  if (ring > 1 && dur > RING_S) g.gain.exponentialRampToValueAtTime(PIANO_LEVEL * level * ring, t + RING_S);
   g.gain.setTargetAtTime(0, t + dur, 0.07);        // the damper
   src.start(t);
   src.stop(t + dur + 0.5);
@@ -480,24 +478,47 @@ function bell(midi, t, dur, vel = 1) {
   }
 }
 
-// Hear the degree: the chord on a clear bass (boss, 2026-12-28: "any degree
-// will be judged against that"). As the drone does it (drone.js): the sampled
-// bass on the root, G1 to F♯2, and the root again on the Rhodes, hard, in the
-// chord's own octave (C3 to B3: lower, a phone's speaker loses it); its 3 5 7
-// softer over them. The bass needs loadTrio; without it the Rhodes' root still says where it is.
-const BASS_VEL = 1.6, ROOT_VEL = 1.9, OVER_VEL = 0.5;
-export function playChordOnBass(rootConcertPc, quality, dur) {
+// --- Degrees: its chords and notes on the piano (boss, 2026-12-29: he was
+// "struggling with sounds of Rhodes for degrees"). Until its clips are in
+// (loadPiano; a first visit with no signal) the Rhodes and the bell stand in.
+const onPiano = (midi, t, dur, how) => pianoNote(piano.get(pianoClip(midi)[0]), midi, t, dur, how);
+
+// An answer's chord now, cutting the last one: 1 3 5 7 close from octave 3,
+// the root an octave down left out (the piano's clips stop at A2).
+// rootConcertPc is a CONCERT pitch class, as below.
+const CHORD_LEVEL = 0.45;
+export function playChord(rootConcertPc, quality, dur) {
   if (!ctx) return;
   stopAll();
   const t = ctx.currentTime + 0.02;
-  bassNote(31 + (rootConcertPc + 5) % 12, t, dur, BASS_VEL);      // 31: G1
-  rhodesNote(48 + rootConcertPc, t, dur, ROOT_VEL, 0);
-  VOICING[quality].slice(2, 5).forEach((semi, i) => rhodesNote(48 + rootConcertPc + semi, t + rnd(0, 0.012), dur, OVER_VEL * rnd(0.85, 1), i % 2 ? 0.35 : -0.35));
+  if (!piano) return rhodesChord(rootConcertPc, quality, t, dur);
+  VOICING[quality].slice(1, 5).forEach((semi, i) => onPiano(48 + rootConcertPc + semi, t + rnd(0, 0.012), dur, { level: CHORD_LEVEL * rnd(0.85, 1), pan: [0, -0.35, 0.35, -0.35][i] }));
 }
-// The note, over the chord already sounding,
-// `after` s from now. CONCERT pitch class; where the ping sits.
+
+// Hear the degree: the chord on a clear bass (boss, 2026-12-28: "any degree
+// will be judged against that"): the sampled bass on the root, G1 to F♯2 as
+// the drone's, and the root again on the piano, hard, in the chord's own
+// octave (C3 to B3: lower, a phone's speaker loses it); its 3 5 7 softer over
+// them. The bass needs loadTrio; without it the piano's root still says where it is.
+const BASS_VEL = 1.6, ROOT = { level: 0.95, ring: 4 }, OVER_LEVEL = 0.36;
+export function playChordOnBass(rootConcertPc, quality, dur) {
+  if (!ctx) return;
+  stopAll();
+  const t = ctx.currentTime + 0.02, root = 48 + rootConcertPc;
+  bassNote(31 + (rootConcertPc + 5) % 12, t, dur, BASS_VEL);      // 31: G1
+  if (piano) onPiano(root, t, dur, ROOT); else rhodesNote(root, t, dur, 1.9, 0);
+  VOICING[quality].slice(2, 5).forEach((semi, i) => {
+    const at = t + rnd(0, 0.012), hard = rnd(0.85, 1), pan = i % 2 ? 0.35 : -0.35;
+    if (piano) onPiano(root + semi, at, dur, { level: OVER_LEVEL * hard, ring: ROOT.ring, pan }); else rhodesNote(root + semi, at, dur, 0.5 * hard, pan);
+  });
+}
+// The note, over the chord already sounding, `after` s from now. CONCERT
+// pitch class; an octave above the chord (C5 to B5).
+const NOTE_LEVEL = 1.6;
 export function playNoteOver(concertPitchClass, dur, after = 0) {
-  if (ctx) bell(72 + concertPitchClass, ctx.currentTime + 0.02 + after, dur, 1.6);
+  if (!ctx) return;
+  const midi = 72 + concertPitchClass, t = ctx.currentTime + 0.02 + after;
+  if (piano) onPiano(midi, t, dur, { level: NOTE_LEVEL, ring: ROOT.ring }); else bell(midi, t, dur, 1.6);
 }
 
 // --- Swing ---
