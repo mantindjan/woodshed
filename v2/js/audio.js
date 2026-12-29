@@ -415,11 +415,12 @@ export function playChord(rootConcertPc, quality, dur) {
 // the drone's, and the root again on the piano, hard, in the chord's own
 // octave (C3 to B3: lower, a phone's speaker loses it); its 3 5 7 softer over
 // them. The bass needs loadTrio; without it the piano's root still says where it is.
+// `after`: that many s from now, following what's already going.
 const BASS_VEL = 1.6, ON_BASS = { root: 0.95, over: 0.36, ring: RING };
-export function playChordOnBass(rootConcertPc, quality, dur) {
+export function playChordOnBass(rootConcertPc, quality, dur, after = 0) {
   if (!ctx) return;
-  stopAll();
-  const t = ctx.currentTime + 0.02;
+  if (!after) stopAll();
+  const t = ctx.currentTime + 0.02 + after;
   bassNote(31 + (rootConcertPc + 5) % 12, t, dur, BASS_VEL);      // 31: G1
   pianoChord(rootConcertPc, quality, t, dur, ON_BASS);
 }

@@ -328,7 +328,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
   }
   function tell() {
     round.told = true;
-    wait(round.answer.ok ? rightMs : toldMs, ask);
+    wait(round.answer.ok ? rightMs : typeof toldMs === 'function' ? toldMs(round) : toldMs, ask);
     told(round.q);
     changed(round);
   }

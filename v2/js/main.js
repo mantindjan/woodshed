@@ -29,7 +29,7 @@ import { sync, syncConfig, setSyncConfig, syncState } from './sync.js';
 import { requestPersistence, takeJournalFromV1 } from './events.js';
 import { CELL_DEGREES, noteSemis } from './celllib.js';
 import { chordHTML, noteHTML } from './notation.js';
-import { NOTES, concertPc, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
+import { NOTES, concertPc, pc, DEG_SEMI, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
 import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
@@ -238,7 +238,7 @@ function renderItem() {
   $('#item').classList.toggle('pitch', isPitch(ex));
   $('#item').classList.toggle('hands', isHands(ex));
   $('#timerSel').hidden = isPitch(ex);              // its rounds have their own length
-  $('#hearAgain').hidden = !hearsDegree(ex);
+  $('#hearAgain').hidden = $('#compareBox').hidden = !hearsDegree(ex);
   $('#hearNotes').hidden = true;                  // (drawPitch shows it)
   $('#pitchDo').hidden = !isPitch(ex);
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
@@ -629,6 +629,32 @@ const NOTE_AFTER_S = 1.7, HELD_S = 4.2;
 const heardChord = q => playChordOnBass(concertPc(q.root, HORNS[horn()].offset), q.quality, NOTE_AFTER_S + HELD_S);
 const heardNote = (q, after = 0) => playNoteOver(concertPc(q.target, HORNS[horn()].offset), HELD_S, after);
 const heardBoth = q => { heardChord(q); heardNote(q, NOTE_AFTER_S); };
+// Compare (a checkbox, off till he ticks it; this device), on a wrong tap
+// (boss, 2026-12-29): the right note as always, then the one he said, then
+// the right one again. The chord is struck anew under each: the first has
+// died away by the second, and a degree is only one against its chord.
+// Seconds: the chord, its note, the end of both.
+const COMPARED = [[0, NOTE_AFTER_S, 3.7], [3.7, 4.3, 6.2], [6.2, 6.8, 9.4]];
+const COMPARE_KEY = 'woodshed.v2.compareMiss';
+let compare = ls(COMPARE_KEY) === '1';
+$('#compare').checked = compare;
+$('#compare').addEventListener('change', e => { compare = e.target.checked; ls(COMPARE_KEY, compare ? '1' : '0'); });
+// What he said, as a note on that chord; null when there's nothing to
+// compare: not a wrong tap, or the same note by another name (♯9 for a minor's 3).
+function saidNote({ q, answer }) {
+  if (!compare || answer.ok !== false) return null;
+  const note = pc(q.root + DEG_SEMI[q.quality][answer.playedDegree]);
+  return note === q.target ? null : note;
+}
+function heardMiss(quiz) {
+  const { q } = quiz, said = saidNote(quiz), { offset } = HORNS[horn()];
+  if (said === null) return heardBoth(q);
+  [q.target, said, q.target].forEach((note, i) => {
+    const [chord, at, end] = COMPARED[i];
+    playChordOnBass(concertPc(q.root, offset), q.quality, end - chord - 0.1, chord);
+    playNoteOver(concertPc(note, offset), end - at - 0.1, at);
+  });
+}
 $('#hearAgain').addEventListener('click', () => { if (run?.quiz && !run.paused && !run.quiz.waiting) heardBoth(run.quiz.q); });
 $('#qShow').addEventListener('click', () => run?.quiz?.skip());
 function drawQuiz() {
@@ -1302,9 +1328,9 @@ function startRun() {
     const begin = () => startQuiz(newDeck(cueOf(it).level.cells, past, { naming }), {
       naming, secs: () => answerSecs,
       // (Once told, time for it to ring; Next › goes on at once.)
-      ...(hears ? { lead: { ms: NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) }, rightMs: 3000, toldMs: (NOTE_AFTER_S + HELD_S) * 1000 } : {}),
+      ...(hears ? { lead: { ms: NOTE_AFTER_S * 1000, before: heardChord, sound: q => heardNote(q) }, rightMs: 3000, toldMs: quiz => (saidNote(quiz) === null ? NOTE_AFTER_S + HELD_S : COMPARED.at(-1)[2]) * 1000 } : {}),
       // By ear, a right answer's note is still sounding; a miss is heard again, with its name.
-      told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardBoth(q); },
+      told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardMiss(run.quiz); },
       wrong: () => { if (!hears) playBrum(); navigator.vibrate?.(150); },   // no "brum" over a note he's listening to
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
     // By ear, the piano and the bass first, for the first chord too; without the
