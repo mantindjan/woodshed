@@ -910,12 +910,12 @@ function drawHands() {
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
   $('#itStage').classList.add('has-cue');
-  const plan = planNow(), title = handsTitle(run?.pitch?.set || handsPlan(plan).set), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
+  const plan = planNow(), set = run?.pitch?.set || handsPlan(plan).set, title = handsTitle(set), words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
   $('#cue').innerHTML = run?.making ? words(title, 'Getting it ready…')
-    : run ? words(title, run.paused ? 'Paused.' : 'Name the note in your head. Then she sings it, or says nope. Lock the phone if you like.')
+    : run ? words(title, run.paused ? 'Paused.' : `Name the note in your head. Then she sings it${set.length > 1 ? '' : ', or says nope'}. Lock the phone if you like.`)
     : handsNote ? words('', handsNote)
     : plan.due ? words('Daily test first?', 'It shows what stuck, and only counts before you hear a note. Or just Start: tomorrow is fine too.')
-    : words(title, `A note, time to name it, then she sings it, or says nope if it isn\'t one of these. Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
+    : words(title, `${set.length > 1 ? 'One of these notes, time to name it, then she sings it.' : 'A note, time to name it, then she sings it, or says nope if it isn\'t this one.'} Start, lock the phone, walk.<br><i>${timerMin ? `${timerMin} minutes` : 'Till you stop it'} · Named as on: ${HORNS[horn()].name}</i>`);
 }
 // Stats: his strong and weak keys on this exercise, any time — mid-round it
 // pauses, counts the round so far, and goes on when closed. On a mixed

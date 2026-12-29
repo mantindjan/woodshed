@@ -137,11 +137,11 @@ const STAGES = [[5, 6], [3, 4], [2], [1]], STAGE = 6;
 // may come twice running. `past`: his logged answers, oldest first (they
 // weigh in `name` only: a check asks every note as often). `sax()` {id,
 // offset}: his sax, read at each question.
-// `outside`: notes that aren't the set's come too, to be told from them. In a
-// test (and hands-free, her "nope"); not in `name`: he learns his notes against
+// Notes that aren't the set's come too in a test, to be told from them, and
+// in `one`, its own way; not in `name`: he learns his notes against
 // each other (boss, 2026-12-29).
-export function pitchDeck({ step, set, outside = isBlind(step) }, past, { sax }) {
-  const others = !outside ? [] : ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
+export function pitchDeck({ step, set }, past, { sax }) {
+  const others = !isBlind(step) ? [] : ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
   const classes = [...set, ...(others.length ? [OTHER] : [])];
   const count = questionsIn({ step, set });
   let cards;                                        // [{id, target}]: next(), the card dealt; judged(), told how it went

@@ -2,7 +2,9 @@
 // 2026-12-28): the exercise he's on, to listen to when he can't tap, walking.
 // His REFERENCE NOTES are the ones he has and the one he's on, maybe just one:
 // she gives them first. Then a note, a few seconds to name it in his head, and
-// she sings its name at the very pitch it had; or "Nope": not one of them. Nothing is graded.
+// she sings its name at the very pitch it had. For learning only (boss,
+// 2026-12-29): nothing but his own notes, against each other. With just one,
+// others come too and get a "Nope", or it would be that note every time. Nothing is graded.
 //
 // The whole session is made on Start into ONE sound file and played by an
 // <audio> element, not Web Audio: Android lets a media player go on with the
@@ -42,7 +44,7 @@ export function handsPlan(plan) {
 export function handsQuestions({ step, set }, seconds, past, sax) {
   const list = [], ROUND = 20;
   for (let deck, q = null; list.length * (BREATH_S + THINK_S + NAME_S + AIR_S) < seconds; ) {
-    if (list.length % (step === 'one' ? 24 : ROUND) === 0) deck = pitchDeck({ step, set, outside: true }, past, { sax });
+    if (list.length % (step === 'one' ? 24 : ROUND) === 0) deck = pitchDeck({ step, set }, past, { sax });
     list.push(q = deck.next(q));
   }
   return list.map(({ target, sounded }) => ({ target, sounded, mine: set.includes(target) }));
@@ -55,7 +57,7 @@ export async function makeSession(plan, minutes, past, sax) {
   // The intro: each reference note where it sits in the middle of the three
   // octaves. All 12: nothing to tell them from, so none.
   const { set } = plan, intro = set.length === 12 ? [] : set.map(k => [k, octavesOf(k, sax().offset)[1]]);
-  const sung = new Map(), nopes = await Promise.all(NOPES.map(loadClip)), key = (k, midi) => `${k} ${midi}`;
+  const sung = new Map(), nopes = questions.every(q => q.mine) ? [] : await Promise.all(NOPES.map(loadClip)), key = (k, midi) => `${k} ${midi}`;
   await Promise.all([...intro, ...questions.filter(q => q.mine).map(q => [q.target, q.sounded])].map(async ([k, midi]) => sung.set(key(k, midi), await loadClip(sungUrl(k, midi)))));
   const notes = new Map();
   for (const m of new Set(questions.map(q => q.sounded))) notes.set(m, await renderPiano(m, HELD_S));
