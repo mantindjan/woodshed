@@ -31,8 +31,8 @@ import { CELL_DEGREES, noteSemis } from './celllib.js';
 import { chordHTML, noteHTML } from './notation.js';
 import { NOTES, concertPc, pc, DEG_SEMI, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
-import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict } from './program.js';
-import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML } from './journal.js';
+import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict, eventKey, editEvents, setDayTime } from './program.js';
+import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML, dayKey, fixAttr, timeAttr } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft, workingTempos } from './keys.js';
 import { bestByDegree, degreesLeft } from './degrees.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
@@ -278,6 +278,7 @@ function renderItem() {
   $('#itStar').setAttribute('aria-label', $('#itStar').title);
   $('#itRetired').hidden = !(it.lib && lib.retired.includes(it.id));
   if (!run && !isOne(it)) tempo.set(it.bpm, false);
+  showControls();
   showClock();
   drawRead();
   ensureCue(it, ex);
@@ -287,7 +288,7 @@ function renderItem() {
   if ($('#itHist').hidden) return;
   const mine = [...events.filter(e => e.item === logKey(it) && (e.result || e.answers)), ...(quiz ? [] : timeOf(it))]
     .sort((a, b) => b.t - a.t).slice(0, 6);
-  $('#itHist').innerHTML = mine.map(e => !e.item ? `<span>${minsOf(e.secs)} ${dayMonth(e.t)}</span>` : e.answers ? `<span>${scoreText(e.answers)} ${dayMonth(e.t)}</span>` : `<span>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
+  $('#itHist').innerHTML = mine.map(e => !e.item ? `<span ${timeAttr(logKey(it), dayKey(e.t))}>${minsOf(e.secs)} ${dayMonth(e.t)}</span>` : e.answers ? `<span>${scoreText(e.answers)} ${dayMonth(e.t)}</span>` : `<span ${fixAttr(e)}>${e.result === 'pass' ? `<b>${resultText(e)}</b>` : `<em>${resultText(e)}</em>`} ${[keysOf(e), dayMonth(e.t)].filter(Boolean).join(' ')}</span>`).join('') +
     (it.goal && click ? `<span>goal ${it.goal}</span>` : '');
 }
 
@@ -1301,6 +1302,7 @@ function showControls() {
   $('#go').textContent = !run ? '▶ Start' : run.paused ? '▶ Go on' : '⏸ Pause';
   $('#go').classList.toggle('running', !!run && !run.paused);
   $('#stop').hidden = !run;
+  $('#addTime').hidden = !!run || current()?.kind !== 'free';
   document.body.classList.toggle('quizrun', !!run && isQuiz(cueOf(run.it)));
   $('#itEdit').disabled = !!run;
 }
@@ -1599,7 +1601,7 @@ $('#items').addEventListener('click', e => {
 });
 
 // Hold a row (boss, 2026-12-21: deleting meant open it, ✎, Delete): a
-// menu by the finger — Edit, Delete (Remove for a library exercise: its
+// menu by the finger — Enter time (no timer needed), Edit, Delete (Remove for a library exercise: its
 // history stays either way), Cancel. Delete asks for a second tap instead
 // of a browser confirm. A move cancels the hold (he's scrolling); the grip
 // keeps the drag. Android's own long-press (contextmenu) and a desktop
@@ -1643,6 +1645,7 @@ $('#items').addEventListener('contextmenu', e => {
   held = true;
   openRowMenu(row, e.clientX, e.clientY);
 });
+$('#rmTime').addEventListener('click', () => { $('#rowMenu').close(); openTime(logKey(menuFor)); });
 $('#rmEdit').addEventListener('click', () => { $('#rowMenu').close(); openEditor(menuFor); });
 $('#rmDelete').addEventListener('click', () => {
   const b = $('#rmDelete');
@@ -2092,7 +2095,7 @@ function renderJournal() {
   const withPast = r => ({ ...r, past: hasKeys(exerciseOf(r.id) || cueOf(items.find(i => logKey(i) === r.id))) ? results.filter(e => e.item === r.id) : null });
   if (jDetail) {
     const row = withPast(exerciseRows(shown, items, true).find(r => r.id === jDetail)
-      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, verdicts: [], time: [] });
+      || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, free: items.find(i => logKey(i) === jDetail)?.kind === 'free', verdicts: [], time: [] });
     body.innerHTML = detailHTML(row, w);
     $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
   } else if (jv.view === 'ex') {
@@ -2110,10 +2113,96 @@ $('#jView').addEventListener('click', e => { const b = e.target.closest('button'
 $('#jAll').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setJ({ all: b.dataset.all === '1' }); });
 $('#jRange').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setJ({ range: b.dataset.range }); });
 $('#jBody').addEventListener('click', e => {
+  if (correct(e)) return;
   const row = e.target.closest('.jrow');
   if (row) { jDetail = row.dataset.id; renderJournal(); }
 });
 addEventListener('resize', () => renderJournal());
+
+// --- Correcting the record (program.js "Setting the record straight"; boss,
+// 2026-12-29): a tap on a time or a result, wherever it's listed.
+function correct(e) {
+  const at = e.target.closest('[data-fix], [data-time]');
+  if (!at) return false;
+  if (at.dataset.fix) openFix(at.dataset.fix.split(',')); else openTime(at.dataset.time, at.dataset.day);
+  return true;
+}
+$('#itHist').addEventListener('click', correct);
+$('#addTime').addEventListener('click', () => openTime(logKey(current())));
+
+// The time an exercise had on a day: one number, that day's total, whether a
+// timer ran or not. The buttons add to it; it can be typed; 0 takes it out.
+let timeOn = null;                                // the exercise's id
+const titleOf = id => items.find(i => logKey(i) === id)?.title || exerciseOf(id)?.title || events.find(e => e.item === id)?.title || '';
+const runsOn = (id, day) => events.filter(e => e.item === id && !isVerdict(e) && dayKey(e.t) === day);
+const dayBefore = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); };
+const minutesOn = (id, day) => Math.round(runsOn(id, day).reduce((a, r) => a + (r.secs || 0), 0) / 60);
+function openTime(id, day = dayKey(Date.now())) {
+  timeOn = id;
+  $('#tmWhat').textContent = titleOf(id);
+  $('#tmDay').max = dayKey(Date.now());
+  pickDay(day);
+  $('#timeDlg').showModal();
+}
+function pickDay(day) {
+  $('#tmDay').value = day;
+  $('#tmToday').classList.toggle('on', day === dayKey(Date.now()));
+  $('#tmYesterday').classList.toggle('on', day === dayBefore());
+  $('#tmMin').value = minutesOn(timeOn, day) || '';
+}
+$('#tmToday').addEventListener('click', () => pickDay(dayKey(Date.now())));
+$('#tmYesterday').addEventListener('click', () => pickDay(dayBefore()));
+$('#tmDay').addEventListener('change', () => pickDay($('#tmDay').value || dayKey(Date.now())));
+$('#tmAdd').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) $('#tmMin').value = Number(b.dataset.add) ? Math.min(1440, (Number($('#tmMin').value) || 0) + Number(b.dataset.add)) : '';
+});
+$('#tmCancel').addEventListener('click', () => $('#timeDlg').close());
+$('#tmForm').addEventListener('submit', async () => {
+  const day = $('#tmDay').value, mins = Math.round(Number($('#tmMin').value) || 0), now = Date.now();
+  if (mins === minutesOn(timeOn, day)) return;     // as it was (its seconds too)
+  // A day gone by: at its noon, so it stays that day in any time zone near.
+  await setDayTime({ item: timeOn, title: titleOf(timeOn), runs: runsOn(timeOn, day), t: day === dayKey(now) ? now : new Date(`${day}T12:00:00`).getTime() }, mins * 60);
+  await reload();
+  runSync();
+});
+
+// A result: passed or not, its tempo, its note — or out it goes. A line that
+// gathers several keys (journal.js `gather`) is corrected as one.
+let fixing = [];
+function openFix(keys) {
+  fixing = events.filter(e => isVerdict(e) && keys.includes(eventKey(e)));
+  if (!fixing.length) return;
+  const [e] = fixing;
+  $('#fxWhat').textContent = [e.title, normKeys(fixing.flatMap(x => x.keys || ALL_KEYS))?.map(k => NOTES[k]).join(' '), dayMonth(e.t)].filter(Boolean).join(' · ');
+  setFix(e.result === 'pass');
+  $('#fxBpmRow').hidden = !e.bpm;
+  $('#fxBpm').value = e.bpm || '';
+  $('#fxNote').value = e.note || '';
+  $('#fxDelete').classList.remove('armed');
+  $('#fxDelete').textContent = 'Delete';
+  $('#fixDlg').showModal();
+}
+const setFix = pass => { $('#fxPass').classList.toggle('on', pass); $('#fxNot').classList.toggle('on', !pass); };
+$('#fxPass').addEventListener('click', () => setFix(true));
+$('#fxNot').addEventListener('click', () => setFix(false));
+$('#fxCancel').addEventListener('click', () => $('#fixDlg').close());
+async function saveFix(change) {
+  await editEvents(fixing, change);
+  await reload();
+  runSync();
+}
+$('#fxDelete').addEventListener('click', () => {
+  const b = $('#fxDelete');
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Tap again'; return; }
+  $('#fixDlg').close();
+  saveFix({ gone: true });
+});
+$('#fxForm').addEventListener('submit', () => {
+  const bpm = Math.round(Number($('#fxBpm').value));
+  saveFix({ set: { result: $('#fxPass').classList.contains('on') ? 'pass' : 'not', note: $('#fxNote').value.trim(),
+                   ...(fixing[0].bpm && bpm > 0 ? { bpm } : {}) } });
+});
 
 // --- Sync (v2's own sync.js: the journal as v2/journal/<day>.json, the
 // list, the library and the cells as v2/*.json, both ways).

@@ -311,7 +311,8 @@
   .noclick { flex: 1; font-size: 12px; line-height: 1.3; color: var(--dim); }
   #go { flex: none; background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; padding: 12px 18px; min-width: 104px; }
   #go.running { background: #2a2a2a; color: var(--gold); }
-  #stop { flex: none; padding: 12px 14px; color: var(--dim); }
+  #stop, #addTime { flex: none; padding: 12px 14px; color: var(--dim); }
+  #addTime { color: var(--gold); }
   /* The verdict: only after a run. */
   .verdict { display: grid; grid-template-columns: minmax(0, .8fr) 1fr 1fr; gap: 8px; flex: none; }
   .verdict input { padding: 6px 10px; font-size: 14px; }
@@ -319,6 +320,7 @@
   #pass { color: var(--gold); border-color: var(--brass); }
   #notYet { color: var(--amber); }
   .hist { font-size: 12px; color: var(--dim); display: flex; gap: 12px; flex-wrap: wrap; flex: none; }
+  .hist [data-fix], .hist [data-time] { cursor: pointer; padding: 6px 4px; margin: -6px -4px; }     /* a tap corrects it */
   .hist:empty { display: none; }                 /* landscape height is the stage's */
   .hist b { color: var(--gold); font-weight: 600; } .hist em { font-style: normal; color: var(--amber); }
   .pick { margin: auto; color: var(--dim); font-size: 14px; }
@@ -348,15 +350,18 @@
   .jtop { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
   .jtop h2 { margin: 0; font: 700 17px/1.2 system-ui, sans-serif; color: var(--gold); }
   .jtop button { padding: 2px 10px; color: var(--dim); }
+  #jTime { flex: none; margin-left: auto; padding: 7px 12px; color: var(--gold); border-color: var(--brass); }
   .entries { margin-top: 8px; }
-  .entry { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .entry { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+  .entry .fix { margin-left: auto; padding: 0 6px; color: var(--dim); }
   .entry .when { color: var(--dim); min-width: 92px; font-size: 13px; }
   .entry i, .dline i { color: #aaa; font-size: 13px; }
   b.pass { color: var(--gold); } b.not { color: var(--amber); }
   .day { padding: 8px 0; border-top: 1px solid var(--line); }
   .dayhead { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
   .dayhead span { color: var(--gold); font-weight: 700; }
-  .dline { display: grid; grid-template-columns: minmax(0, 1fr) 56px auto; gap: 4px 10px; padding: 2px 0 2px 10px; font-size: 14px; }
+  .dline { display: grid; grid-template-columns: minmax(0, 1fr) 56px auto; gap: 4px 10px; padding: 7px 0 7px 10px; font-size: 14px; cursor: pointer; }
+  .dline .v b { display: inline-block; padding: 6px 5px; margin: -6px 0; }      /* thumb-sized, the line no taller */
   .dline .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dline .m { color: var(--dim); text-align: right; }
   .dline i { grid-column: 1 / -1; }
@@ -386,6 +391,14 @@
   .actions .save { background: var(--brass); color: var(--bg); border-color: var(--brass); font-weight: 700; flex: 1; }
   .actions .del { color: #d65a5a; }
   .kinds button { padding: 7px 12px; }
+  /* The time of a day, a result: thumb-sized, the number big. */
+  .tmday button { padding: 9px 14px; font-size: 14px; }
+  .tmday input { flex: 1; min-width: 130px; font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color-scheme: dark; }
+  .tmmin { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--dim); } .tmmin[hidden] { display: none; }
+  .tmmin input { width: 110px; text-align: center; font: 800 28px/1.1 system-ui, sans-serif; color: var(--gold); padding: 6px; }
+  .tmadd { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .tmadd button { padding: 11px 0; font-size: 15px; }
+  #timeDlg .actions button, #fixDlg .actions button { padding: 11px 16px; }
+  #fxDelete.armed { color: #fff; background: #b33c3c; border-color: #b33c3c; font-weight: 700; }
   .keys button { min-width: 38px; padding: 5px 0; }
   .edgroup { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   #edEx, #edPath { font: inherit; font-size: 14px; color: var(--ink); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
@@ -520,7 +533,7 @@
     .stage.has-cue .beats i { width: 12px; }
     .cuefoot { margin-top: 0; }
     .strip { padding: 4px 8px; }
-    #go, #stop { padding-top: 9px; padding-bottom: 9px; }
+    #go, #stop, #addTime { padding-top: 9px; padding-bottom: 9px; }
     .verdict button { padding: 7px 0; }
   }
 
@@ -625,7 +638,7 @@
     .strip { flex-wrap: wrap; padding: 10px; }
     .strip .tempo, .strip .gappick { flex-basis: 100%; } .gappick { font-size: 14px; } #gapKeys button { padding: 12px 0; font-size: 18px; }
     #go { flex: 1; padding: 16px; font-size: 17px; }
-    #stop { padding: 16px; }
+    #stop, #addTime { padding: 16px; }
     .verdict button { padding: 16px 0; font-size: 16px; }
     .bdkeys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
     .bdkeys button { padding: 6px 0 4px; }
@@ -706,6 +719,7 @@
         <div class="gappick" id="gapPick" hidden><span>Seconds per chord</span><div id="gapKeys"></div></div>
         <div class="noclick" id="noClick">No metronome — the timer only.</div>
         <button id="stop" hidden>■ Stop</button>
+        <button id="addTime" title="Type in the time, no timer" hidden>＋ Time</button>
         <button id="go">▶ Start</button>
       </div>
       <div class="verdict" id="verdict">
@@ -780,11 +794,32 @@
 <!-- A program row held: what can be done with it (main.js openRowMenu). -->
 <dialog id="rowMenu">
   <div class="rmtitle" id="rmTitle"></div>
+  <button type="button" id="rmTime">Enter time…</button>
   <button type="button" id="rmEdit">Edit…</button>
   <button type="button" id="rmDelete" class="del">Delete</button>
   <button type="button" id="rmCancel">Cancel</button>
 </dialog>
 
+<!-- How long he played it on a day, typed in or corrected (main.js openTime). -->
+<dialog id="timeDlg">
+  <form method="dialog" id="tmForm">
+    <h2 id="tmWhat"></h2>
+    <div class="chips tmday"><button type="button" id="tmToday">Today</button><button type="button" id="tmYesterday">Yesterday</button><input id="tmDay" type="date" aria-label="Day" required></div>
+    <label class="tmmin"><input id="tmMin" type="number" min="0" max="1440" step="1" inputmode="numeric" placeholder="0" aria-label="Minutes that day, in all">min that day, in all</label>
+    <div class="tmadd" id="tmAdd"><button type="button" data-add="5">+5</button><button type="button" data-add="10">+10</button><button type="button" data-add="20">+20</button><button type="button" data-add="30">+30</button><button type="button" data-add="0">Clear</button></div>
+    <div class="actions"><button type="button" id="tmCancel">Cancel</button><button type="submit" class="save" id="tmSave">Save</button></div>
+  </form>
+</dialog>
+<!-- A result he gave, corrected (main.js openFix). -->
+<dialog id="fixDlg">
+  <form method="dialog" id="fxForm">
+    <h2 id="fxWhat"></h2>
+    <div class="chips tmday"><button type="button" id="fxPass">✓ Passed</button><button type="button" id="fxNot">Not yet</button></div>
+    <label class="tmmin" id="fxBpmRow"><input id="fxBpm" type="number" min="30" max="300" step="1" inputmode="numeric" aria-label="Tempo">bpm</label>
+    <input id="fxNote" placeholder="Note…" aria-label="Note" maxlength="200">
+    <div class="actions"><button type="button" class="del" id="fxDelete">Delete</button><button type="button" id="fxCancel">Cancel</button><button type="submit" class="save" id="fxSave">Save</button></div>
+  </form>
+</dialog>
 <!-- The keys of an exercise (keys.js): all 12, or the few he's on. -->
 <dialog id="keysDlg">
   <form method="dialog">

@@ -17,12 +17,13 @@
 // iPad share one list.
 //
 // The journal: events in v2's own IndexedDB (events.js, `woodshed-v2`),
-// game `v2`, synced as `v2/journal/<UTC day>.json` (sync.js). Two kinds: a VERDICT he gives himself — passed /
+// game `v2`, synced as `v2/journal/<UTC day>.json` (sync.js): a VERDICT he gives himself — passed /
 // not yet at a tempo (`result` set) — and a RUN, logged quietly on Pause and
 // Stop (`kind: 'run'`, how long he played), so a day's practice time is true
 // with or without a verdict. A run paused on the way is several events, each
 // the time since the one before, all with the run's `round`. A Degrees run carries its `answers` (quiz.js):
-// every question, what he tapped (null: he didn't) and how fast.
+// every question, what he tapped (null: he didn't) and how fast. And an EDIT
+// of either (below).
 
 import { addEvent, allEvents } from './events.js';
 import { normKeys } from './keys.js';
@@ -126,10 +127,48 @@ export async function logRun(item, { round, bpm, secs, keys, tempos, answers, he
   return e;
 }
 
+// --- Setting the record straight (boss, 2026-12-29: "sometimes I just forget
+// to press the bloody timer … edit whatever entries I want").
+// An entry is never changed where it is: sync.js only ever adds, so a change in
+// place would be undone by the next device. An EDIT is an event of its own —
+// `kind: 'edit'`, `of` = the entry's key, and what changes: `set` {secs | result,
+// bpm, note} or `gone` — applied whenever the journal is read, the latest last.
+export const eventKey = e => `${e.t}|${e.round}`;
+async function editEvent(e, change) {
+  await addEvent({ v: EVENT_V, t: Date.now(), round: newId(), game: GAME, kind: 'edit', item: e.item, title: e.title, of: eventKey(e), ...change });
+}
+export const editEvents = (list, change) => Promise.all(list.map(e => editEvent(e, change)));
+
+export function applyEdits(all) {
+  const out = new Map(all.filter(e => e.kind !== 'edit').map(e => [eventKey(e), e]));
+  for (const { of, set, gone } of all.filter(e => e.kind === 'edit').sort((a, b) => a.t - b.t)) {
+    if (gone) out.delete(of);
+    else if (out.has(of)) out.set(of, { ...out.get(of), ...set });
+  }
+  return [...out.values()];
+}
+
+// An exercise's time on one day, made `secs`. `runs`: its runs of that day.
+// More: a run typed in at `t` (`typed`) for the rest. Less: taken off the
+// latest runs first; one with nothing left goes, unless it holds answers or notes.
+export async function setDayTime({ item, title, runs, t }, secs) {
+  let off = runs.reduce((a, r) => a + (r.secs || 0), 0) - secs;
+  if (off < 0) {
+    await addEvent({ v: EVENT_V, t, round: newId(), game: GAME, kind: 'run', item, title, bpm: null, secs: -off, typed: true });
+    return;
+  }
+  for (const r of [...runs].sort((a, b) => b.t - a.t)) {
+    const cut = Math.min(off, r.secs || 0);
+    if (!cut) continue;
+    off -= cut;
+    await editEvent(r, cut === r.secs && !r.answers && !r.heard ? { gone: true } : { set: { secs: r.secs - cut } });
+  }
+}
+
 export const isVerdict = e => !!e.result;
 
-// Every v2 event (verdicts and runs), newest first.
+// Every v2 event (verdicts and runs), as corrected, newest first.
 export async function journal() {
-  return (await allEvents()).filter(e => e.game === GAME).sort((a, b) => b.t - a.t)
+  return applyEdits((await allEvents()).filter(e => e.game === GAME)).sort((a, b) => b.t - a.t)
     .map(e => (isOldPitchId(e.item) ? { ...e, item: PITCH_ID, title: 'Absolute pitch' } : e));
 }

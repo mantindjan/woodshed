@@ -8,7 +8,8 @@
 //    does one never graded).
 //  - Days: the diary, newest first — each day's time practised and, per
 //    exercise, its minutes, verdicts and notes.
-// A range (1 month · 3 months · All) applies to both.
+// A range (1 month · 3 months · All) applies to both. A tap on a time or a
+// result corrects it (main.js openTime, openFix): `data-time` + `data-day`, `data-fix`.
 //
 // The timeline's x-axis is the days he PRACTISED that exercise, evenly
 // spaced — calendar time would turn a three-week break into half the chart
@@ -29,7 +30,7 @@
 // keys the line is where the whole of it stood at the end of each day: the
 // tempo all 12 keys were passed at.
 
-import { isVerdict } from './program.js';
+import { isVerdict, eventKey } from './program.js';
 import { NOTES, degreeLabel } from './music.js';
 import { scoreText } from './quiz.js';
 import { STEP_NAME } from './pitch.js';
@@ -41,7 +42,7 @@ const GAP_DAYS = 7;                     // a longer gap between practised days i
 const DATE_ROOM = 46;                   // px a day's column needs for its date under it (big view)
 
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dayStart = key => new Date(`${key}T00:00:00`).getTime();
 const short = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const long = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
@@ -73,10 +74,13 @@ function gather(verdicts) {
     const id = allKeys(e) || e.note || e.pitch ? e.round || e.t : `${dayKey(e.t)}|${e.bpm}|${e.result}`;
     const was = groups.get(id);
     groups.delete(id);                                  // re-added last: the latest moment's place
-    groups.set(id, was ? { ...e, keys: normKeys([...(was.keys || ALL_KEYS), ...e.keys]) } : e);
+    groups.set(id, was ? { ...e, keys: normKeys([...(was.keys || ALL_KEYS), ...e.keys]), all: [...was.all, e] } : { ...e, all: [e] });
   }
   return [...groups.values()];
 }
+// What a tap on it corrects: the verdict(s) gathered in one; an exercise's time on a day.
+export const fixAttr = e => `data-fix="${esc((e.all || [e]).map(eventKey).join(','))}"`;
+export const timeAttr = (item, day) => `data-time="${esc(item)}" data-day="${day}"`;
 const gapText = days => (days < 14 ? `${days} d` : days < 60 ? `${Math.round(days / 7)} wk` : `${Math.round(days / 30)} mo`);
 
 export const inRange = (events, range, now = Date.now()) => {
@@ -113,8 +117,8 @@ export function exerciseRows(events, items, all) {
     (isVerdict(e) ? row.verdicts : row.runs).push(e);
   }
   return [...byId.values()]
-    .map(({ runs, free, ...r }) => ({ ...r, last: r.verdicts[r.verdicts.length - 1] || null,
-                                      time: free || !r.verdicts.length ? timeByDay(runs) : [] }))
+    .map(({ runs, ...r }) => ({ ...r, last: r.verdicts[r.verdicts.length - 1] || null,
+                                      time: r.free || !r.verdicts.length ? timeByDay(runs) : [] }))
     .filter(r => r.inProgram || (all && (r.last || r.time.length)))
     .sort((a, b) => (a.inProgram !== b.inProgram ? (a.inProgram ? -1 : 1)
       : a.inProgram ? a.order - b.order : latest(b) - latest(a)));
@@ -219,9 +223,11 @@ export function exercisesHTML(rows, w) {
 export function detailHTML(row, w) {
   const names = e => (allKeys(e) ? '' : ` ${e.keys.map(k => NOTES[k]).join(' ')}`);
   const list = [...gather(row.verdicts), ...row.time].sort((a, b) => a.t - b.t).reverse().map(e => !e.result
-    ? `<div class="entry"><span class="when">${long(e.t)}</span><b>${minsOf(e.secs)}</b></div>`
-    : `<div class="entry"><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${degreeText(e)}${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${names(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}</div>`).join('');
-  return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2></div>` +
+    ? `<div class="entry" ${timeAttr(row.id, dayKey(e.t))}><span class="when">${long(e.t)}</span><b>${minsOf(e.secs)}</b><span class="fix">✎</span></div>`
+    : `<div class="entry" ${fixAttr(e)}><span class="when">${long(e.t)}</span><b class="${e.result === 'pass' ? 'pass' : 'not'}">${degreeText(e)}${e.bpm ? `${e.bpm} ` : ''}${e.result === 'pass' ? '✓' : '✗'}${names(e)}</b>${e.note ? `<i>${esc(e.note)}</i>` : ''}<span class="fix">✎</span></div>`).join('');
+  // (Where its times aren't listed, they're corrected in Days.)
+  const add = row.free || !row.verdicts.length ? `<button id="jTime" ${timeAttr(row.id, dayKey(Date.now()))}>＋ Time</button>` : '';
+  return `<div class="jtop"><button id="jBack" aria-label="Back">‹</button><h2>${esc(row.title)}</h2>${add}</div>` +
     (row.verdicts.length ? chart(row.verdicts, { w, h: 170, goal: row.goal, big: true, past: row.past }) : '') +
     (row.past ? keyStripHTML(row.past, row.goal) : '') +
     `<div class="entries">${list || '<div class="empty">Nothing logged in this range.</div>'}</div>`;
@@ -240,12 +246,12 @@ export function daysHTML(events) {
     if (isVerdict(e)) it.verdicts.push(e); else { it.secs += e.secs || 0; it.answers.push(...(e.answers || [])); }
   }
   if (!days.size) return '<div class="empty">Nothing yet. Stop a run or log a verdict and the day shows up here.</div>';
-  return [...days].reverse().map(([k, items]) => {
+  return '<div class="small-note">Tap a line to correct its time, a result to correct that.</div>' + [...days].reverse().map(([k, items]) => {
     const total = [...items.values()].reduce((a, it) => a + it.secs, 0);
     return `<div class="day"><div class="dayhead"><b>${long(dayStart(k))}</b><span>${minsOf(total)}</span></div>` +
-      [...items.values()].map(it =>
-        `<div class="dline"><span class="t">${esc(it.title)}</span><span class="m">${minsOf(it.secs)}</span>` +
-        `<span class="v">${it.answers.length ? `${scoreText(it.answers)} ` : ''}${gather(it.verdicts).map(e => `<b class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
+      [...items].map(([id, it]) =>
+        `<div class="dline" ${timeAttr(id, k)}><span class="t">${esc(it.title)}</span><span class="m">${minsOf(it.secs) || '＋'}</span>` +
+        `<span class="v">${it.answers.length ? `${scoreText(it.answers)} ` : ''}${gather(it.verdicts).map(e => `<b ${fixAttr(e)} class="${e.result === 'pass' ? 'pass' : 'not'}">${verdictText(e)}</b>`).join(' ')}</span>` +
         `${it.verdicts.filter(e => e.note).map(e => `<i>${esc(e.note)}</i>`).join('')}</div>`).join('') +
       '</div>';
   }).join('');
