@@ -60,7 +60,7 @@ export const VALID_DEGREES = {
   m7b5: ['3', '5', '7', '9', '11', '13'],
 };
 
-// The pad voicing, semitones from the root: bass root an octave down, close
+// The chord voicing, semitones from the root (audio.js plays the close 1-3-5-7): bass root an octave down, close
 // 1-3-5-7, then the 3rd and 7th doubled an octave up. Pure chord tones;
 // extensions were tried and rejected as muddy.
 export const VOICING = {

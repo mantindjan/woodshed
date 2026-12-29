@@ -26,7 +26,7 @@
 
 import { QUALITY_ORDER, DEG_SEMI, concertPc, spellDegree } from './music.js';
 import { exerciseKeys } from './celllib.js';
-import { loadClip, renderLoop, renderChordNote, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
+import { loadClip, renderLoop, renderChordNote, loadPiano, playLoop, audioTimeAt, stopAll, swingAt } from './audio.js';
 
 export const GAPS = [1, 2, 4, 8];                // seconds between calls (his choices)
 export const DEFAULT_GAP = 4;
@@ -64,8 +64,9 @@ function shuffled(list) {
 // and lands on a beat; at 1 the two clipped.
 const VOICE = 0.8, RIDE = 0.07, KICK = 0.06, SNARE = 0.05;
 // The chord heard and its degree, struck this hard. The degree rings on under
-// the whisper: at 0.4 it was as loud to the ear and drowned her (boss).
-const CHORD = 0.14, NOTE = 0.24;
+// the whisper: as loud to the ear, it drowned her (boss). On the piano set to
+// what he'd approved on the Rhodes, as an ear weighs it.
+const CHORD = 0.085, NOTE = 0.3;
 const CHORD_GAP = 0.1;                           // seconds of air before the next chord
 const SKIP = 0.3, SLIP_S = 0.006;                // how often the ride's extra note, how far off the grid
 // 10 dB under the calls as an ear weighs it (make_voice.py `ear`), half as
@@ -108,6 +109,7 @@ export async function renderCalls(steps, gap, answer = null) {
   const kit = Object.fromEntries(await Promise.all(['ride', 'kick', 'snare'].map(async n => [n, await loadClip(kitUrl(n)).catch(() => null)])));
   const voices = await Promise.all(steps.map(s => loadClip(voiceUrl(s, quick(gap, answer)))));
   const whispers = !answer?.whisper ? [] : await Promise.all(steps.map(s => loadClip(noteUrl(spellDegree(s.key, s.quality, answer.degree)))));
+  if (answer?.chord) await loadPiano();
   const chords = !answer?.chord ? [] : await Promise.all(steps.map(({ key, quality }) => {
     const root = concertPc(key, answer.offset);
     return renderChordNote(root, quality, concertPc(root, DEG_SEMI[quality][answer.degree]), gap - CHORD_GAP, gap / 2, { chord: CHORD, note: NOTE });

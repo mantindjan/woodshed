@@ -9,7 +9,7 @@
 // Tools: a metronome and a cycle (the drone along a key path) — nothing
 // logged.
 // One PANEL runs what's open in any of them: its cue if it has one (the
-// key, the chord, chord + degree), the drone on v1's Rhodes (drone.js),
+// key, the chord, chord + degree), the drone (drone.js),
 // the beat, the time in the corner (the length chosen at Start), pause —
 // and his verdict, any time: ✓ passed at the tempo, or not yet, with a
 // note. That's the journal entry (journal.js).
@@ -67,7 +67,7 @@ let listen = null;                             // ▶ Listen playing a line: {it
 // The tools: items like the program's, kept on this device, never logged.
 const TOOL_DEFAULTS = [
   { id: 'metronome', kind: 'metronome', title: 'Metronome', notes: '', bpm: 80, bpb: 4 },
-  { id: 'cycle', kind: 'sequence', title: 'Cycle', notes: 'A chord along a key path, on the Rhodes, under the click.', bpm: 100,
+  { id: 'cycle', kind: 'sequence', title: 'Cycle', notes: 'A chord along a key path, on the piano, under the click.', bpm: 100,
     key: 0, quality: '7', drone: 'chord', path: 'cycle4', bars: 1 },
 ];
 let toolSaved = {};
@@ -635,7 +635,7 @@ function drawQuiz() {
     const done = quizDone?.it === current()?.id && quizDone.answers.length ? score(quizDone.answers) : null;
     $('#cue').innerHTML = done
       ? `<div class="cue-done">${scoreText(quizDone.answers)}<small>${done.taps ? `right${done.shown ? `, and ${done.shown} not answered` : ''}` : `Tap the ${naming ? 'answers' : 'notes'} to have them counted`}</small></div>`
-      : `<div class="q-idle">${hears ? 'A chord sounds, then a note on it. Tap which degree it is.' : naming ? 'A note, on a chord. Tap which degree it is.' : 'A chord, and a degree of it. Play the note, or tap it.'}</div>`;
+      : `<div class="q-idle">${noPiano === current()?.id ? NO_PIANO : hears ? 'A chord sounds, then a note on it. Tap which degree it is.' : naming ? 'A note, on a chord. Tap which degree it is.' : 'A chord, and a degree of it. Play the note, or tap it.'}</div>`;
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     return;
   }
@@ -660,10 +660,13 @@ function drawTimeLeft(quiz) {
 // "make sure when learning notes that it's played long enough"), short in a check.
 const LEARN_S = 3.5, CHECK_S = 1, INTRO_S = 2.6;
 const WIPE_S = 2;                                 // the slide before each, a blind round's first too (the study's 15 s there: "are you mental???")
-let pitchNote = '', pitchPick = null, pitchDo = null, pitchLast = null;      // why the last Start didn't; the note tapped to work on; the step chosen over the advice; the note last heard
+let pitchPick = null, pitchDo = null, pitchLast = null;      // the note tapped to work on; the step chosen over the advice; the note last heard
 const pitchEvents = () => events.filter(e => e.item === 'pitch' || e.item === HANDS_ID);
 const planNow = () => pitchPlan(pitchEvents(), { picked: pitchPick, doing: pitchDo });
-const pianoFailed = () => { pitchNote = 'The piano didn\'t load. Try again with a signal.'; if (current()) drawCue(); };
+// An exercise that is nothing without the piano, and it didn't load: the last Start of it says so.
+const NO_PIANO = 'The piano didn\'t load. Try again with a signal.';
+let noPiano = null;                               // that exercise's id
+const pianoFailed = () => { noPiano = current()?.id; if (noPiano) drawCue(); };
 // A tap on a note, stopped: he works on that one, and hears it — not while
 // today's test is there to take first thing, which hearing any note would spoil.
 function pickNote(note) {
@@ -681,7 +684,6 @@ $('#otherNote').addEventListener('pointerdown', () => run?.quiz?.tap(OTHER));
 async function playPitch() {
   const mine = run;
   run.pitch = planNow();
-  pitchNote = '';
   initAudio();
   drawPitch();
   try { await loadPiano(); } catch { if (run === mine) { stopRun(); pianoFailed(); } return; }
@@ -779,7 +781,7 @@ function drawPitch() {
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     const words = (head, text) => `<div class="q-idle"><b>${head}</b>${text}</div>`;
     if (run) { $('#cue').innerHTML = run.intro ? `<div class="cue-big">${noteHTML(note)}</div>` : words('', 'Getting the piano ready…'); if (run.intro) $('#qTold').innerHTML = '<small>This is it. Listen.</small>'; return; }
-    if (pitchNote) { $('#cue').innerHTML = words('', pitchNote); return; }
+    if (noPiano === current().id) { $('#cue').innerHTML = words('', NO_PIANO); return; }
     const w = planWords(plan), done = quizDone?.it === current().id && quizDone.answers.length ? quizDone : null;
     $('#cue').innerHTML = done
       ? `<div class="cue-done">${done.answers.filter(x => x.ok).length}/${done.answers.length}<small>${roundWords(done.pitch, done.answers)}<br><i class="when">${w.when}</i></small></div>`
@@ -1057,19 +1059,19 @@ $('#timerSel').addEventListener('change', e => {
   showClock();
 });
 
-// ▶ Listen: a cell heard — its chord soft on the Rhodes, the line on the
-// bell, a note a beat at the tempo (v1's preview, audio.js; the key doesn't
+// ▶ Listen: a cell heard — its chord soft on the piano, the line over it,
+// a note a beat at the tempo (v1's preview, audio.js; the key doesn't
 // matter: C, the cell's root at concert C5).
 function hearCell(cell) {
   if (!cell) return;
   initAudio();
-  playPreview(0, cell.quality, cell.notes.map(n => 72 + noteSemis(cell.quality, n)), 60 / Math.max(60, tempo.get()));
+  playPreview(0, cell.quality, cell.notes.map(n => 72 + noteSemis(cell.quality, n)), 60 / Math.max(60, tempo.get())).catch(() => {});      // (no piano: silence)
 }
 // ▶ Listen on a scale or arpeggio (boss, 2026-12-21: "hear an example of
 // the broken thirds, the fourths, the arpeggios … across the range of a
 // standard horn"): v1's Listen (scales.js), taken — a count-in, then the
 // exercise's line (lines.js) corner to corner from the lowest root, on the
-// Rhodes at the pitch the horn sounds (⚙ Your sax), over the click, in
+// piano at the pitch the horn sounds (⚙ Your sax), over the click, in
 // the key on screen at the tempo on the strip; round again, count-in and
 // all, until Stop — or by itself after a minute, if he walks away. Next ›
 // moves it to the next key at once; a new tempo is heard from the next
@@ -1112,7 +1114,7 @@ function listenPass() {
   if (mine.line?.sig !== sig) {
     mine.line = { sig, buf: renderLine(line.notes.map(w => w + HORNS[horn()].sounding), beat / line.perBeat / 1000) };
   }
-  mine.line.buf.then(buf => { if (listen === mine) playLine(buf, audioTimeAt(t0 + beat * COUNT_IN)); });
+  mine.line.buf.then(buf => { if (listen === mine) playLine(buf, audioTimeAt(t0 + beat * COUNT_IN)); }, () => { if (listen === mine) stopListen(); });
   mine.timers.push(setTimeout(listenPass, t0 + beat * beats - performance.now()));
 }
 function stopListen() {
@@ -1141,7 +1143,7 @@ let timeUp = false;                               // the countdown ran out: "Tim
 // Silence before the next bar's chord: a quarter second (no overlap — boss,
 // 2026-12-20), but at most 8 % of the bar: a fixed gap reads as a hole at
 // fast tempos (v1's lesson, SOLVED.md "The gap at fast tempos"). The
-// Rhodes' release (τ 60 ms) has mostly died by then.
+// piano's damper (τ 70 ms) has mostly died by then.
 const chordGap = barSec => Math.min(0.25, Math.max(0.1, barSec * 0.08));
 const metro = createMetronome({
   // Each beat as heard: its light. In the last bar before the cue moves on,
@@ -1173,7 +1175,7 @@ const metro = createMetronome({
       setTimeout(drawCue, Math.max(0, at - performance.now()));
     }
     // Rung to a quarter second before the next bar's 1, so its release has
-    // died before the next chord (the Rhodes' fade, τ 60 ms) — no overlap.
+    // died before the next chord (the damper, τ 70 ms) — no overlap.
     strike(t, Math.max(0.3, barSec - chordGap(barSec)));
   },
 });
@@ -1206,6 +1208,7 @@ function startRun() {
   stopListen();                                   // his turn: the example stops
   lastSecs = 0;
   timeUp = false;
+  noPiano = null;
   run = { t0: Date.now(), acc: 0, seen: 0, logged: 0, round: newId(), paused: false, it, skip: true, barN: 0, keys: new Map(),
           began: performance.now(), heard: [], heardLogged: 0 };
   heardRead = null;
@@ -1227,11 +1230,14 @@ function startRun() {
       told: q => { if (!hears) soundAnswer(q); else if (!run.quiz.answer.ok) heardBoth(q); },
       wrong: () => { if (!hears) playBrum(); navigator.vibrate?.(150); },   // no "brum" over a note he's listening to
       changed: quiz => { if (run) { run.quiz = quiz; drawQuiz(); } } });
-    // By ear, the piano and the bass first, for the first chord too; without them
-    // (no signal, first visit) it goes on. The others sound only at the answer: no wait.
-    const mine = run, piano = loadPiano().catch(() => {});
-    if (hears) Promise.all([piano, loadTrio().catch(() => {})]).then(() => { if (run === mine) { begin(); if (run.paused) run.quiz.pause(); } });
-    else begin();
+    // By ear, the piano and the bass first, for the first chord too; without the
+    // bass it goes on, without the piano there's no question. The others sound
+    // only at the answer: no wait.
+    const mine = run, piano = loadPiano();
+    if (hears) {
+      Promise.all([piano, loadTrio().catch(() => {})])
+        .then(() => { if (run === mine) { begin(); if (run.paused) run.quiz.pause(); } }, () => { if (run === mine) { stopRun(); pianoFailed(); } });
+    } else { piano.catch(() => {}); begin(); }
   }
   if (isCalls(cueOf(it))) { initAudio(); playCalls(); drawCalls(); }
   if (isHands(cueOf(it))) { playHands(); drawHands(); }
@@ -1918,7 +1924,7 @@ $('#ceForm').addEventListener('submit', e => {
 function renderTools() {
   if (tab !== 'tools') return;
   $('#toolList').innerHTML = tools.map(t => `<li class="xrow${t.id === toolId ? ' open' : ''}" data-tool="${t.id}"><div class="what"><b>${t.title}</b>` +
-    `<span>${t.kind === 'metronome' ? 'The click, the beats of a bar' : 'A root or chord along a key path, on the Rhodes'}</span></div></li>`).join('');
+    `<span>${t.kind === 'metronome' ? 'The click, the beats of a bar' : 'A root or chord along a key path, on the piano'}</span></div></li>`).join('');
   placePanel();
   renderItem();
 }
@@ -2069,5 +2075,6 @@ $('#syncSave').addEventListener('click', () => {
   requestPersistence();
   runSync();
 })();
+loadPiano().catch(() => {});                      // in the background: there at the first Start
 // v2's own service worker (public/v2/sw.js): offline, scoped to v2.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

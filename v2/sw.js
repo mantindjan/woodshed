@@ -25,7 +25,7 @@ const ASSETS = [
   'sounds/bass/bass-28.ogg', 'sounds/bass/bass-29.ogg', 'sounds/bass/bass-36.ogg', 'sounds/bass/bass-41.ogg',
   'sounds/bass/bass-46.ogg', 'sounds/bass/bass-54.ogg', 'sounds/kit/ride.ogg', 'sounds/kit/hatfoot.ogg',
   'sounds/kit/kick.ogg', 'sounds/kit/snare.ogg', 'sounds/FLUIDR3-LICENSE.txt',
-  'sounds/piano/SOURCE.txt', 'sounds/piano/45.mp3', 'sounds/piano/48.mp3', 'sounds/piano/51.mp3', 'sounds/piano/54.mp3', 'sounds/piano/57.mp3', 'sounds/piano/60.mp3', 'sounds/piano/63.mp3', 'sounds/piano/66.mp3', 'sounds/piano/69.mp3', 'sounds/piano/72.mp3', 'sounds/piano/75.mp3', 'sounds/piano/78.mp3', 'sounds/piano/81.mp3',
+  'sounds/piano/SOURCE.txt', 'sounds/piano/36.mp3', 'sounds/piano/39.mp3', 'sounds/piano/42.mp3', 'sounds/piano/45.mp3', 'sounds/piano/48.mp3', 'sounds/piano/51.mp3', 'sounds/piano/54.mp3', 'sounds/piano/57.mp3', 'sounds/piano/60.mp3', 'sounds/piano/63.mp3', 'sounds/piano/66.mp3', 'sounds/piano/69.mp3', 'sounds/piano/72.mp3', 'sounds/piano/75.mp3', 'sounds/piano/78.mp3', 'sounds/piano/81.mp3', 'sounds/piano/84.mp3', 'sounds/piano/87.mp3', 'sounds/piano/90.mp3', 'sounds/piano/93.mp3',
   'sounds/voice/SOURCE.txt',
   'sounds/voice/maj7-0.mp3', 'sounds/voice/maj7-1.mp3', 'sounds/voice/maj7-2.mp3', 'sounds/voice/maj7-3.mp3', 'sounds/voice/maj7-4.mp3', 'sounds/voice/maj7-5.mp3',
   'sounds/voice/maj7-6.mp3', 'sounds/voice/maj7-7.mp3', 'sounds/voice/maj7-8.mp3', 'sounds/voice/maj7-9.mp3', 'sounds/voice/maj7-10.mp3', 'sounds/voice/maj7-11.mp3',

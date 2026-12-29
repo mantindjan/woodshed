@@ -1,45 +1,40 @@
 // Taken from v1 (public/js/audio.js, as of 2166337) on 2026-12-21: v2's own copy.
 // v1 is a museum — v2 copies from it and never imports or edits it
 // (CLAUDE.md "V2 is V2"). Change this copy freely; v1's stays as it is.
-// The app's sound: synthesised, but for the trio, the piano and the voices.
+// The app's sound: a recorded piano, a bass and a kit (samples), a voice
+// (calls.js, handsfree.js), and a few synthesised ones: click, chime, slide.
 //
-// Chords: an FM electric piano (DX7-style Rhodes tine), in a generated
-// room — chosen by the boss by ear on 2026-09-26 over the old sawtooth pad
-// ("the other sounds like absolute shit"). Per note: a sine carrier with
-// two sine modulators, ratio 1 for the warm bark (brightness decaying over
-// ~0.45 s) and ratio 14 for the bell ping on the attack (~70 ms); the
-// amplitude strikes fast and decays, low notes ringing longer. Chord tones
-// only — bass root below, then 1 3 5 7 close (SOLVED.md: extensions were
-// tried and rejected as muddy; the boss said it again). Notes are rolled a
-// few ms apart, as no hand strikes five keys at once.
+// Chords and lines: the piano (boss, 2026-12-29: "make the piano sounds the
+// default sound in all the app … get rid of the Rhodes"; v1's synthesised FM
+// Rhodes was here till then: git log, or v1's copy). Chord tones only, 1 3 5 7
+// close (SOLVED.md: extensions were tried and rejected as muddy; the boss
+// said it again), rolled a few ms apart, as no hand strikes four keys at once.
 //
 // Room: a ConvolverNode on an impulse made in code (stereo noise with a
-// decaying envelope, 1.5 s), after a gentle saturation that glues the
-// voices; dry 0.85 + wet 0.32.
+// decaying envelope, 1.5 s), for the bass and the kit; the piano's recording
+// has its own.
 //
 // Swing is set by tempo (swingAt).
 //
 // Trio (Cells, C3): samples from FluidR3 Mono GM (MIT, public/sounds/,
 // licence alongside) — its "Acoustic Bass" (6 zones, looped sustain) and
-// "Jazz" kit (ride, hi-hat foot, kick, snare) — plus Rhodes comping. The
+// "Jazz" kit (ride, hi-hat foot, kick, snare). The
 // levels are the prototype's the boss approved by ear (docs/trio/, clip 8,
 // bass −2 dB on his word). The bass bus has the phone-speaker trick: phone
 // speakers can't play a bass fundamental, so a parallel drive adds
 // harmonics the ear reads as the note and a +7 dB peak at 800 Hz lifts the
 // growl (A-weighted, the old orchestral pizz was 4 % of the mix — inaudible).
 //
-// The metronome click keeps its own bus (SOLVED.md) and the right-answer
-// ping stays a sine echo an octave up.
+// The metronome click keeps its own bus (SOLVED.md).
 
 import { VOICING } from './music.js';
 
 let ctx = null;
-let master = null;     // the ping
-let room = null;       // Rhodes in: → saturation → dry + reverb
+let master = null;     // the chime, the slide
 let verb = null;       // the room's convolver, for sends
 let clickBus = null;   // metronome clicks: own bus, bypassing everything else
 let out = null;        // everything but the click: a little headroom, then a limiter
-let bassBus = null, kitBus = null, compBus = null;   // the trio
+let bassBus = null, kitBus = null;   // the bass, the kit
 let noise = null;      // cached white-noise buffer (clicks)
 // Every live source, so stopAll() can silence them. A source leaves the set
 // when it ends — kept forever, a long session piled up thousands.
@@ -80,8 +75,8 @@ export function initAudio() {
 // or an offline one for a pre-rendered preview (playPreview).
 function buildGraph() {
   // The output: 0.85 of headroom, then a hard limiter. Without it the
-  // trio's buses (bass with its drive, kit, comping, room) summed straight
-  // into the speaker and a loud Rhodes hit on top clipped — it crackled on
+  // trio's buses (bass with its drive, kit, room) summed straight
+  // into the speaker and a loud chord on top clipped — it crackled on
   // the phone (boss, 2026-09-26).
   out = ctx.createGain();
   out.gain.value = 0.85;
@@ -102,14 +97,6 @@ function buildGraph() {
 }
 
 function buildRoom() {
-  room = ctx.createGain();
-  room.gain.value = 0.8;
-  const sat = ctx.createWaveShaper();
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(1.4 * x) / Math.tanh(1.4); }
-  sat.curve = curve;
-  sat.oversample = '4x';               // no aliasing grit (heard as crackle on the phone)
-  room.connect(sat);
   // 1.5 s, not 2.4: the convolution is the heaviest thing running on the
   // phone (a crackle suspect); still reads as a room.
   const sr = ctx.sampleRate, len = Math.round(sr * 1.5);
@@ -120,15 +107,13 @@ function buildRoom() {
   }
   verb = ctx.createConvolver();
   verb.buffer = ir;
-  const dry = ctx.createGain(); dry.gain.value = 0.85;
   const wet = ctx.createGain(); wet.gain.value = 0.32;
-  sat.connect(dry); dry.connect(out);
-  sat.connect(verb); verb.connect(wet); wet.connect(out);
+  verb.connect(wet); wet.connect(out);
   buildTrio();
 }
 
-// The trio's buses (as the prototype's mix): bass centre with the phone
-// trick and a little room, kit a touch left, comping a touch right.
+// The buses of the bass and the kit (as the prototype's mix): bass centre with
+// the phone trick and a little room, kit a touch left.
 function buildTrio() {
   const bus = (level, sendLevel, pan) => {
     const p = ctx.createStereoPanner(); p.pan.value = pan;
@@ -149,7 +134,6 @@ function buildTrio() {
   bassBus.connect(hp); hp.connect(peak); peak.connect(bassOut);
   hp.connect(drive); drive.connect(drv); drv.connect(bassOut);
   kitBus = bus(0.9, 0.15, -0.2);
-  compBus = bus(0.55, 0.35, 0.25);
 }
 
 // --- Trio samples: loaded once, on first use (Cells' Start) ---
@@ -200,70 +184,23 @@ export function kitHit(name, t, vel) {
   src.start(t); track(src, g);
 }
 
-// A comping voicing (MIDI notes, concert) at `t` for `dur` s, rolled a few ms.
-export function compChord(midis, t, dur, vel) {
-  if (!ctx) return;
-  for (const m of midis) rhodesNote(m, t + rnd(0, 0.012), dur, vel, 0, compBus);
-}
-
 const rnd = (a, b) => a + Math.random() * (b - a);
 const freq = midi => 440 * Math.pow(2, (midi - 69) / 12);
 
-// One Rhodes note at audio time `t`, released at t + dur, into `dest`
-// (the room, or the comping bus).
-function rhodesNote(midi, t, dur, vel, pan, dest = room) {
-  const f = freq(midi);
-  const car = ctx.createOscillator(); car.frequency.value = f;
-  const m1 = ctx.createOscillator(); m1.frequency.value = f;
-  const m2 = ctx.createOscillator(); m2.frequency.value = f * 14;
-  const i1 = ctx.createGain(), i2 = ctx.createGain();
-  const bright = Math.max(0.4, 1.4 - (midi - 48) / 40);            // lower notes bark more
-  i1.gain.setValueAtTime(f * 2.4 * vel * bright, t); i1.gain.exponentialRampToValueAtTime(f * 0.35, t + 0.45);
-  i2.gain.setValueAtTime(f * 1.1 * vel * bright, t); i2.gain.exponentialRampToValueAtTime(f * 0.001, t + 0.07);
-  m1.connect(i1); i1.connect(car.frequency); m2.connect(i2); i2.connect(car.frequency);
-  const amp = ctx.createGain();
-  const decay = 1.2 + 2.2 * Math.max(0, (84 - midi) / 36);          // low notes ring longer
-  amp.gain.setValueAtTime(0, t);
-  amp.gain.linearRampToValueAtTime(0.16 * vel, t + 0.004);
-  amp.gain.setTargetAtTime(0.04 * vel, t + 0.004, decay);
-  amp.gain.setTargetAtTime(0, t + dur, 0.06);         // down to ~0.005 % by the stop
-  const p = ctx.createStereoPanner(); p.pan.value = pan;
-  car.connect(amp); amp.connect(p); p.connect(dest);
-  // The bell modulator is gone after ~70 ms: stop it (CPU). The carrier
-  // must only stop once the release has faded out — stopping it 0.35 s
-  // after release cut a still-audible tail on short loud hits: a click
-  // (found by rendering offline and scanning for jumps, 2026-09-26).
-  for (const o of [car, m1, m2]) { o.start(t); track(o, amp); }
-  car.stop(t + dur + 0.6); m1.stop(t + dur + 0.6); m2.stop(t + 0.12);
-}
-
-// A chord: bass root an octave down, then 1 3 5 7 close (VOICING's first
-// five). rootConcertPc is a CONCERT pitch class; the root sits in octave 3
-// (MIDI 48–59). `vel` scales every voice (a softer pad under a line).
-function rhodesChord(rootConcertPc, quality, t, dur, vel = 1) {
-  VOICING[quality].slice(0, 5).forEach((semi, i) => {
-    rhodesNote(48 + rootConcertPc + semi, t + rnd(0, 0.012), dur, vel * rnd(0.85, 1), i === 0 ? 0 : (i % 2 ? -0.35 : 0.35));
-  });
-}
-
-// A cell heard from its card (cells-ui): the chord soft underneath (vel
-// 0.55), the line on the clear bell, one note every `beat` seconds (MIDI
-// numbers, concert). PRE-RENDERED: built in an OfflineAudioContext with
-// the same graph, then played as one buffer. Built live it crackled at
-// random points on the phone (2026-10-01) while the same sound rendered
-// to WAV played clean there — the audio thread missing its deadline (FM
-// voices, the 4× oversampled saturation, the convolver, all at once), not
-// the sound. A buffer costs the live thread next to nothing; the render
-// takes a few tens of ms before it starts. (On the bell, not the Rhodes: a
-// Rhodes line in the chord's register was blurred — boss, 2026-09-28.)
+// A cell heard from its card (cells-ui): the chord soft underneath, the line
+// over it, one note every `beat` seconds (MIDI numbers, concert).
+// PRE-RENDERED: built in an OfflineAudioContext with the same graph, then
+// played as one buffer, so nothing can make the phone's audio thread late
+// (v1's live FM voices crackled there, 2026-10-01).
 let previewId = 0;
 export async function playPreview(rootConcertPc, quality, midis, beat) {
   if (!ctx) return;
   const id = ++previewId;
   const seconds = midis.length * beat + 0.4;
+  await loadPiano();
   const buf = await prerender(seconds, () => {
-    rhodesChord(rootConcertPc, quality, 0.02, seconds, 0.55);
-    midis.forEach((m, i) => bell(m, 0.05 + i * beat, beat * 0.92));
+    pianoChord(rootConcertPc, quality, 0.02, seconds, UNDER_LINE);
+    midis.forEach((m, i) => onPiano(m, 0.05 + i * beat, beat * 0.92, { level: OVER_CHORD }));
   });
   if (id !== previewId) return;       // tapped again meanwhile: the newer one plays
   stopAll();
@@ -271,10 +208,10 @@ export async function playPreview(rootConcertPc, quality, midis, beat) {
 }
 
 // Render `seconds` (plus 1.6 s of tail) of whatever `build` schedules from
-// time 0 — the voice functions build into the module's ctx/room/master, so
+// time 0 — the voice functions build into the module's ctx/out/master, so
 // they're pointed at an OfflineAudioContext with the same graph meanwhile.
 async function prerender(seconds, build, channels = 2, rate = ctx.sampleRate) {
-  const live = { ctx, out, master, room, verb, bassBus, kitBus, compBus, voices };
+  const live = { ctx, out, master, verb, bassBus, kitBus, voices };
   const off = new OfflineAudioContext(channels, Math.ceil((seconds + 1.6) * rate), rate);
   try {
     ctx = off;
@@ -282,7 +219,7 @@ async function prerender(seconds, build, channels = 2, rate = ctx.sampleRate) {
     buildGraph();
     build();
   } finally {
-    ({ ctx, out, master, room, verb, bassBus, kitBus, compBus, voices } = live);
+    ({ ctx, out, master, verb, bassBus, kitBus, voices } = live);
   }
   return off.startRendering();
 }
@@ -333,13 +270,13 @@ export function renderLoop(seconds, hits) {
   }
   return out;
 }
-// One chord of a loop, for renderLoop: the Rhodes for `dur` seconds, and from
-// `at` on a note over it on the bell, in the octave of the quiz's ping. Both
-// CONCERT pitch classes.
+// One chord of a loop, for renderLoop: held `dur` seconds, and from `at` on a
+// note over it, an octave above. Both CONCERT pitch classes; `chord` and
+// `note`: how hard. The piano must be in (loadPiano).
 export function renderChordNote(rootPc, quality, notePc, dur, at, { chord, note }) {
   return prerender(dur, () => {
-    rhodesChord(rootPc, quality, 0, dur, chord);
-    bell(72 + notePc, at, dur - at, note);
+    pianoChord(rootPc, quality, 0, dur, { root: chord, over: chord * 0.7, ring: RING });
+    onPiano(72 + notePc, at, dur - at, { level: note, ring: RING });
   }, 1, LOOP_RATE);
 }
 // Loop it from `from` seconds in, heard at audio time `when` (or now, if
@@ -356,38 +293,30 @@ export function playLoop(buf, when, from) {
   return t;
 }
 
-// Listen (scales.js): a run's line on the Rhodes, one note every `step`
-// seconds (MIDI numbers, concert), each held 0.9 of its slot. Rendered
-// once — Promise<AudioBuffer> for playLine — and replayed on every loop
-// pass. Pre-rendered for the same reason as the card preview (live FM
-// lines crackled on the phone).
-export function renderLine(midis, step) {
-  if (!ctx) return Promise.resolve(null);
-  return prerender(midis.length * step + 0.4,
-                   () => midis.forEach((m, i) => rhodesNote(m, i * step, step * 0.9, 0.85, 0)));
-}
-// Rhythm's Hear it: one pitch at the given times (seconds from 0), each
-// held `dur` s. Rendered like a line, for the same reason.
-export function renderHits(midi, times, dur) {
-  if (!ctx) return Promise.resolve(null);
-  return prerender((times.at(-1) ?? 0) + dur + 0.4,
-                   () => times.forEach(t => rhodesNote(midi, t, dur, 0.85, 0)));
+// Listen (main.js): a run's line, one note every `step` seconds (MIDI
+// numbers, concert), each held 0.9 of its slot. Rendered once —
+// Promise<AudioBuffer> for playLine — and replayed on every loop pass.
+export async function renderLine(midis, step) {
+  await loadPiano();
+  return prerender(midis.length * step + 0.4, () => midis.forEach((m, i) => onPiano(m, i * step, step * 0.9, { level: LINE_LEVEL })));
 }
 // Play a rendered line with its first note at audio time `when`.
 export function playLine(buf, when) {
   if (ctx && buf) playBuffer(buf, when);
 }
 
-// --- The piano: Absolute pitch (pitch.js) and Degrees.
-// A recorded grand piano (sounds/piano/SOURCE.txt; boss, 2026-12-27: a sampled
-// sax was a "noisy quack"), a clip every 3 half steps, each played a half step
-// up or down at most (Degrees' B5 two). [MIDI note, cents it runs sharp — measured, taken off].
-const PIANO = [[45, -2], [48, -4.5], [51, -3], [54, -4.5], [57, 0], [60, -1], [63, 0.5], [66, -2], [69, 2], [72, 4.5], [75, 4.5], [78, 5], [81, 9]];
+// --- The piano: every chord and note of the app.
+// A recorded grand (sounds/piano/SOURCE.txt; boss, 2026-12-27: a sampled sax
+// was a "noisy quack"), a clip every 3 half steps, each played a half step up
+// or down at most (two past the top one). Down to a baritone's low B♭ (▶
+// Listen), up to a cell's top note. [MIDI note, cents it runs sharp — measured, taken off].
+const PIANO = [[36, -9], [39, -8], [42, -6], [45, -2], [48, -4.5], [51, -3], [54, -4.5], [57, 0], [60, -1], [63, 0.5], [66, -2], [69, 2], [72, 4.5], [75, 4.5], [78, 5], [81, 9], [84, 12], [87, 13], [90, 17.5], [93, 19.5]];
 const pianoUrl = root => `sounds/piano/${root}.mp3`;
 let piano = null;                        // its clips by MIDI note, once they're all in
-export const loadPiano = async () => { piano = new Map(await Promise.all(PIANO.map(async ([root]) => [root, await loadClip(pianoUrl(root))]))); };
-// One note now, CONCERT MIDI, for `dur` s. Straight to the output: the
-// Rhodes' room would colour it.
+// Asked for when the app opens (main.js), so it's there at the first Start;
+// again by whatever plays it, if that failed. Till then a chord is silent.
+export const loadPiano = async () => { piano ??= new Map(await Promise.all(PIANO.map(async ([root]) => [root, await loadClip(pianoUrl(root))]))); };
+// One note now, CONCERT MIDI, for `dur` s. Straight to the output: no room of ours to colour it.
 const PIANO_LEVEL = 1.5;
 const pianoClip = midi => PIANO.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
 export async function playPiano(midi, dur) {
@@ -412,7 +341,8 @@ function pianoNote(buf, midi, t, dur, { level = 1, ring = 1, pan = 0 } = {}) {
   const p = ctx.createStereoPanner(); p.pan.value = pan;
   src.connect(g); g.connect(p); p.connect(out);
   g.gain.setValueAtTime(PIANO_LEVEL * level, t);
-  if (ring > 1 && dur > RING_S) g.gain.exponentialRampToValueAtTime(PIANO_LEVEL * level * ring, t + RING_S);
+  const up = Math.min(dur, RING_S);
+  if (ring > 1) g.gain.exponentialRampToValueAtTime(PIANO_LEVEL * level * ring ** (up / RING_S), t + up);
   g.gain.setTargetAtTime(0, t + dur, 0.07);        // the damper
   src.start(t);
   src.stop(t + dur + 0.5);
@@ -457,42 +387,28 @@ function wipe(t, dur) {
   }
 }
 
-// One held bell note: the ping's sine and quiet octave, 5 ms in, settling
-// while held, then out in ~60 ms (τ 20 ms) — no click at the next note.
-function bell(midi, t, dur, vel = 1) {
-  const f = freq(midi);
-  for (const [mult, level] of [[1, 0.15], [2, 0.035]]) {
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = f * mult;
-    o.connect(g);
-    g.connect(master);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level * vel, t + 0.005);
-    g.gain.setTargetAtTime(level * vel * 0.45, t + 0.005, 0.3);
-    g.gain.setTargetAtTime(0, t + dur, 0.02);
-    o.start(t);
-    o.stop(t + dur + 0.15);
-    track(o, g);
-  }
+// A note of it at audio time `t`, held `dur` s; a chord, 1 3 5 7 close with the
+// root in octave 3 (MIDI 48–59), the root struck `root` hard and the others
+// `over`. rootConcertPc is a CONCERT pitch class, as below.
+const onPiano = (midi, t, dur, how) => { if (piano) pianoNote(piano.get(pianoClip(midi)[0]), midi, t, dur, how); };
+function pianoChord(rootConcertPc, quality, t, dur, { root, over, ring = 1 }) {
+  VOICING[quality].slice(1, 5).forEach((semi, i) => onPiano(48 + rootConcertPc + semi, t + (i ? rnd(0, 0.012) : 0), dur,
+    { level: i ? over * rnd(0.85, 1) : root, ring, pan: [0, -0.35, 0.35, -0.35][i] }));
+}
+// How hard: a line, one over a chord, that chord, a chord on its own; and how much a
+// held one's tail is lifted.
+const LINE_LEVEL = 0.8, OVER_CHORD = 1.1, UNDER_LINE = { root: 0.25, over: 0.2, ring: 2 }, ALONE = { root: 0.45, over: 0.42 }, RING = 4;
+
+// The drone's strike (drone.js): MIDI notes, concert, the first `root` hard.
+export function strikeKeys(midis, t, dur, { root, over }) {
+  if (ctx) midis.forEach((m, i) => onPiano(m, t + (i ? rnd(0, 0.012) : 0), dur, { level: i ? over * rnd(0.85, 1) : root, ring: RING }));
 }
 
-// --- Degrees: its chords and notes on the piano (boss, 2026-12-29: he was
-// "struggling with sounds of Rhodes for degrees"). Until its clips are in
-// (loadPiano; a first visit with no signal) the Rhodes and the bell stand in.
-const onPiano = (midi, t, dur, how) => pianoNote(piano.get(pianoClip(midi)[0]), midi, t, dur, how);
-
-// An answer's chord now, cutting the last one: 1 3 5 7 close from octave 3,
-// the root an octave down left out (the piano's clips stop at A2).
-// rootConcertPc is a CONCERT pitch class, as below.
-const CHORD_LEVEL = 0.45;
+// An answer's chord now, cutting the last one.
 export function playChord(rootConcertPc, quality, dur) {
   if (!ctx) return;
   stopAll();
-  const t = ctx.currentTime + 0.02;
-  if (!piano) return rhodesChord(rootConcertPc, quality, t, dur);
-  VOICING[quality].slice(1, 5).forEach((semi, i) => onPiano(48 + rootConcertPc + semi, t + rnd(0, 0.012), dur, { level: CHORD_LEVEL * rnd(0.85, 1), pan: [0, -0.35, 0.35, -0.35][i] }));
+  pianoChord(rootConcertPc, quality, ctx.currentTime + 0.02, dur, ALONE);
 }
 
 // Hear the degree: the chord on a clear bass (boss, 2026-12-28: "any degree
@@ -500,25 +416,19 @@ export function playChord(rootConcertPc, quality, dur) {
 // the drone's, and the root again on the piano, hard, in the chord's own
 // octave (C3 to B3: lower, a phone's speaker loses it); its 3 5 7 softer over
 // them. The bass needs loadTrio; without it the piano's root still says where it is.
-const BASS_VEL = 1.6, ROOT = { level: 0.95, ring: 4 }, OVER_LEVEL = 0.36;
+const BASS_VEL = 1.6, ON_BASS = { root: 0.95, over: 0.36, ring: RING };
 export function playChordOnBass(rootConcertPc, quality, dur) {
   if (!ctx) return;
   stopAll();
-  const t = ctx.currentTime + 0.02, root = 48 + rootConcertPc;
+  const t = ctx.currentTime + 0.02;
   bassNote(31 + (rootConcertPc + 5) % 12, t, dur, BASS_VEL);      // 31: G1
-  if (piano) onPiano(root, t, dur, ROOT); else rhodesNote(root, t, dur, 1.9, 0);
-  VOICING[quality].slice(2, 5).forEach((semi, i) => {
-    const at = t + rnd(0, 0.012), hard = rnd(0.85, 1), pan = i % 2 ? 0.35 : -0.35;
-    if (piano) onPiano(root + semi, at, dur, { level: OVER_LEVEL * hard, ring: ROOT.ring, pan }); else rhodesNote(root + semi, at, dur, 0.5 * hard, pan);
-  });
+  pianoChord(rootConcertPc, quality, t, dur, ON_BASS);
 }
 // The note, over the chord already sounding, `after` s from now. CONCERT
 // pitch class; an octave above the chord (C5 to B5).
 const NOTE_LEVEL = 1.6;
 export function playNoteOver(concertPitchClass, dur, after = 0) {
-  if (!ctx) return;
-  const midi = 72 + concertPitchClass, t = ctx.currentTime + 0.02 + after;
-  if (piano) onPiano(midi, t, dur, { level: NOTE_LEVEL, ring: ROOT.ring }); else bell(midi, t, dur, 1.6);
+  if (ctx) onPiano(72 + concertPitchClass, ctx.currentTime + 0.02 + after, dur, { level: NOTE_LEVEL, ring: RING });
 }
 
 // --- Swing ---
@@ -532,10 +442,8 @@ export function swingAt(bpm) {
   return 0.64 - (bpm - 160) * (0.64 - 0.54) / 120;
 }
 
-// A soft, bell-like ping of one note on a right answer: a sine plus a quiet
-// octave partial, 5 ms attack, exponential fade. Sits an octave above the
-// chord's close voicing (MIDI 72–83) so it reads as an echo, not a new chord.
-// pitchConcertPc is a CONCERT pitch class, so it matches the horn.
+// The chime when a timer runs out: a sine plus a quiet octave partial, 5 ms
+// attack, exponential fade. pitchConcertPc is a CONCERT pitch class.
 export function playPing(pitchConcertPc) {
   if (!ctx) return;
   const t = ctx.currentTime + 0.01;
