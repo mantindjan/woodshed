@@ -5,10 +5,14 @@
 // knows which note he's on and what comes next. The round is the quiz's
 // (quiz.js startQuiz); this file is the plan, and what each round asks.
 //
-// A note is practised `one` (alone: "G or not G?", the others far away first,
+// LEARNING AND TESTING ARE SPLIT (boss, 2026-12-29), as in the studies: he
+// learns with the answer told each time and nothing between two notes, so he
+// can compare them; then he's tested, nothing told, the ear cleared.
+//
+// Learning is `one` (alone: "G or not G?", the others far away first,
 // then closing in), then `name` (mixed with the notes he has; not for the
-// first), then `test`ed: every note he has, right and wrong told only at the
-// end, a short clock. The app advises the next of these; he can pick any.
+// first; only those). `test` is every note he has and some from just outside
+// them, right and wrong told only at the end, a slide to clear the ear before each, a short clock. The app advises the next of these; he can pick any.
 //
 // NOTHING MAKES HIM WAIT (boss, 2026-12-28: a cold check another day before
 // the next note was "too cumbersome … I have to wait like an idiot"): he has a
@@ -17,8 +21,9 @@
 //
 // Built on Wong et al. 2025 (Psychonomic Bulletin & Review), the best result
 // found in adults: one note, then the next one below, above, below …; the
-// close neighbours asked too; any octave; the ear wiped between questions;
-// each set passed again with nothing told. The wide start of `one` is not
+// close neighbours asked too (here in the test only); any octave; each set learnt with the answers
+// told, then passed again with nothing told after a slide that clears the ear
+// (once, 15 to 20 s; a short one before each question is ours). The wide start of `one` is not
 // theirs: it's how teachers start (Burge, AP Super), untested either way.
 //
 // Pitches: `target` is a WRITTEN pitch class, `sounded` a CONCERT MIDI note.
@@ -110,8 +115,9 @@ const LOW = 44, HIGH = 81;
 const placesOf = concertPc => [...Array(HIGH - LOW + 1).keys()].map(i => LOW + i).filter(m => m % 12 === concertPc);
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-// Where a WRITTEN note sounds this time: more than an octave from the last
-// one (too far to feel the step between them), else as far as it goes.
+// Where a WRITTEN note sounds this time: in a test (`last` given) more than an
+// octave from the last one (too far to feel the step between them), else as
+// far as it goes.
 export function soundOf(written, offset, last = null) {
   const places = placesOf(pc(written + offset));
   if (last === null) return pick(places);
@@ -122,18 +128,20 @@ export function soundOf(written, offset, last = null) {
 export const octavesOf = (written, offset) => placesOf(pc(written + offset));
 
 const apart = (a, b) => Math.min(pc(a - b), pc(b - a));   // half steps, 0 to 6
-const NEAR = 2;                         // the other notes asked in name, blind and cold: this close to the set's
+const NEAR = 2;                         // the notes from outside the set, in a test: this close to one of its own
 // `one`: how far the other notes are, stage by stage; half of each stage is
 // the note itself.
 const STAGES = [[5, 6], [3, 4], [2], [1]], STAGE = 6;
 
-// The questions of a round. A guess is right 1 time in (the set + 1), and
-// what comes next can't be told from what came: unlike Degrees' the same note
+// The questions of a round. What comes next can't be told from what came: unlike Degrees' the same note
 // may come twice running. `past`: his logged answers, oldest first (they
 // weigh in `name` only: a check asks every note as often). `sax()` {id,
 // offset}: his sax, read at each question.
-export function pitchDeck({ step, set }, past, { sax }) {
-  const others = ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
+// `outside`: notes that aren't the set's come too, to be told from them. In a
+// test (and hands-free, her "nope"); not in `name`: he learns his notes against
+// each other (boss, 2026-12-29).
+export function pitchDeck({ step, set, outside = isBlind(step) }, past, { sax }) {
+  const others = !outside ? [] : ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
   const classes = [...set, ...(others.length ? [OTHER] : [])];
   const count = questionsIn({ step, set });
   let cards;                                        // [{id, target}]: next(), the card dealt; judged(), told how it went
@@ -152,7 +160,7 @@ export function pitchDeck({ step, set }, past, { sax }) {
   return {
     next(prev) {
       const card = cards.next(prev?.card), target = card.target ?? (card.id === OTHER ? pick(others) : card.id);
-      const { id, offset } = sax(), sounded = soundOf(target, offset, prev ? prev.sounded : null);
+      const { id, offset } = sax(), sounded = soundOf(target, offset, prev && isBlind(step) ? prev.sounded : null);
       return { card, target, sounded, asked: { sounded, sax: id, voice: 'piano' },
                // One of the set's: that very note. Another: anything that isn't the set's.
                right: played => (card.id === OTHER ? !set.includes(played) : played === target) };
@@ -179,13 +187,13 @@ const testLine = (plan, now) => (plan.due ? 'Daily test: now, before you hear a 
 export function planWords(plan, now = Date.now()) {
   const { note, step, set } = plan, n = NOTES[note];
   const when = testLine(plan, now);
-  if (step === 'one') return { head: `${n} or not ${n}?`, text: 'The other notes start far away, then close in.', when };
-  if (step === 'name') return { head: `Mixed: ${list(set)}`, text: 'Name each one.', when };
-  return { head: `Test: ${list(set)}`, text: `${questionsIn(plan)} notes, 2 minutes. Right or wrong only at the end.`, when };
+  if (step === 'one') return { head: `Learn: ${n} or not ${n}?`, text: 'The others start far, then close in.', when };
+  if (step === 'name') return { head: `Learn: ${list(set)}`, text: 'Name each one.', when };
+  return { head: `Test: ${list(set)}`, text: `${questionsIn(plan)} notes, 2 minutes${set.length < 12 ? ', some not yours' : ''}. Your ear is cleared before each. Right or wrong only at the end.`, when };
 }
 // After one: what it says about him.
 export function roundWords({ step, set, cold }, answers) {
-  if (step !== 'test') return solid(answers) ? 'Solid. Test it, or take the next note.' : answers.length < ENOUGH ? `${ENOUGH} answers or more to count.` : '9 in 10 is solid.';
+  if (step !== 'test') return solid(answers) ? 'Solid. Now test it: that\'s what counts.' : answers.length < ENOUGH ? `${ENOUGH} answers or more to count.` : '9 in 10 is solid.';
   if (answers.length < ENOUGH) return `Too short to say: ${ENOUGH} notes or more.`;
   const r = perNote(answers, set), slipped = set.filter(k => r[k].slipped), held = set.filter(k => r[k].held);
   return `${set.length > 1 ? `${set.map(k => `${NOTES[k]} ${r[k].right}/${r[k].n}`).join(' · ')}<br>` : ''}` +

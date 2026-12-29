@@ -325,12 +325,11 @@ export async function playPiano(midi, dur) {
   stopAll();
   pianoNote(buf, midi, ctx.currentTime + 0.02, dur);
 }
-// The same, and the slide below, as buffers (handsfree.js).
+// The same as a buffer (handsfree.js).
 export async function renderPiano(midi, dur) {
   const buf = await loadClip(pianoUrl(pianoClip(midi)[0]));
   return prerender(dur, () => pianoNote(buf, midi, 0, dur), 1, LOOP_RATE);
 }
-export const renderWipe = dur => prerender(dur, () => wipe(0, dur), 1, LOOP_RATE);
 // `level`: how hard, 1 as recorded; `ring`: its tail lifted, so many times
 // louder by RING_S (a piano dies away some 20 dB in 2 s).
 const RING_S = 2;

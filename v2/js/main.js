@@ -239,6 +239,7 @@ function renderItem() {
   $('#item').classList.toggle('hands', isHands(ex));
   $('#timerSel').hidden = isPitch(ex);              // its rounds have their own length
   $('#hearAgain').hidden = !hearsDegree(ex);
+  $('#hearNotes').hidden = true;                  // (drawPitch shows it)
   $('#pitchDo').hidden = !isPitch(ex);
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
   $('#otherNote').hidden = !isPitch(ex);
@@ -266,6 +267,7 @@ function renderItem() {
   $('#barsSel').value = it.bars || 1;
   $('#droneSel').value = it.drone || 'none';
   $('#listenBtn').hidden = !['cells', 'scales', 'arpeggios'].includes(ex?.set);
+  if (!isPitch(cueOf(it))) stopHearing();
   if (listen && listen.it !== it) stopListen();     // another exercise on screen: its example stops
   showListen();
   const inProgram = it.lib && inProgramAs(it);
@@ -659,7 +661,7 @@ function drawTimeLeft(quiz) {
 // How long a note sounds: held while he's learning it (boss, 2026-12-28:
 // "make sure when learning notes that it's played long enough"), short in a check.
 const LEARN_S = 3.5, CHECK_S = 1, INTRO_S = 2.6;
-const WIPE_S = 2;                                 // the slide before each, a blind round's first too (the study's 15 s there: "are you mental???")
+const WIPE_S = 2;                                 // a test's slide before each note (the study's: 15 s, once: "are you mental???")
 let pitchPick = null, pitchDo = null, pitchLast = null;      // the note tapped to work on; the step chosen over the advice; the note last heard
 const pitchEvents = () => events.filter(e => e.item === 'pitch' || e.item === HANDS_ID);
 const planNow = () => pitchPlan(pitchEvents(), { picked: pitchPick, doing: pitchDo });
@@ -671,6 +673,7 @@ const pianoFailed = () => { noPiano = current()?.id; if (noPiano) drawCue(); };
 // today's test is there to take first thing, which hearing any note would spoil.
 function pickNote(note) {
   if (note === null) return;
+  stopHearing();
   const was = planNow();
   if (note !== was.note) { pitchPick = note; pitchDo = quizDone = null; }
   if (!was.due) {
@@ -679,6 +682,31 @@ function pickNote(note) {
     playPiano(pitchLast, LEARN_S).catch(pianoFailed);
   }
   drawCue();
+}
+// "▶ Hear": his notes played, before he learns: the one he's on low, middle
+// and high, or each of the set in turn, named as it sounds. Not while today's
+// test is there to take first thing.
+let hearing = null;                               // {notes: [[written, concert MIDI]], at, timer}
+$('#hearNotes').addEventListener('click', () => {
+  if (hearing) return stopHearing();
+  const { step, note, set } = planNow(), { offset } = HORNS[horn()];
+  initAudio();
+  hearing = { notes: step === 'one' ? octavesOf(note, offset).map(m => [note, m]) : set.map(k => [k, octavesOf(k, offset)[1]]), at: -1, timer: null };
+  hearNext();
+});
+function hearNext() {
+  const [, midi] = hearing.notes[++hearing.at] ?? [];
+  if (midi === undefined) return stopHearing();
+  hearing.timer = setTimeout(hearNext, INTRO_S * 1000);
+  playPiano(midi, INTRO_S - 0.2).catch(() => { stopHearing(); pianoFailed(); });
+  drawCue();
+}
+function stopHearing() {
+  if (!hearing) return;
+  clearTimeout(hearing.timer);
+  hearing = null;
+  stopAll();
+  if (isPitch(cueOf(current()))) drawCue();
 }
 $('#otherNote').addEventListener('pointerdown', () => run?.quiz?.tap(OTHER));
 async function playPitch() {
@@ -705,7 +733,8 @@ function askPitch() {
   startQuiz(pitchDeck({ step, set }, past, { sax: () => ({ id: horn(), offset: HORNS[horn()].offset }) }), {
     secs: () => (blind ? BLIND_SECS : answerSecs), blind, count: questionsIn({ step, set }),
     ended: () => stopRun(),
-    lead: { ms: WIPE_S * 1000 + 250, before: () => playWipe(WIPE_S), sound },
+    // The slide in a test only: learning, he hears one note against the last.
+    lead: blind ? { ms: WIPE_S * 1000 + 250, before: () => playWipe(WIPE_S), sound } : { ms: 0, sound },
     rightMs: 2000, toldMs: 3700,                  // the note rings on under its name; missed, it's heard again, whole
     // No "brum" on a miss: always the same pitch, it would be a note to measure from.
     wrong: () => navigator.vibrate?.(150),
@@ -717,6 +746,7 @@ function askPitch() {
 async function judgePitch(it, pass) {
   const { note } = planNow();
   if (note === null) return;
+  stopHearing();
   judging = true;
   try {
     await logResult(it, { pass, bpm: null, secs: 0, note: '', pitch: { note, step: 'got' } });
@@ -728,6 +758,7 @@ async function judgePitch(it, pass) {
 $('#pitchDo').addEventListener('click', e => {
   const b = e.target.closest('[data-do]');
   if (!b || run) return;
+  stopHearing();
   pitchDo = b.dataset.do;
   quizDone = null;
   drawCue();
@@ -757,14 +788,15 @@ function drawPitch() {
   $('#ansSel').hidden = isBlind(step);
   // Only while it runs: stopped, the words need their height.
   $('#qShow').hidden = !quiz || blind;
-  $('#otherNote').hidden = !quiz || two || set.length === 12;
+  $('#otherNote').hidden = !quiz || two || !blind || set.length === 12;      // (learning, only his notes come)
   $('#qShow').disabled = !quiz || quiz.paused || quiz.waiting;
   $('#qShow').textContent = a ? 'Next ›' : 'Show';
   $('#otherNote').disabled = shut && !quiz?.answer;
   $('#otherNote').classList.toggle('wrong', wrong === OTHER);
+  $('#hearNotes').hidden = true;
   $('#cueCount').hidden = !quiz;
   $('#cueCount').textContent = quiz ? `${Math.min(questionsIn(plan), quiz.answers.length + (quiz.answer ? 0 : 1))}/${questionsIn(plan)}` : '';
-  $('#sax').classList.toggle('told', !!a);
+  $('#sax').classList.toggle('told', !!a || !!hearing);
   nameNotes($('#sax'), new Map());
   $$('#sax [data-pc]').forEach(g => {
     const k = Number(g.dataset.pc), told = k === a?.targetWritten;
@@ -786,12 +818,19 @@ function drawPitch() {
     $('#cue').innerHTML = done
       ? `<div class="cue-done">${done.answers.filter(x => x.ok).length}/${done.answers.length}<small>${roundWords(done.pitch, done.answers)}<br><i class="when">${w.when}</i></small></div>`
       : words(w.head, `<span class="long">${w.text}<br></span><i class="when">${w.when}</i><i class="long"><br>Named as on: ${HORNS[horn()].name}</i>`);
+    $('#hearNotes').hidden = isBlind(step) || plan.due || (!!done && !hearing);
+    $('#hearNotes').textContent = hearing ? '■ Stop' : '▶ Hear';
+    if (hearing) {
+      const k = hearing.notes[hearing.at][0];
+      $('#cue').innerHTML = `<div class="cue-big">${noteHTML(k)}</div>`;
+      $(`#sax [data-pc="${k}"]`).classList.add('answer');
+    }
     // Just played: its words take the room of what he'd set.
     $('#ansSel').hidden = isBlind(step) || !!done;
     $('#itStar').hidden = !current().lib || !!done;
     return;
   }
-  $('#cue').innerHTML = quiz.waiting ? `<div class="q-idle">Clearing your ear…${blind && !quiz.answers.length ? `<br>Then ${questionsIn(plan)} notes, nothing told till the end.` : ''}</div>` : `<div class="cue-big">${a ? noteHTML(a.targetWritten) : '?'}</div>`;
+  $('#cue').innerHTML = quiz.waiting ? `<div class="q-idle">Clearing your ear…${!quiz.answers.length ? `<br>Then ${questionsIn(plan)} notes, nothing told till the end.` : ''}</div>` : `<div class="cue-big">${a ? noteHTML(a.targetWritten) : '?'}</div>`;
   $('#qTold').innerHTML = a ? pitchTold(a) : '';
   drawTimeLeft(quiz);
 }
@@ -1118,6 +1157,7 @@ function listenPass() {
   mine.timers.push(setTimeout(listenPass, t0 + beat * beats - performance.now()));
 }
 function stopListen() {
+  stopHearing();
   if (!listen) return;
   listen.timers.forEach(clearTimeout);
   clearTimeout(listen.max);

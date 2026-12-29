@@ -296,7 +296,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
     begin();
   }
   function begin() {
-    if (!lead) return open();
+    if (!lead?.ms) return open();
     round.waiting = true;
     wait(lead.ms, open);
     lead.before(round.q);
