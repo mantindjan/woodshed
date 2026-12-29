@@ -323,16 +323,18 @@ function openTool(id) {
 }
 
 // --- The cue: the exercise's steps (library.js cueSteps), one on screen.
-// Scales and arpeggios move on with "Next ›" (or a tap on the cue) and say
-// when the keys are done; Degrees, Approach, Cells and a drone sequence
-// move on with the bars of the click, round and round; a drone holds.
+// Approach, Cells and a drone sequence move on with the bars of the click,
+// round and round; so do scales and arpeggios while they run (boss,
+// 2026-12-29: "if I put all 12, surely it should play everything"), a key
+// lasting its line and a bar to breathe (barsHere). "Next ›" moves those on
+// by hand too, and says when the keys are done. A drone holds.
 //
 // `keys`: the ones it goes round — with "Skip passed" on, those not
 // passed at the tempo on the strip (all he picked once none is left). They
 // change under it with a verdict or the tempo: the key on screen stays, the
 // rest follow. `hold`: the one key he's practising (One key), whatever the
 // bars do; null going round.
-let cue = null;                                   // {for, ex, path, keys, steps, i, done, hold, moved}
+let cue = null;                                   // {for, ex, path, keys, steps, i, done, hold, moved, then (the next round, once it's drawn)}
 function goingRound(it) {
   const s = standsAt(it, tempo.get());
   return normKeys(onlyLeft && s?.left.length ? s.left : it.keys);
@@ -346,13 +348,14 @@ function ensureCue(it, ex) {
     cue.ex = ex;
     if (sameKeys(cue.keys, keys)) return;
     cue.keys = keys;
+    cue.then = null;
     if (cue.hold !== null) return;
     if (cue.done || cue.moved || run || listen) {
       if (cue.done && !standsAt(it, tempo.get())?.left.length) return;   // all passed: it says so
       if (!cue.done) return aimCue(cue.steps[cue.i].key);
     }
   }
-  cue = { for: key, ex, path, keys, steps: cueSteps(ex, path, null, keys), i: 0, done: false, hold: null, moved: false };
+  cue = { for: key, ex, path, keys, steps: cueSteps(ex, path, null, keys), i: 0, done: false, hold: null, moved: false, then: null };
   if (one) { const k = keyOn(it) ?? cue.steps[0].key; aimCue(k); cue.hold = k; }
 }
 // The keys after `key` along the path, round to it again.
@@ -367,6 +370,25 @@ function aimCue(key) {
   cue.i = 0;
   cue.done = false;
   cue.moved = true;
+  cue.then = null;
+}
+// Whether the bars of a run move it on, and after how many: what the
+// exercise says; a scale or an arpeggio, its line once through (lines.js,
+// in this key) and at least a bar more.
+const rolls = () => !!cue && cue.hold === null && !cue.done && cue.ex.advance !== 'none';
+function barsHere() {
+  if (cue.ex.advance !== 'tap') return cue.ex.bars || 1;
+  const line = lineOf(cue.ex, keyShown()), bpb = current()?.bpb || 4;
+  return line ? Math.ceil(line.notes.length / line.perBeat / bpb) + 1 : 4;
+}
+// The round after this one, for a scale or an arpeggio (its last key shows
+// the first of it coming: drawn once, a random path would change its mind).
+const nextRound = () => (cue.then ||= cueSteps(cue.ex, cue.path, cue.steps.at(-1).key, cue.keys));
+// The step coming, or null: none, or the same key again (one left).
+function stepComing() {
+  if (!rolls() || (cue.ex.advance === 'tap' && !run)) return null;
+  const next = cue.steps[cue.i + 1] || (cue.ex.advance === 'tap' ? nextRound()[0] : null);
+  return next && !(cue.ex.advance === 'tap' && next.key === keyShown()) ? next : null;
 }
 function drawCue() {
   if (isQuiz(cueOf(current()))) return drawQuiz();
@@ -379,7 +401,7 @@ function drawCue() {
   $('#cueCount').hidden = !cue || held || cue.ex.advance !== 'tap';
   $('#nextKey').hidden = !held && $('#cueCount').hidden;
   drawBoard();
-  $('#showNext').hidden = !cue || held || cue.ex.advance !== 'bar';            // only where the chords move with the bars
+  $('#showNext').hidden = !cue || held || cue.ex.advance !== 'bar';            // (a scale's keys follow the setting too, no room for the button)
   $('#showNext').classList.toggle('on', showNext);
   $('#droneSel').hidden = !cue;
   drawHint();
@@ -387,7 +409,7 @@ function drawCue() {
   // Gone round: passed (✓) only when every key is, at this tempo.
   const s = cue.done && standsAt(current(), tempo.get());
   $('#cue').innerHTML = !cue.done
-    ? cueHTML(cue.ex, cue.steps[cue.i], cue.ex.advance === 'none' || cue.hold !== null ? null : cue.steps[cue.i + 1])
+    ? cueHTML(cue.ex, cue.steps[cue.i], stepComing())
     : s && !s.left.length ? `<div class="cue-done">${keysLabel(s.picked)} at ${tempo.get()} ✓<small>Tempo up — or Next › goes round again</small></div>`
     : `<div class="cue-done">Once round<small>${s ? `${s.left.length} left at ${tempo.get()} · ` : ''}Next › goes again</small></div>`;
   $('#cueCount').textContent = cue.done ? '' : `${cue.i + 1}/${cue.steps.length}`;
@@ -429,6 +451,13 @@ function advanceStep() {
     // Round and round: the next pass joins on before this one runs out.
     while (cue.i >= cue.steps.length - 1) cue.steps.push(...cueSteps(cue.ex, cue.path, cue.steps[cue.steps.length - 1].key, cue.keys));
   }
+}
+// Moved on by the click (or ▶ Listen), not by hand: round and round, never "Once round".
+function rollOn() {
+  if (cue.ex.advance === 'bar') return advanceStep();
+  if (cue.i + 1 < cue.steps.length) cue.i++;
+  else { cue.steps = nextRound(); cue.i = 0; cue.then = null; }
+  cue.moved = true;
 }
 
 // --- The board (boss, 2026-12-21: "easily see the 12 keys on the screen,
@@ -496,37 +525,30 @@ function drawBoard() {
   $('#bdAll').textContent = keysLabel(s.picked);
   for (const [id, is] of [['#bdOne', one], ['#bdAll', !one]]) { $(id).classList.toggle('on', is); $(id).setAttribute('aria-pressed', is); }
 }
-// One key or round them all, from `k`: the tempo goes with it, mid-run too.
+// One key (`k`), or round them all, from the top: the tempo goes with it, mid-run too.
 function practise(one, k) {
   const it = current();
   leaveKey(it, one ? { all: false, on: k } : { all: true });
   if (!one) tempo.set(it.bpm, false);                  // (before the cue: what's left to skip is about this tempo)
   ensureCue(it, cueOf(it));
-  aimCue(k);
-  cue.hold = one ? k : null;
-  if (!one) skipPassed();
+  if (one) { aimCue(k); cue.hold = k; }
   tempo.set(tempoHere(it), false);
   metro.setBpm(tempo.get());
   renderItem();
   cueMoved();
 }
 const keyShown = () => cue.steps[cue.i].key;
-// On a key he's skipping (passed at this tempo): on to the next one left.
-function skipPassed() {
-  if (cue.done || !cue.keys || cue.keys.includes(keyShown())) return;
-  aimCue(keysAfter(keyShown())[0]);
-}
 $('#bdKeys').addEventListener('click', e => {
   const b = e.target.closest('[data-k]');
   if (b && cue) practise(true, Number(b.dataset.k));
 });
 $('#bdOne').addEventListener('click', () => { if (cue && !isOne(current())) practise(true, keyShown()); });
-$('#bdAll').addEventListener('click', () => { if (cue && isOne(current())) practise(false, keyShown()); });
+$('#bdAll').addEventListener('click', () => { if (cue && isOne(current())) practise(false); });
 $('#bdLeft').addEventListener('click', () => {
   onlyLeft = !onlyLeft;
   ls(ONLY_LEFT_KEY, onlyLeft ? '1' : '0');
+  cue = null;                                     // its round from the top: kept on the key on screen, nothing seemed to change (boss, 2026-12-29)
   ensureCue(current(), cueOf(current()));
-  skipPassed();
   cueMoved();
 });
 
@@ -554,11 +576,14 @@ function moveOn(it, keys, last) {
   }
   const was = keyShown();
   if (!s.left.length && (last || onlyLeft || cue.done)) cue.done = true;
+  else if (!onlyLeft && cue.i + 1 < cue.steps.length) cue.i++;       // on in the round: 2/12, not 1/12 again
   else aimCue(keysAfter(was)[0] ?? was);
   cueMoved();
 }
 // The key on screen changed by his hand: shown, and heard from the next bar.
+// A scale's or an arpeggio's then gets its full time.
 function cueMoved() {
+  if (run && cue?.ex.advance === 'tap') { run.barN = 0; run.skip = true; $('#itStage').classList.remove('next-on'); }
   drawCue();
   applyDrone();
   if (listen) listenPass();                       // the example moves to the new key at once
@@ -1112,7 +1137,8 @@ function hearCell(cell) {
 // exercise's line (lines.js) corner to corner from the lowest root, on the
 // piano at the pitch the horn sounds (⚙ Your sax), over the click, in
 // the key on screen at the tempo on the strip; round again, count-in and
-// all, until Stop — or by itself after a minute, if he walks away. Next ›
+// all, until Stop — or by itself after a minute, if he walks away. Going
+// round the keys (All 12), each once, and it stops after the last. Next ›
 // moves it to the next key at once; a new tempo is heard from the next
 // pass. Nothing is logged. The line is rendered once per key and tempo
 // (audio.js renderLine), as v1's.
@@ -1154,7 +1180,18 @@ function listenPass() {
     mine.line = { sig, buf: renderLine(line.notes.map(w => w + HORNS[horn()].sounding), beat / line.perBeat / 1000) };
   }
   mine.line.buf.then(buf => { if (listen === mine) playLine(buf, audioTimeAt(t0 + beat * COUNT_IN)); }, () => { if (listen === mine) stopListen(); });
-  mine.timers.push(setTimeout(listenPass, t0 + beat * beats - performance.now()));
+  mine.timers.push(setTimeout(listenOn, t0 + beat * beats - performance.now()));
+}
+function listenOn() {
+  if (rolls() && cue.steps.length > 1) {
+    const last = cue.i + 1 >= cue.steps.length;
+    rollOn();
+    drawCue();
+    if (last) return stopListen();
+    clearTimeout(listen.max);
+    listen.max = setTimeout(stopListen, LISTEN_MAX_MS);
+  }
+  listenPass();
 }
 function stopListen() {
   stopHearing();
@@ -1193,7 +1230,7 @@ const metro = createMetronome({
   onBeat: b => {
     $$('#beats i').forEach((el, i) => el.classList.toggle('on', i === b));
     const bpb = run?.it.bpb || 4, from = Math.max(1, bpb - 2);
-    const coming = run && cue?.ex.advance === 'bar' && run.barN + 1 >= (cue.ex.bars || 1);
+    const coming = run && rolls() && run.barN + 1 >= barsHere();
     const stage = $('#itStage');
     if (b === 0 || !coming || !showNext) return stage.classList.remove('next-on');
     if (b === from && !stage.classList.contains('next-on')) {
@@ -1208,9 +1245,9 @@ const metro = createMetronome({
   onBar: (t, barSec, at) => {
     if (!run) return;
     if (run.skip) run.skip = false;
-    else if (cue?.ex.advance === 'bar' && ++run.barN >= (cue.ex.bars || 1)) {
+    else if (rolls() && ++run.barN >= barsHere()) {
       run.barN = 0;
-      advanceStep();
+      rollOn();
       applyDrone();
       setTimeout(drawCue, Math.max(0, at - performance.now()));
     }

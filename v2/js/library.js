@@ -312,8 +312,10 @@ export function cueHTML(ex, step, next) {
     return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, ex.cell.quality)}</div>` +
       (next ? `<div class="cue-next"><span>next</span><div>${chordHTML(next.key, ex.cell.quality)}</div></div>` : '') + '</div>' +
       `<div class="cue-cell">${degreesText(ex.cell)}</div>`;
-  if (ex.set === 'scales') return `<div class="cue-big">${noteHTML(step.key)}</div>`;
-  if (ex.set === 'arpeggios') return `<div class="cue-big">${chordHTML(step.key, ex.quality)}</div>`;
+  if (ex.set === 'scales' || ex.set === 'arpeggios') {
+    const sym = k => (ex.set === 'scales' ? noteHTML(k) : chordHTML(k, ex.quality)), big = `<div class="cue-big">${sym(step.key)}</div>`;
+    return next ? `<div class="cue-row">${big}<div class="cue-next"><span>next</span><div>${sym(next.key)}</div></div></div>` : big;
+  }
   // Approach: the approach note goes on the beat BEFORE the chord, so the
   // chord coming is shown beside the one sounding.
   return `<div class="cue-row"><div class="cue-big">${chordHTML(step.key, ex.quality)}</div>` +
