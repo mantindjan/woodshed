@@ -106,8 +106,9 @@ export const isBlind = step => step === 'test';
 // --- A round: how many questions.
 export const questionsIn = ({ step, set }) => (step === 'one' ? STAGES.length * STAGE : set.length <= 6 ? 20 : 30);
 // Seconds to answer in a test. The study's 1.2 to 2 s was by keyboard, for one
-// note to 12; a thumb takes longer.
-export const BLIND_SECS = 2.5;
+// note to 12; a thumb takes longer: at 2.5, moving it "takes almost half the
+// time you have to recognize the note" (boss, 2026-12-30; his answers ran to 2.4).
+export const BLIND_SECS = 3;
 
 // A tenor's range and an alto's together (boss, 2026-12-28), low B♭ to high F♯
 // on each: A♭2 to A5. Every note has three places to sound, two of them four.

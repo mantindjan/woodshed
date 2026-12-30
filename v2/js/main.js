@@ -21,7 +21,7 @@ import { mountTempo } from './tempo.js';
 import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChordOnBass, playNoteOver, loadTrio, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, otherHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
 import { OTHER, HANDS_ID, BLIND_SECS, pitchPlan, count, nextNote, isBlind, questionsIn, pitchDeck, soundOf, octavesOf, doName, planWords, roundWords, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
 import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { GAPS, DEFAULT_GAP, canWhisper, callSteps, startCalls } from './calls.js';
@@ -242,7 +242,7 @@ function renderItem() {
   $('#hearNotes').hidden = true;                  // (drawPitch shows it)
   $('#pitchDo').hidden = !isPitch(ex);
   $('#sax').hidden = $('#degPad').hidden = $('#ansSel').hidden = $('#qShow').hidden = $('#qTold').hidden = $('#qBar').hidden = $('#qStats').hidden = !quiz;
-  $('#otherNote').hidden = !isPitch(ex);
+  $('#otherNote').toggleAttribute('hidden', !isPitch(ex));   // (an SVG element has no .hidden)
   $('#tempo').hidden = !click;
   $('#noClick').hidden = click || quiz || calls || hands;
   $('#gapPick').hidden = !calls;
@@ -606,8 +606,10 @@ $('#ansSel').addEventListener('change', e => {     // from the next question
   ls(ANSWER_KEY, String(answerSecs));
 });
 $('#sax').innerHTML = saxHTML();
+$('#sax svg').insertAdjacentHTML('beforeend', otherHTML());
 $('#sax').addEventListener('pointerdown', e => {
   if (!run && isPitch(cueOf(current()))) return pickNote(noteAt($('#sax svg'), e));
+  if (e.target.closest('#otherNote')) return run?.quiz?.tap(OTHER);
   const note = run?.quiz && noteAt($('#sax svg'), e);
   if (Number.isInteger(note)) run.quiz.tap(note);
 });
@@ -760,7 +762,6 @@ function stopHearing() {
   stopAll();
   if (isPitch(cueOf(current()))) drawCue();
 }
-$('#otherNote').addEventListener('pointerdown', () => run?.quiz?.tap(OTHER));
 async function playPitch() {
   const mine = run;
   run.pitch = planNow();
@@ -840,11 +841,10 @@ function drawPitch() {
   $('#ansSel').hidden = isBlind(step);
   // Only while it runs: stopped, the words need their height.
   $('#qShow').hidden = !quiz || blind;
-  $('#otherNote').hidden = !quiz || two || !blind || set.length === 12;      // (learning, only his notes come)
+  $('#otherNote').toggleAttribute('hidden', !quiz || two || !blind || set.length === 12);      // (learning, only his notes come)
   $('#qShow').disabled = !quiz || quiz.paused || quiz.waiting;
   $('#qShow').textContent = a ? 'Next ›' : 'Show';
-  $('#otherNote').disabled = shut && !quiz?.answer;
-  $('#otherNote').classList.toggle('wrong', wrong === OTHER);
+  $('#otherNote').classList.toggle('shut', shut && !quiz?.answer);
   $('#hearNotes').hidden = true;
   $('#cueCount').hidden = !quiz;
   $('#cueCount').textContent = quiz ? `${Math.min(questionsIn(plan), quiz.answers.length + (quiz.answer ? 0 : 1))}/${questionsIn(plan)}` : '';

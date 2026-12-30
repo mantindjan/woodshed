@@ -58,6 +58,14 @@ export const saxHTML = () => '<svg viewBox="-17.5 -5.5 35 98" preserveAspectRati
   SQUARES.map(q => `<g data-pc="${q.pc}" role="button" aria-label="${NOTES[q.pc]}${ALSO[q.pc] ? ` / ${ALSO[q.pc]}` : ''}"><rect x="${q.x - SIDE / 2}" y="${q.y - SIDE / 2}" width="${SIDE}" height="${SIDE}" rx="1.6"/>` +
     `${namesHTML(q)}</g>`).join('') + '</svg>';
 
+// Absolute pitch's answer for a note that isn't his (a test): in the drawing
+// itself, in the empty place beside G A B and over F♯, a finger's width from
+// his notes. As a button under the question, getting to it took half the time
+// there is (boss, 2026-12-30). `.reach`: what a tap may hit, unseen, up to
+// halfway to the notes and all the way to the top.
+export const otherHTML = () => '<g id="otherNote" role="button" aria-label="Another note" hidden><rect class="reach" x="5.4" y="-5.5" width="12.1" height="59.6"/>' +
+  '<rect x="6.6" y="22.7" width="10.6" height="30.6" rx="1.6"/><text x="11.9" y="36">other</text><text x="11.9" y="40">note</text></g>';
+
 // A lit note goes by its one right name, big (the 3 of E: G♯, not A♭/G♯); the
 // rest keep theirs. `names`: a Map of the note to it.
 export function nameNotes(svg, names) {
