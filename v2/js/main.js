@@ -32,7 +32,7 @@ import { chordHTML, noteHTML } from './notation.js';
 import { NOTES, concertPc, pc, DEG_SEMI, QUALITY_ORDER, QUALITY_NAME, degreeLabel } from './music.js';
 import { createMetronome } from './metronome.js';
 import { MINUTES, KINDS, KIND_NAME, PROGRAM_KEY, loadProgram, saveProgram, normalise, newId, MIN_RUN_S, logResult, logRun, logKey, journal, isVerdict, eventKey, editEvents, setDayTime } from './program.js';
-import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML, dayKey, fixAttr, timeAttr } from './journal.js';
+import { RANGES, inRange, timeByDay, sameDay, minsOf, ago, exerciseRows, exercisesHTML, detailHTML, daysHTML, minutesByDay, minutesHTML, dayText, dayKey, fixAttr, timeAttr } from './journal.js';
 import { ALL_KEYS, normKeys, sameKeys, keysLabel, allKeys, bestByKey, keysLeft, workingTempos } from './keys.js';
 import { bestByDegree, degreesLeft } from './degrees.js';
 import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTERNS, KEY_PATHS, TEST_PATHS, DEFAULT_PATH, DRONES, patternFits,
@@ -2083,6 +2083,7 @@ const J_KEY = 'woodshed.v2.journalView';
 let jv = { view: 'ex', all: false, range: '3m' };
 try { jv = { ...jv, ...JSON.parse(ls(J_KEY)) }; } catch { /* none yet */ }
 let jDetail = null;                               // the exercise open big
+let jDays = [], jDay = null;                      // the bars' days, and the one touched (none: today)
 $('#jRange').innerHTML = RANGES.map(r => `<button data-range="${r.id}">${r.name}</button>`).join('');
 
 function renderJournal() {
@@ -2102,12 +2103,34 @@ function renderJournal() {
       || { id: jDetail, title: items.find(i => logKey(i) === jDetail)?.title || exerciseOf(jDetail)?.title || '', goal: null, free: items.find(i => logKey(i) === jDetail)?.kind === 'free', verdicts: [], time: [] });
     body.innerHTML = detailHTML(row, w);
     $('#jBack').addEventListener('click', () => { jDetail = null; renderJournal(); });
-  } else if (jv.view === 'ex') {
+  } else body.innerHTML = barsHTML(w) + listHTML();
+
+  function listHTML() {
+    if (jv.view !== 'ex') return daysHTML(shown);
     // Landscape: the timeline beside the name; portrait: on a line of its own, full width.
     const portrait = matchMedia('(orientation: portrait)').matches;
-    body.innerHTML = exercisesHTML(exerciseRows(shown, items, jv.all).map(withPast), portrait ? w - 8 : Math.max(80, Math.min(260, w - 300)));
-  } else body.innerHTML = daysHTML(shown);
+    return exercisesHTML(exerciseRows(shown, items, jv.all).map(withPast), portrait ? w - 8 : Math.max(80, Math.min(260, w - 300)));
+  }
 }
+// The time per day over the list, whatever it lists; nothing before the first run.
+function barsHTML(w) {
+  if (!events.some(e => !isVerdict(e) && e.secs)) return '';
+  jDays = minutesByDay(events, jv.range);
+  if (!jDays.some(d => d.key === jDay)) jDay = null;
+  return minutesHTML(jDays, { w, h: 130, on: jDay || jDays[jDays.length - 1].key });
+}
+// A finger (or the mouse) on the bars: the nearest day says its time. The
+// whole height counts, a bar can be 4 px wide.
+function touchBars(e) {
+  const svg = e.target.closest('.mins svg');
+  if (!svg) return;
+  const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - svg.dataset.left) / svg.dataset.slot);
+  const d = jDays[Math.max(0, Math.min(jDays.length - 1, i))];
+  jDay = d.key;
+  svg.querySelectorAll('path').forEach(p => p.classList.toggle('on', p.dataset.day === d.key));
+  $('#minDay').textContent = dayText(d);
+}
+for (const type of ['pointerdown', 'pointermove']) $('#jBody').addEventListener(type, touchBars);
 function setJ(change) {
   jv = { ...jv, ...change };
   ls(J_KEY, JSON.stringify(jv));

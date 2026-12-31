@@ -8,7 +8,8 @@
 //    does one never graded).
 //  - Days: the diary, newest first — each day's time practised and, per
 //    exercise, its minutes, verdicts and notes.
-// A range (1 month · 3 months · All) applies to both. A tap on a time or a
+// Over both, the time practised, a bar per calendar day (boss, 2026-12-31).
+// A range (1 month · 3 months · All) applies to it all. A tap on a time or a
 // result corrects it (main.js openTime, openFix): `data-time` + `data-day`, `data-fix`.
 //
 // The timeline's x-axis is the days he PRACTISED that exercise, evenly
@@ -100,6 +101,60 @@ export function timeByDay(events) {
     days.set(dayKey(e.t), { t: Math.max(d.t, e.t), secs: d.secs + e.secs });
   }
   return [...days.values()].sort((a, b) => b.t - a.t);
+}
+
+// The days of a range as calendar days, the ones off too, up to today:
+// [{key, secs}]. All: from the first day with time in it.
+export function minutesByDay(events, range, now = Date.now()) {
+  const played = new Map(timeByDay(events).map(d => [dayKey(d.t), d.secs]));
+  const { days } = RANGES.find(x => x.id === range) || RANGES[2];
+  const first = [...played.keys()].sort()[0] || dayKey(now);
+  const n = Number.isFinite(days) ? days : Math.max(1, Math.round((dayStart(dayKey(now)) - dayStart(first)) / DAY) + 1);
+  const d = new Date(now);
+  return Array.from({ length: n }, (_, i) => {
+    const key = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (n - 1 - i), 12));   // by date: a day isn't always 24 h
+    return { key, secs: played.get(key) || 0 };
+  });
+}
+
+// What one bar says: "Thu, 24 Dec · 2 h 17 min".
+export const dayText = d => `${sameDay(dayStart(d.key), Date.now()) ? 'today' : long(dayStart(d.key))} · ${minsOf(d.secs) || 'nothing'}`;
+
+const STEPS = [5, 10, 15, 30, 60, 120, 240, 480];      // minutes between two lines of the scale
+const BAR_MAX = 44;                                    // px: a few days don't make slabs
+
+// The time practised as bars, a day each (`days`: minutesByDay), `w` × `h`
+// px, the day `on` lit and said at the right of the total.
+export function minutesHTML(days, { w, h, on }) {
+  const top = Math.max(...days.map(d => d.secs)) / 60;
+  const step = STEPS.find(s => top <= 3 * s) || Math.ceil(top / 180) * 60;
+  const hi = step * Math.max(1, Math.ceil(top / step));
+  const padL = 46, padR = 4, padT = 8, padB = 18, base = h - padB;
+  const slot = (w - padL - padR) / days.length;
+  const bar = Math.min(BAR_MAX, slot >= 4 ? slot - Math.min(4, Math.max(1, slot * 0.2)) : slot);
+  const yOf = m => padT + (base - padT) * (1 - m / hi);
+  const xOf = i => padL + slot * (i + 0.5);
+  let svg = '';
+  for (let m = 0; m <= hi; m += step) {
+    svg += `<line x1="${padL}" x2="${w - padR}" y1="${yOf(m)}" y2="${yOf(m)}"/>`;
+    if (m) svg += `<text x="${padL - 6}" y="${yOf(m) + 3.5}" text-anchor="end">${m < 60 ? `${m} min` : `${m / 60} h`}</text>`;
+  }
+  days.forEach((d, i) => {
+    if (!d.secs) return;
+    const y = Math.min(yOf(d.secs / 60), base - 2);      // a minute still shows
+    const r = Math.min(3, bar / 3, base - y), x = xOf(i) - bar / 2;
+    svg += `<path data-day="${d.key}"${d.key === on ? ' class="on"' : ''} d="M${x} ${base}V${y + r}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}V${base}z"/>`;
+  });
+  // Dates, counted back from today, as many as fit.
+  const every = Math.ceil(54 / slot);
+  for (let i = days.length - 1; i >= 0; i -= every) {
+    const x = xOf(i), end = x + 20 > w;
+    svg += `<text x="${end ? w - padR : x}" y="${h - 4}" text-anchor="${end ? 'end' : 'middle'}">${short(dayStart(days[i].key))}</text>`;
+  }
+  const total = days.reduce((a, d) => a + d.secs, 0), n = days.filter(d => d.secs).length;
+  const sum = `<b>${minsOf(total) || 'No time yet'}</b>${n ? ` · ${n} day${n > 1 ? 's' : ''}` : ''}`;
+  return `<div class="mins"><div class="minhead"><span>${sum}</span><span id="minDay">${dayText(days.find(d => d.key === on))}</span></div>` +
+    `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-left="${padL}" data-slot="${slot}" role="img" aria-label="Time practised per day">${svg}</svg></div>`;
 }
 
 // The exercises, from the program and the events: [{id, title, inProgram,
