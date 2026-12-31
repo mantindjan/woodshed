@@ -124,7 +124,8 @@ export function mountPiano({ keys, octaves, words }) {
     const finger = fingers.get(e.pointerId);
     if (finger) { lift(finger); fingers.delete(e.pointerId); }
   });
-  keys.addEventListener('contextmenu', e => e.preventDefault());        // a long press is a held note
+  // A long press is a held note, not the browser's: no menu, selection or highlight.
+  for (const theirs of ['contextmenu', 'touchstart']) keys.addEventListener(theirs, e => e.preventDefault(), { passive: false });
   octaves.addEventListener('click', e => {
     const n = Number(e.target.closest('[data-n]')?.dataset.n);
     if (!n || n === count) return;

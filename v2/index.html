@@ -507,13 +507,14 @@
   .last.part { opacity: .8; }
   /* The Piano tab (piano.js): the keys as tall as there's room for, at the
      foot, near his hands. --n: how many white ones. */
-  #pianoView { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  /* A held key is a long press: no text to select, none of the phone's blue over it. */
+  #pianoView { display: flex; flex-direction: column; gap: 8px; height: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   .pianotop { display: flex; align-items: center; gap: 10px; flex: none; }
   #pianoOct { display: flex; gap: 6px; } #pianoOct button { min-width: 44px; padding: 5px 0; font-weight: 700; color: var(--dim); }
   #pianoOct .on { color: #fff; border-color: var(--brass); background: rgba(217,164,65,.16); }
   #pianoWords { margin-left: auto; font-size: 13px; color: var(--dim); text-align: right; }
   #pianoKeys { position: relative; display: flex; flex: 1; min-height: 0; max-height: max(300px, calc(700vw / var(--n, 15))); margin-top: auto;
-               touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+               touch-action: none; cursor: pointer; }
   #pianoKeys .w { flex: 1; min-width: 0; border: 1px solid #111; border-radius: 0 0 6px 6px; background: #f1ede2; display: flex; align-items: flex-end; justify-content: center; }
   #pianoKeys .w span { font: 700 12px/1 system-ui, sans-serif; color: #777; padding-bottom: 8px; pointer-events: none; }
   #pianoKeys .b { position: absolute; top: 0; height: 60%; width: calc(62% / var(--n)); transform: translateX(-50%); border: 1px solid #000; border-radius: 0 0 5px 5px; background: #1b1b1b; }
