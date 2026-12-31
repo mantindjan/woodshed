@@ -18,7 +18,7 @@ const NETWORK_TIMEOUT_MS = 3000;
 // missing from this list. No apostrophes in it: the test reads it.
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/main.js', 'js/program.js', 'js/library.js', 'js/dashboard.js', 'js/journal.js', 'js/drone.js', 'js/metronome.js',
+  'js/main.js', 'js/program.js', 'js/library.js', 'js/dashboard.js', 'js/journal.js', 'js/drone.js', 'js/piano.js', 'js/metronome.js',
   'js/sync.js', 'js/events.js', 'js/keys.js', 'js/lines.js', 'js/quiz.js', 'js/pitch.js', 'js/handsfree.js', 'js/read.js', 'js/music.js', 'js/notation.js', 'js/levels.js', 'js/celllib.js', 'js/audio.js', 'js/tempo.js',
   'js/calls.js', 'js/degrees.js', 'js/horn/horn.js', 'js/horn/midi.js', 'js/horn/latency.js',
   'fonts/realbook.woff2', 'fonts/symbols.woff2', 'fonts/REALBOOK-LICENSE.txt', 'fonts/DEJAVU-LICENSE.txt',

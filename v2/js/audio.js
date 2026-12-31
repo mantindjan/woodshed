@@ -316,6 +316,9 @@ let piano = null;                        // its clips by MIDI note, once they're
 // Asked for when the app opens (main.js), so it's there at the first Start;
 // again by whatever plays it, if that failed. Till then a chord is silent.
 export const loadPiano = async () => { piano ??= new Map(await Promise.all(PIANO.map(async ([root]) => [root, await loadClip(pianoUrl(root))]))); };
+// The clip nearest a CONCERT MIDI note, and how fast it plays to sound it; null till they're in (piano.js).
+const rateOf = midi => { const [root, sharp] = pianoClip(midi); return 2 ** ((midi - root - sharp / 100) / 12); };
+export const pianoSample = midi => piano && { buf: piano.get(pianoClip(midi)[0]), rate: rateOf(midi) };
 // One note now, CONCERT MIDI, for `dur` s. Straight to the output: no room of ours to colour it.
 const PIANO_LEVEL = 1.5;
 const pianoClip = midi => PIANO.reduce((a, b) => (Math.abs(b[0] - midi) < Math.abs(a[0] - midi) ? b : a));
@@ -334,9 +337,9 @@ export async function renderPiano(midi, dur) {
 // louder by RING_S (a piano dies away some 20 dB in 2 s).
 const RING_S = 2;
 function pianoNote(buf, midi, t, dur, { level = 1, ring = 1, pan = 0 } = {}) {
-  const [root, sharp] = pianoClip(midi), src = ctx.createBufferSource(), g = ctx.createGain();
+  const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buf;
-  src.playbackRate.value = 2 ** ((midi - root - sharp / 100) / 12);
+  src.playbackRate.value = rateOf(midi);
   const p = ctx.createStereoPanner(); p.pan.value = pan;
   src.connect(g); g.connect(p); p.connect(out);
   g.gain.setValueAtTime(PIANO_LEVEL * level, t);

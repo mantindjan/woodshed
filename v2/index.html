@@ -505,6 +505,19 @@
   .keystrip span.pass { color: var(--gold); border-color: var(--brass); }
   .keystrip span.there { background: rgba(217,164,65,.16); }
   .last.part { opacity: .8; }
+  /* The Piano tab (piano.js): the keys as tall as there's room for, at the
+     foot, near his hands. --n: how many white ones. */
+  #pianoView { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .pianotop { display: flex; align-items: center; gap: 10px; flex: none; }
+  #pianoOct { display: flex; gap: 6px; } #pianoOct button { min-width: 44px; padding: 5px 0; font-weight: 700; color: var(--dim); }
+  #pianoOct .on { color: #fff; border-color: var(--brass); background: rgba(217,164,65,.16); }
+  #pianoWords { margin-left: auto; font-size: 13px; color: var(--dim); text-align: right; }
+  #pianoKeys { position: relative; display: flex; flex: 1; min-height: 0; max-height: max(300px, calc(700vw / var(--n, 15))); margin-top: auto;
+               touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  #pianoKeys .w { flex: 1; min-width: 0; border: 1px solid #111; border-radius: 0 0 6px 6px; background: #f1ede2; display: flex; align-items: flex-end; justify-content: center; }
+  #pianoKeys .w span { font: 700 12px/1 system-ui, sans-serif; color: #777; padding-bottom: 8px; pointer-events: none; }
+  #pianoKeys .b { position: absolute; top: 0; height: 60%; width: calc(62% / var(--n)); transform: translateX(-50%); border: 1px solid #000; border-radius: 0 0 5px 5px; background: #1b1b1b; }
+  #pianoKeys .down { background: #f0b43c; }
   #toolsView { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 14px; min-height: 0; height: 100%; }
   #toolList { list-style: none; margin: 0; padding: 0; }
   #edCell { align-self: flex-start; padding: 5px 12px; font-size: 13px; color: var(--gold); border-color: var(--brass); }
@@ -608,8 +621,8 @@
     #programView, #setView, #toolsView { grid-template-columns: minmax(0, 1fr); }   /* not 1fr: a long title would widen it past the screen */
     .tiles { grid-template-columns: 1fr 1fr; }
     .tile { min-height: 130px; padding: 12px; }
-    .tabs button { padding: 7px 10px; }
-    .brand small { display: none; }               /* room for the four tabs */
+    .tabs { gap: 0; } .tabs button { padding: 7px; }
+    .brand small { display: none; }               /* room for the tabs, and the sax beside them */
     .verdict { grid-template-columns: 1fr 1fr; }
     .verdict input { grid-column: 1 / -1; }
     .cue-big { font-size: clamp(90px, 30vmin, 190px); }
@@ -674,6 +687,7 @@
       <button data-tab="exercises" aria-label="Exercises" title="Exercises"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
       <button data-tab="journal" aria-label="Journal" title="Journal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/><circle cx="9" cy="10" r=".6"/><circle cx="13" cy="13" r=".6"/></svg></button>
       <button data-tab="tools" aria-label="Tools" title="Tools"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8z"/></svg></button>
+      <button data-tab="piano" aria-label="Piano" title="Piano"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M9 13v6M15 13v6"/><path d="M9 5.5v7M15 5.5v7" stroke-width="3.6" stroke-linecap="butt"/></svg></button>
       <button data-tab="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </nav>
   </header>
@@ -755,6 +769,11 @@
       <div class="listhead"><div class="label">Tools</div></div>
       <ol id="toolList" class="xlist"></ol>
     </section>
+  </main>
+
+  <main class="view" id="pianoView" hidden>
+    <div class="pianotop"><span class="label">Octaves</span><div id="pianoOct"></div><span id="pianoWords"></span></div>
+    <div id="pianoKeys"></div>
   </main>
 
   <main class="view" id="settingsView" hidden>

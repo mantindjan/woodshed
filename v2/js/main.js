@@ -40,6 +40,7 @@ import { SETS, LIBRARY_KEY, SCALE_MENU, SCALE_PATTERNS, ARP_QUALITIES, ARP_PATTE
          CELLS_KEY, loadCells, saveCells, useCells, cellById, cellAutoName, newCellId } from './library.js';
 import { standing, tilesHTML, setListHTML } from './dashboard.js';
 import { mountHorn } from './horn/horn.js';
+import { mountPiano } from './piano.js';
 import { setDrone, stopDrone, strike, droneNotes, HORNS, HORN_KEY, horn } from './drone.js';
 
 const $ = s => document.querySelector(s);
@@ -2052,25 +2053,28 @@ async function reload() {
 function toStart() {
   if (tab === 'exercises') { if (libSet) toSets(); }
   else if (tab === 'journal') { jDetail = null; renderJournal(); }
-  else if (tab !== 'settings' && !$(`#${tab}View .list`).offsetParent) toList();   // hidden by the open exercise
+  else if (tab !== 'settings' && tab !== 'piano' && !$(`#${tab}View .list`).offsetParent) toList();   // hidden by the open exercise
 }
 
 // --- Tabs. Leaving a tab stops what runs; the panel goes with the tab.
+const piano = mountPiano({ keys: $('#pianoKeys'), octaves: $('#pianoOct'), words: $('#pianoWords') });
 $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab === tab) return toStart();
   if (run) stopRun();
   stopListen();
   showHint(false);
   electric.leave();
+  piano.close();
   tab = b.dataset.tab;
   $$('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-  for (const t of ['program', 'exercises', 'journal', 'tools', 'settings']) $(`#${t}View`).hidden = tab !== t;
+  for (const t of ['program', 'exercises', 'journal', 'tools', 'piano', 'settings']) $(`#${t}View`).hidden = tab !== t;
   document.body.classList.remove('itemview');
   placePanel();
   if (tab === 'exercises') renderExercises();
   else if (tab === 'tools') renderTools();
   else if (tab === 'program') renderItem();
   else if (tab === 'journal') renderJournal();
+  else if (tab === 'piano') piano.open();
 }));
 
 // --- Journal (journal.js): Exercises | Days, Program | Everything, a range;
