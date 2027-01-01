@@ -1,15 +1,14 @@
 // Woodshed v2 — Absolute pitch, sing it (docs/v2.md "Sing it"; boss,
 // 2027-01-01: "be given a note, sing it, see what I've sung, maybe with a
-// little Geiger counter type of thing"). A turn:
-//   cold  a note's name, nothing heard: he sings it, any octave. Nothing says
-//         how close he is, or he'd slide about until it did; a bar fills while
-//         he holds one note, and the first held for COLD_MS is his answer;
-//   told  the needle shows what he sang, then the real note sounds, in the
-//         octave he sang in;
-//   live  he sings it again, the needle moving with him, till it's in tune
-//         for TUNED_MS (or Next ›);
-//   then a slide to clear the ear, and another note.
-// Copying a note just heard trains matching, not memory: hence cold first.
+// little Geiger counter type of thing"). Two ways (boss, the same day, after
+// the first cut only asked: "I want it to be a learning thing"):
+//   LEARN  the note sounds, in his own octave; he sings it with the needle
+//          moving with him; a few seconds of nothing; then he sings it again from
+//          memory, and sees how close. Missed: heard and sung once more.
+//   TEST   the name alone, nothing heard: from memory, then how close, the
+//          note, and once more with the needle. A slide before the next.
+// From memory, nothing says how close he is till he's held one note for
+// COLD_MS, or he'd slide about until it did; a bar fills while he holds it.
 //
 // The microphone is open from Start to Pause or Stop, only looked at, never
 // recorded or sent. What it hears is ignored unless it's his turn: the piano
@@ -19,11 +18,13 @@
 
 import { NOTES, pc } from './music.js';
 
-const COLD_MS = 800, TUNED_MS = 700;
-const ON_NOTE = 50;                     // cents: cold, the nearest note is the right one (the prototype's "just hit the right note")
-const IN_TUNE = 35;                     // cents: the needle in the middle
-const SHOWN_MS = 900, HEARD_S = 2, AFTER_MS = 400;      // the needle alone; the real note; its tail gone before he's listened to
-const DONE_MS = 1400;
+// More time than the first cut's 0.8 and 0.7 s, and the middle wider than its 35
+// cents, which took him up to 14 s to please: "obviously I'm not a great singer".
+const COLD_MS = 1500, TUNED_MS = 1500;
+const ON_NOTE = 50;                     // cents: the nearest note is the right one (the prototype's "just hit the right note")
+const SHOWN_MS = 1500, AFTER_MS = 400;  // the needle alone; the real note's tail gone before he's listened to
+const HEARD_S = { learn: 3, test: 2 };
+const AWAY_MS = 3000, DONE_MS = 2000;
 const WOBBLE = 1.2;                     // half steps a held note may move in all: a vibrato, not a slide
 const GAP_MS = 150;                     // a breath this short doesn't end it
 
@@ -90,50 +91,66 @@ async function openMic() {
   };
 }
 
-// The turns, one after another till stopped. `set`: his notes, each as often;
-// `pcOf(note)`: its concert pitch class; `play(pitch class, near, seconds)`: the real note, in the octave nearest
-// `near` (concert MIDI, or null); `wipe()` → ms: the slide; `changed(view)`: another
-// phase; `moved(view)`: the needle or the bar; `sung(entry)`: a cold try, or
+// The turns, one after another till stopped. `learn`: or a test; `set`: his
+// notes, each as often; `voice`: the middle of his range, concert MIDI, or null (not
+// known yet: the first he sings); `pcOf(note)`: its concert pitch class; `play(pitch class,
+// near, seconds)`: the real note, where it's nearest `near`; `wipe()` → ms: the slide; `changed(view)`: another
+// phase; `moved(view)`: the needle or the bar; `sung(entry)`: a try from memory, or
 // one he passed on; `failed(error)`: no microphone.
-// view: {phase (opening, wiping, cold, told, live, done), note, cents (the cold
-// try; null: none), now (cents, live; null: not singing), held (0 to 1)}
-export function startSinging({ set, pcOf, play, wipe, changed, moved, sung, failed }) {
-  const view = { phase: 'opening', note: null, cents: null, now: null, held: 0 }, hold = holding();
-  let mic = null, over = false, paused = false, timer = null, bag = [], near = null, entry = null, since = 0, heardAt = 0;
-  const go = phase => { view.phase = phase; view.now = null; view.held = 0; hold.clear(); since = performance.now(); changed(view); };
+// view: {phase (opening, wiping, told, live, away, cold, done), note, tried (from
+// memory, this turn), cents (that try; null: none), now (cents, live; null: not singing), held (0 to 1)}
+export function startSinging({ learn, set, voice, pcOf, play, wipe, changed, moved, sung, failed }) {
+  const view = { phase: 'opening', note: null, tried: false, cents: null, now: null, held: 0 }, hold = holding();
+  let mic = null, over = false, paused = false, timer = null, bag = [], near = null, entry = null, guided = null, since = 0, heardAt = 0, lookedAt = 0, tuned = 0;
+  const go = phase => { view.phase = phase; view.now = null; view.held = tuned = 0; hold.clear(); since = lookedAt = performance.now(); changed(view); };
   const later = (ms, fn) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
   const cold = () => { clearTimeout(timer); go('cold'); };
   function turn(first) {
     if (!bag.length) bag = set.map(note => [Math.random(), note]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     view.note = bag.pop();
-    view.cents = near = entry = null;
-    if (first) cold(); else clear();
+    begin(first);
+  }
+  function begin(first) {
+    view.tried = false;
+    view.cents = near = entry = guided = null;
+    if (learn) hear(); else if (first) cold(); else clear();
   }
   function clear() { go('wiping'); later(wipe(), cold); }
-  function hear() { go('told'); play(pcOf(view.note), near, HEARD_S); later(HEARD_S * 1000 + AFTER_MS, () => go('live')); }
+  function hear() {
+    const secs = learn ? HEARD_S.learn : HEARD_S.test;
+    go('told');
+    play(pcOf(view.note), near ?? voice, secs);
+    later(secs * 1000 + AFTER_MS, () => go('live'));
+  }
   function tell(midi) {
+    view.tried = true;
     view.cents = midi === null ? null : centsFrom(midi, pcOf(view.note));
     near = midi;
-    sung(entry = { targetWritten: view.note, sung: midi === null ? null : Math.round(midi * 100) / 100, cents: view.cents, tunedMs: null });
+    sung(entry = { targetWritten: view.note, sung: midi === null ? null : Math.round(midi * 100) / 100, cents: view.cents, tunedMs: guided });
     if (midi === null) return hear();
     go('told');
-    later(SHOWN_MS, hear);
+    if (learn && onNote(view.cents)) later(DONE_MS, () => turn(false)); else later(SHOWN_MS, hear);
   }
   function look() {
     if (!mic || (view.phase !== 'cold' && view.phase !== 'live')) return;
-    const t = performance.now(), midi = mic.look(), live = view.phase === 'live';
-    if (midi !== null) heardAt = t; else if (t - heardAt > 300) view.now = null;
-    if (live && midi !== null) {
+    const t = performance.now(), midi = mic.look(), passed = t - lookedAt;
+    lookedAt = t;
+    if (midi !== null) { heardAt = t; voice ??= midi; } else if (t - heardAt > 300) view.now = null;
+    if (view.phase === 'cold') {
+      hold.add(t, midi);
+      view.held = Math.min(1, hold.ms / COLD_MS);
+      return view.held < 1 ? moved(view) : tell(hold.midi);
+    }
+    if (midi !== null) {
       const at = centsFrom(midi, pcOf(view.note));
       view.now = view.now === null || Math.abs(at - view.now) > 300 ? at : view.now + 0.35 * (at - view.now);
-      near = midi;
+      // It adds up: off the note it drains, slower than it filled; a breath costs nothing.
+      tuned = Math.max(0, tuned + (Math.abs(view.now) <= ON_NOTE ? passed : -passed / 2));
     }
-    // In tune means all of it: a stretch outside starts again.
-    if (live && midi !== null && Math.abs(view.now) > IN_TUNE) hold.clear(); else hold.add(t, midi);
-    view.held = Math.min(1, hold.ms / (live ? TUNED_MS : COLD_MS));
+    view.held = Math.min(1, tuned / TUNED_MS);
     if (view.held < 1) return moved(view);
-    if (!live) return tell(hold.midi);
-    entry.tunedMs = Math.round(t - since);
+    if (learn && !entry) { guided = Math.round(t - since); go('away'); return later(AWAY_MS, cold); }
+    if (!learn) entry.tunedMs = Math.round(t - since);
     go('done');
     later(DONE_MS, () => turn(false));
   }
@@ -155,11 +172,11 @@ export function startSinging({ set, pcOf, play, wipe, changed, moved, sung, fail
     hear() { if (view.phase === 'cold') tell(null); else if (view.phase === 'live') hear(); },
     next() { if (view.phase === 'live' || view.phase === 'done') turn(false); },
     pause() { paused = true; shut(); },
-    // Back where he was: a note not sung yet still to sing, one told to sing again.
+    // Learning, the same note from the top. A test, where he was: a note not sung yet still to sing, one told to sing again.
     resume() {
       paused = false;
       const { phase } = view;
-      listen(() => (view.note === null ? turn(true) : phase === 'wiping' ? clear() : phase === 'cold' ? cold() : phase === 'done' ? turn(false) : go('live')));
+      listen(() => (view.note === null ? turn(true) : learn ? begin() : phase === 'wiping' ? clear() : phase === 'cold' ? cold() : phase === 'done' ? turn(false) : go('live')));
     },
     stop() { over = true; clearInterval(ticking); shut(); },
   };
@@ -170,7 +187,7 @@ const SIDE = 3, TURN = 20;              // half steps shown each side; degrees b
 const needleAt = cents => Math.max(-SIDE - 0.4, Math.min(SIDE + 0.4, cents / 100)) * TURN;
 export function dialHTML(note, cents) {
   const at = (deg, r) => [100 + r * Math.sin(deg * Math.PI / 180), 104 - r * Math.cos(deg * Math.PI / 180)].map(v => v.toFixed(1));
-  const arc = (from, to, r, cls) => `<path class="${cls}" d="M${at(from, r)}A${r} ${r} 0 0 1 ${at(to, r)}"/>`, edge = needleAt(IN_TUNE);
+  const arc = (from, to, r, cls) => `<path class="${cls}" d="M${at(from, r)}A${r} ${r} 0 0 1 ${at(to, r)}"/>`, edge = needleAt(ON_NOTE);
   let svg = arc(-SIDE * TURN - 6, SIDE * TURN + 6, 76, 'rim') + arc(-edge, edge, 76, 'sweet');
   for (let k = -SIDE; k <= SIDE; k++) {
     const [x, y] = at(k * TURN, 88), [x1, y1] = at(k * TURN, 72), [x2, y2] = at(k * TURN, 80);
@@ -182,7 +199,7 @@ export function moveDial(svg, cents, held) {
   const needle = svg.querySelector('.needle');
   needle.classList.toggle('off', cents === null);
   if (cents !== null) needle.style.transform = `rotate(${needleAt(cents)}deg)`;
-  svg.classList.toggle('in', held > 0);
+  svg.style.setProperty('--held', held);           // the middle grows as it fills
 }
 
 // --- The words.
@@ -196,6 +213,11 @@ export function offBy(cents) {
 export function toldText(note, cents) {
   if (cents === null) return 'This is it.';
   return onNote(cents) ? `<b>✓ ${NOTES[note]}</b> ${offBy(cents)}` : `You sang <b>${NOTES[pc(note + Math.round(cents / 100))]}</b>, ${offBy(cents)}`;
+}
+// Where his voice sits, CONCERT MIDI: the middle of what he's sung lately; null, nothing yet.
+export function voiceOf(events) {
+  const sung = events.flatMap(e => (e.sung || []).map(s => s.sung)).filter(m => m !== null).slice(0, 40);
+  return sung.length ? median(sung) : null;
 }
 // His first try of each day, the one nothing helped, newest first: "G ✓ · F♯ 2 low".
 export function firstTries(events, most = 5) {
