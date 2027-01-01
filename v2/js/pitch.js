@@ -21,7 +21,8 @@
 //
 // Built on Wong et al. 2025 (Psychonomic Bulletin & Review), the best result
 // found in adults: one note, then the next one below, above, below …; the
-// close neighbours asked too (here in the test only); any octave; each set learnt with the answers
+// close neighbours asked too (here in the test only); any octave (here, learning starts in ONE, the
+// middle: `close`, his switch; docs/v2.md "One octave first"); each set learnt with the answers
 // told, then passed again with nothing told after a slide that clears the ear
 // (once, 15 to 20 s; a short one before each question is ours). The wide start of `one` is not
 // theirs: it's how teachers start (Burge, AP Super), untested either way.
@@ -31,7 +32,9 @@
 import { NOTES, pc } from './music.js';
 import { deckOf } from './quiz.js';
 
-export const PITCH_ID = 'pitch', HANDS_ID = 'pitch:hands';
+export const PITCH_ID = 'pitch', HANDS_ID = 'pitch:hands', SING_ID = 'pitch:sing';
+// The two beside it: the notes are heard there too, nothing is graded.
+const isBeside = e => e.item === HANDS_ID || e.item === SING_ID;
 // Its ids while it was twelve exercises (2026-12-27 → 28): read as the one.
 export const isOldPitchId = id => /^pitch:\d+$/.test(id);
 
@@ -48,8 +51,9 @@ export const OTHER = 'other';
 // it's the same on every device). `events`: this exercise's, newest first:
 //   a run's     pitch: {note, step, set, cold (a test first thing that day)}
 //   a verdict's pitch: {note, step: 'got'}, `result` pass, or not (taken back)
-// A hands-free session (handsfree.js) counts as notes heard, nothing else.
+// A hands-free session (handsfree.js) or a sung one (sing.js) counts as notes heard, nothing else.
 // `picked`: a note he tapped; `doing`: the step he chose over the advice.
+// (A learning run's `pitch` has `octaves` too, 1 or 3: what was played.)
 // → {got, proven (12 booleans each), note (null: all 12 got), steps, did (a
 //    Set: those once solid), advised, step, set, due (a test now would be
 //    first thing), testAt (when the next could be)}
@@ -73,9 +77,9 @@ export function pitchPlan(events, { now = Date.now(), picked = null, doing = nul
   const got = Array(12).fill(false), proven = Array(12).fill(false), dids = Array.from({ length: 12 }, () => new Set());
   let heardAt = 0, last = null;
   for (const e of [...events].reverse()) {
-    if (e.answers?.length || e.item === HANDS_ID) heardAt = e.t;
+    if (e.answers?.length || isBeside(e)) heardAt = e.t;
     const p = e.pitch;
-    if (!p || e.item === HANDS_ID) continue;
+    if (!p || isBeside(e)) continue;
     if (e.result) {
       if (p.step !== 'got') continue;
       got[p.note] = e.result === 'pass';
@@ -128,6 +132,18 @@ export function soundOf(written, offset, last = null) {
 // Everywhere a note sounds, low to high: a new one introduced.
 export const octavesOf = (written, offset) => placesOf(pc(written + offset));
 
+// Its place in the middle octave, the twelve notes around his G (the order
+// they come in, below and above it), G between middle C and the B over it: on a tenor exactly those.
+export function middleOf(written, offset) {
+  const g = 60 + pc(7 + offset), d = pc(written - 7);
+  return g + (d > 6 ? d - 12 : d);
+}
+// Another note as near as it gets to that place, so that far is far and a half step one.
+function beside(target, home, note) {
+  const d = pc(target - note);
+  return d === 6 ? home + (home + 6 > HIGH || Math.random() < 0.5 ? -6 : 6) : home + (d > 6 ? d - 12 : d);
+}
+
 const apart = (a, b) => Math.min(pc(a - b), pc(b - a));   // half steps, 0 to 6
 const NEAR = 2;                         // the notes from outside the set, in a test: this close to one of its own
 // `one`: how far the other notes are, stage by stage; half of each stage is
@@ -141,7 +157,8 @@ const STAGES = [[5, 6], [3, 4], [2], [1]], STAGE = 6;
 // Notes that aren't the set's come too in a test, to be told from them, and
 // in `one`, its own way; not in `name`: he learns his notes against
 // each other (boss, 2026-12-29).
-export function pitchDeck({ step, set }, past, { sax }) {
+// `close`: learning in one octave, the middle one. A test is always in all three.
+export function pitchDeck({ step, set, close = false }, past, { sax }) {
   const others = !isBlind(step) ? [] : ORDER.filter(k => !set.includes(k) && set.some(n => apart(n, k) <= NEAR));
   const classes = [...set, ...(others.length ? [OTHER] : [])];
   const count = questionsIn({ step, set });
@@ -161,7 +178,8 @@ export function pitchDeck({ step, set }, past, { sax }) {
   return {
     next(prev) {
       const card = cards.next(prev?.card), target = card.target ?? (card.id === OTHER ? pick(others) : card.id);
-      const { id, offset } = sax(), sounded = soundOf(target, offset, prev && isBlind(step) ? prev.sounded : null);
+      const { id, offset } = sax(), sounded = !close || isBlind(step) ? soundOf(target, offset, prev && isBlind(step) ? prev.sounded : null)
+        : step === 'one' ? beside(target, middleOf(set[0], offset), set[0]) : middleOf(target, offset);
       return { card, target, sounded, asked: { sounded, sax: id, voice: 'piano' },
                // One of the set's: that very note. Another: anything that isn't the set's.
                right: played => (card.id === OTHER ? !set.includes(played) : played === target) };
@@ -193,8 +211,8 @@ export function planWords(plan, now = Date.now()) {
   return { head: `Test: ${list(set)}`, text: `${questionsIn(plan)} notes, 2 minutes${set.length < 12 ? ', some not yours' : ''}. Your ear is cleared before each. Right or wrong only at the end.`, when };
 }
 // After one: what it says about him.
-export function roundWords({ step, set, cold }, answers) {
-  if (step !== 'test') return solid(answers) ? 'Solid. Now test it: that\'s what counts.' : answers.length < ENOUGH ? `${ENOUGH} answers or more to count.` : '9 in 10 is solid.';
+export function roundWords({ step, set, cold, octaves }, answers) {
+  if (step !== 'test') return solid(answers) ? (octaves === 1 ? 'Solid in one octave. Try all 3, or test it.' : 'Solid. Now test it: that\'s what counts.') : answers.length < ENOUGH ? `${ENOUGH} answers or more to count.` : '9 in 10 is solid.';
   if (answers.length < ENOUGH) return `Too short to say: ${ENOUGH} notes or more.`;
   const r = perNote(answers, set), slipped = set.filter(k => r[k].slipped), held = set.filter(k => r[k].held);
   return `${set.length > 1 ? `${set.map(k => `${NOTES[k]} ${r[k].right}/${r[k].n}`).join(' · ')}<br>` : ''}` +

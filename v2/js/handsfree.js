@@ -13,7 +13,7 @@
 // (Media Session).
 
 import { NOTES } from './music.js';
-import { pitchDeck, octavesOf, referenceSet } from './pitch.js';
+import { pitchDeck, middleOf, referenceSet } from './pitch.js';
 import { loadClip, loadPiano, renderPiano } from './audio.js';
 
 const RATE = 24000;                     // audio.js LOOP_RATE: every clip is decoded at it
@@ -34,17 +34,18 @@ const refUrl = note => `sounds/voice/sung/ref-${fileName(note)}.mp3`, refsUrl = 
 
 // What it plays, from where he is (pitch.js pitchPlan): the practice of that
 // step, never a check, among all his reference notes.
-export function handsPlan(plan) {
+// `close`: in one octave, as he learns them (pitch.js).
+export function handsPlan(plan, close = false) {
   const set = referenceSet(plan);
-  return { step: set.length > 1 ? 'name' : 'one', set };
+  return { step: set.length > 1 ? 'name' : 'one', set, close };
 }
 
 // The questions that fill `seconds`, round after round:
 // [{target (written), sounded (concert MIDI), mine (a reference note)}].
-export function handsQuestions({ step, set }, seconds, past, sax) {
+export function handsQuestions({ step, set, close }, seconds, past, sax) {
   const list = [], ROUND = 20;
   for (let deck, q = null; list.length * (BREATH_S + THINK_S + NAME_S + AIR_S) < seconds; ) {
-    if (list.length % (step === 'one' ? 24 : ROUND) === 0) deck = pitchDeck({ step, set }, past, { sax });
+    if (list.length % (step === 'one' ? 24 : ROUND) === 0) deck = pitchDeck({ step, set, close }, past, { sax });
     list.push(q = deck.next(q));
   }
   return list.map(({ target, sounded }) => ({ target, sounded, mine: set.includes(target) }));
@@ -56,7 +57,7 @@ export async function makeSession(plan, minutes, past, sax) {
   await loadPiano();
   // The intro: each reference note where it sits in the middle of the three
   // octaves. All 12: nothing to tell them from, so none.
-  const { set } = plan, intro = set.length === 12 ? [] : set.map(k => [k, octavesOf(k, sax().offset)[1]]);
+  const { set } = plan, intro = set.length === 12 ? [] : set.map(k => [k, middleOf(k, sax().offset)]);
   const sung = new Map(), nopes = questions.every(q => q.mine) ? [] : await Promise.all(NOPES.map(loadClip)), key = (k, midi) => `${k} ${midi}`;
   await Promise.all([...intro, ...questions.filter(q => q.mine).map(q => [q.target, q.sounded])].map(async ([k, midi]) => sung.set(key(k, midi), await loadClip(sungUrl(k, midi)))));
   const notes = new Map();
