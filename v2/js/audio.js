@@ -428,10 +428,11 @@ export function playChordOnBass(rootConcertPc, quality, dur, after = 0) {
   pianoChord(rootConcertPc, quality, t, dur, ON_BASS);
 }
 // The note, over the chord already sounding, `after` s from now. CONCERT
-// pitch class; an octave above the chord (C5 to B5).
+// pitch class; an octave above the chord (C5 to B5). `step`: that many
+// semitones from there (the walk home).
 const NOTE_LEVEL = 1.6;
-export function playNoteOver(concertPitchClass, dur, after = 0) {
-  if (ctx) onPiano(72 + concertPitchClass, ctx.currentTime + 0.02 + after, dur, { level: NOTE_LEVEL, ring: RING });
+export function playNoteOver(concertPitchClass, dur, after = 0, step = 0) {
+  if (ctx) onPiano(72 + concertPitchClass + step, ctx.currentTime + 0.02 + after, dur, { level: NOTE_LEVEL, ring: RING });
 }
 
 // --- Swing ---

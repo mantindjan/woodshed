@@ -21,7 +21,7 @@ import { mountTempo } from './tempo.js';
 import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChordOnBass, playNoteOver, loadTrio, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, otherHTML, noteAt, chordTones, questionNames, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, otherHTML, noteAt, chordTones, questionNames, walkHome, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
 import { OTHER, PITCH_ID, HANDS_ID, SING_ID, BLIND_SECS, middleOf, referenceSet, pitchPlan, count, nextNote, isBlind, questionsIn, pitchDeck, soundOf, octavesOf, doName, planWords, roundWords, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
 import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { startSinging, dialHTML, moveDial, toldText, onNote, firstTries, voiceOf } from './sing.js';
@@ -636,13 +636,23 @@ $('#degPad').addEventListener('pointerdown', e => {
 const NOTE_AFTER_S = 1.7, HELD_S = 4.2;
 const heardChord = q => playChordOnBass(concertPc(q.root, HORNS[horn()].offset), q.quality, NOTE_AFTER_S + HELD_S);
 const heardNote = (q, after = 0) => playNoteOver(concertPc(q.target, HORNS[horn()].offset), HELD_S, after);
+// A miss, or no answer: that note once more, then home from it to the nearest 1
+// (walkHome), the chord still ringing under. Seconds: the note, each step; the
+// 1 rings on to the end.
+const ON_IT_S = 1.1, STEP_S = 0.45;
+function heardHome(q, chordAt, noteAt, end) {
+  const { offset } = HORNS[horn()], [from, ...steps] = walkHome(q.quality, q.degree);
+  playChordOnBass(concertPc(q.root, offset), q.quality, end - chordAt, chordAt);
+  const at = [noteAt, ...steps.map((_, i) => noteAt + ON_IT_S + i * STEP_S), end];
+  [from, ...steps].forEach((semi, i) => playNoteOver(concertPc(q.target, offset), at[i + 1] - at[i], at[i], semi - from));
+}
 const heardBoth = q => { heardChord(q); heardNote(q, NOTE_AFTER_S); };
 // Compare (a checkbox, off till he ticks it; this device), on a wrong tap
 // (boss, 2026-12-29): the right note as always, then the one he said, then
-// the right one again. The chord is struck anew under each: the first has
+// the right one again, and home from it. The chord is struck anew under each: the first has
 // died away by the second, and a degree is only one against its chord.
 // Seconds: the chord, its note, the end of both.
-const COMPARED = [[0, NOTE_AFTER_S, 3.7], [3.7, 4.3, 6.2], [6.2, 6.8, 9.4]];
+const COMPARED = [[0, NOTE_AFTER_S, 3.7], [3.7, 4.3, 6.2], [6.2, 6.8, 10.8]];
 const COMPARE_KEY = 'woodshed.v2.compareMiss';
 let compare = ls(COMPARE_KEY) === '1';
 $('#compare').checked = compare;
@@ -656,12 +666,13 @@ function saidNote({ q, answer }) {
 }
 function heardMiss(quiz) {
   const { q } = quiz, said = saidNote(quiz), { offset } = HORNS[horn()];
-  if (said === null) return heardBoth(q);
-  [q.target, said, q.target].forEach((note, i) => {
+  if (said === null) return heardHome(q, 0, NOTE_AFTER_S, NOTE_AFTER_S + HELD_S);
+  [q.target, said].forEach((note, i) => {
     const [chord, at, end] = COMPARED[i];
     playChordOnBass(concertPc(q.root, offset), q.quality, end - chord - 0.1, chord);
     playNoteOver(concertPc(note, offset), end - at - 0.1, at);
   });
+  heardHome(q, ...COMPARED[2]);
 }
 $('#hearAgain').addEventListener('click', () => { if (run?.quiz && !run.paused && !run.quiz.waiting) heardBoth(run.quiz.q); });
 $('#qShow').addEventListener('click', () => run?.quiz?.skip());

@@ -92,6 +92,14 @@ export const padHTML = (degrees = NAMED) => KINDS.map(kind => kind.filter(d => d
 export const chordTones = ({ root, quality }) => new Map(['1', '3', '5', '7'].map(d => [pc(root + DEG_SEMI[quality][d]), d]));
 // The names of a question's notes: the chord's, and the one asked.
 export const questionNames = q => new Map([...['1', '3', '5', '7'], q.degree].map(d => [pc(q.root + DEG_SEMI[q.quality][d]), spellDegree(q.root, q.quality, d)]));
+// "Hear the degree", missed: the way home, from that degree to the nearest 1,
+// a step of the chord's scale at a time (boss, 2027-01-02, after Benbassat's
+// Functional Ear Trainer: walking it home in his head, he got far more right).
+// Up to five half steps down to the low 1, from the 5 on up to the high one
+// (the ♯11 and a half-dim's 5 are halfway: down with the 4, up with the 5). In
+// semitones above the low 1, that degree first; '8': the high 1.
+const HOME = { 9: ['1'], b9: ['1'], '#9': ['b9', '1'], 3: ['9', '1'], 11: ['3', '9', '1'], '#11': ['3', '9', '1'], 5: ['13', '7', '8'], 13: ['7', '8'], 7: ['8'] };
+export const walkHome = (quality, degree) => [degree, ...HOME[degree]].map(d => (d === '8' ? 12 : DEG_SEMI[quality][d]));
 // A note's degree, for its colour (index.html [data-d]); none without one.
 export function markDegree(g, degree) { if (degree) g.dataset.d = degree; else delete g.dataset.d; }
 
