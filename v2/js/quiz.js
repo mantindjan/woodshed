@@ -93,7 +93,7 @@ export const padHTML = (degrees = NAMED, along = false) => KINDS.map(kind => kin
 export const chordTones = ({ root, quality }) => new Map(['1', '3', '5', '7'].map(d => [pc(root + DEG_SEMI[quality][d]), d]));
 // The names of a question's notes: the chord's, and the one asked.
 export const questionNames = q => new Map([...['1', '3', '5', '7'], q.degree].map(d => [pc(q.root + DEG_SEMI[q.quality][d]), spellDegree(q.root, q.quality, d)]));
-// "Hear the degree", missed: the way home, from that degree to the nearest 1,
+// "Hear the degree", answered: the way home, from that degree to the nearest 1,
 // a step of the chord's scale at a time (boss, 2027-01-02, after Benbassat's
 // Functional Ear Trainer: walking it home in his head, he got far more right).
 // Up to five half steps down to the low 1, from the 5 on up to the high one
@@ -358,7 +358,7 @@ export function startQuiz(deck, { naming = false, secs, changed, wrong, told, le
   }
   function tell() {
     round.told = true;
-    wait(round.answer.ok ? rightMs : typeof toldMs === 'function' ? toldMs(round) : toldMs, ask);
+    wait(round.answer.ok ? rightMs : toldMs, ask);
     told(round.q);
     changed(round);
   }

@@ -192,7 +192,6 @@
   #scale.told [data-d="3"], #scale.told [data-d="5"], #scale.told [data-d="7"] { border-color: var(--deg); color: var(--deg); }
   #scale.told .answer { border-color: var(--deg, #f0b43c); color: var(--deg, #f0b43c); background: color-mix(in srgb, var(--deg, #f0b43c) 28%, #1e1e1e); }
   #scale.told .lit { background: var(--deg, #f0b43c); border-color: var(--deg, #f0b43c); color: #111; }
-  #scale.told .said { background: #b33c3c; border-color: #ff8a8a; color: #fff; }
   .hearing #degPad { flex-direction: column; } .hearing #degPad div { flex-direction: row; }      /* 3 5 7 along, a row for each kind */
   .hearing #degPad button, .hearing #degPad:has(div + div) button { height: 52px; font-size: 26px; padding: 0; }
   .hearing #degPad .right { opacity: 1; }
@@ -546,12 +545,20 @@
   /* The Piano tab (piano.js): the keys as tall as there's room for, at the
      foot, near his hands. --n: how many white ones. */
   /* A held key is a long press: no text to select, none of the phone's blue over it. */
-  #pianoView { display: flex; flex-direction: column; gap: 8px; height: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #pianoView { position: relative; container-type: size; height: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  /* Always the long way of the screen (boss, 2027-01-02: upright "it's too
+     short"): on a phone held upright it lies on its side, turned as the phone
+     will be, its top to his right; the tabs stay where they are. Only CSS: no
+     lock to ask the phone for, and it works with auto-rotate off. --along: that length. */
+  #pianoTurn { --along: 100cqw; display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  @media (orientation: portrait) {
+    #pianoTurn { --along: 100cqh; position: absolute; top: 0; left: 100%; width: 100cqh; height: 100cqw; transform-origin: 0 0; transform: rotate(90deg); }
+  }
   .pianotop { display: flex; align-items: center; gap: 10px; flex: none; }
   #pianoOct { display: flex; gap: 6px; } #pianoOct button { min-width: 44px; padding: 5px 0; font-weight: 700; color: var(--dim); }
   #pianoOct .on { color: #fff; border-color: var(--brass); background: rgba(217,164,65,.16); }
   #pianoWords { margin-left: auto; font-size: 13px; color: var(--dim); text-align: right; }
-  #pianoKeys { position: relative; display: flex; flex: 1; min-height: 0; max-height: max(300px, calc(700vw / var(--n, 15))); margin-top: auto;
+  #pianoKeys { position: relative; display: flex; flex: 1; min-height: 0; max-height: max(300px, calc(7 * var(--along) / var(--n, 15))); margin-top: auto;
                touch-action: none; cursor: pointer; }
   #pianoKeys .w { flex: 1; min-width: 0; border: 1px solid #111; border-radius: 0 0 6px 6px; background: #f1ede2; display: flex; align-items: flex-end; justify-content: center; }
   #pianoKeys .w span { font: 700 12px/1 system-ui, sans-serif; color: #777; padding-bottom: 8px; pointer-events: none; }
@@ -771,7 +778,7 @@
         <div id="bigClock"></div>
       </div>
       <!-- Under the stage, never clipped by it (v1's lesson: controls must not shrink): what the kind lets him change (key path, key, chord, bars, drone, beats), where it's at, Next ›, ▶ Listen, ☆. -->
-      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><span id="answers" hidden><label class="tick" title="The chord under her, and the degree over it halfway to the next call"><input type="checkbox" id="ansChord">Chord</label><label class="tick" title="She whispers the note halfway to the next call (from 2 seconds)"><input type="checkbox" id="ansWhisper">Whisper</label></span><select id="bpbSel" aria-label="Beats a bar"></select><span id="pitchDo" hidden></span><span id="singDo" hidden><button type="button" data-do="learn">Learn</button><button type="button" data-do="test">Test</button></span><select id="ansSel" hidden aria-label="Time to answer"></select><label id="compareBox" class="tick" hidden title="Get one wrong: the right note, the one you said, the right one again"><input type="checkbox" id="compare">Compare</label><button id="hearAgain" hidden>Again</button><button id="hearNotes" hidden title="Your notes, one after another">▶ Hear</button><button id="singHear" hidden>Hear it</button><button id="singNext" hidden>Next ›</button><button id="qShow" hidden>Show</button><span id="cueCount"></span><button id="hintBtn" hidden title="Its notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
+      <div class="cuefoot" id="itOpts"><select id="pathSel" aria-label="Key path"></select><button id="keysBtn" hidden title="The keys to go through" aria-label="Keys">All 12</button><select id="keySel" aria-label="Key"></select><select id="qualSel" aria-label="Chord"></select><select id="barsSel" aria-label="Bars per chord"></select><select id="droneSel" aria-label="Drone"></select><span id="answers" hidden><label class="tick" title="The chord under her, and the degree over it halfway to the next call"><input type="checkbox" id="ansChord">Chord</label><label class="tick" title="She whispers the note halfway to the next call (from 2 seconds)"><input type="checkbox" id="ansWhisper">Whisper</label></span><select id="bpbSel" aria-label="Beats a bar"></select><span id="pitchDo" hidden></span><span id="singDo" hidden><button type="button" data-do="learn">Learn</button><button type="button" data-do="test">Test</button></span><select id="ansSel" hidden aria-label="Time to answer"></select><button id="hearAgain" hidden>Again</button><button id="hearNotes" hidden title="Your notes, one after another">▶ Hear</button><button id="singHear" hidden>Hear it</button><button id="singNext" hidden>Next ›</button><button id="qShow" hidden>Show</button><span id="cueCount"></span><button id="hintBtn" hidden title="Its notes on the horn">Hint</button><button id="listenBtn" hidden>▶ Listen</button><button id="showNext" hidden title="Show the next chord on the last beat before it">Show next</button><button id="nextKey">Next ›</button><button id="itStar" title="Add to the program" aria-label="Add to the program">☆</button><button id="itRetired" hidden>Retired — bring it back</button></div>
       <!-- Visualization's board: its degrees, as the keys are below. -->
       <div class="board" id="degBoard" hidden>
         <div class="bdkeys" id="degKeys"></div>
@@ -826,8 +833,10 @@
   </main>
 
   <main class="view" id="pianoView" hidden>
+    <div id="pianoTurn">
     <div class="pianotop"><span class="label">Octaves</span><div id="pianoOct"></div><span id="pianoWords"></span></div>
     <div id="pianoKeys"></div>
+    </div>
   </main>
 
   <main class="view" id="settingsView" hidden>
