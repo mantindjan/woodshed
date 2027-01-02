@@ -21,7 +21,7 @@ import { mountTempo } from './tempo.js';
 import { loadPiano, playPiano, playWipe, playPing, playBrum, playChord, playChordOnBass, playNoteOver, loadTrio, playPreview, initAudio, click, audioTimeAt, renderLine, playLine, stopAll } from './audio.js';
 import { lineOf, cycleOf } from './lines.js';
 import { readRun, readHTML } from './read.js';
-import { ANSWER_SECS, DEFAULT_SECS, saxHTML, otherHTML, noteAt, chordTones, questionNames, walkHome, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
+import { ANSWER_SECS, DEFAULT_SECS, saxHTML, otherHTML, noteAt, chordTones, questionNames, walkHome, stepsHome, stepOf, scaleHTML, nameNotes, markDegree, padHTML, questionHTML, namingHTML, hearingHTML, heardHTML, toldHTML, newDeck, startQuiz, score, scoreText, KEY_LAST, keyScoresHTML, missedHTML, MIX_LAST, mixHTML } from './quiz.js';
 import { OTHER, PITCH_ID, HANDS_ID, SING_ID, BLIND_SECS, middleOf, referenceSet, pitchPlan, count, nextNote, isBlind, questionsIn, pitchDeck, soundOf, octavesOf, doName, planWords, roundWords, whereHTML, STEP_NAME, pitchTold } from './pitch.js';
 import { LOOP_MIN, handsPlan, makeSession, playSession } from './handsfree.js';
 import { startSinging, dialHTML, moveDial, toldText, onNote, firstTries, voiceOf } from './sing.js';
@@ -236,7 +236,9 @@ function renderItem() {
   $('#itNotes').textContent = it.notes;
   const click = clicks(it), quiz = isQuiz(ex), calls = isCalls(ex), hands = isHands(ex) || isSing(ex);
   $('#item').classList.toggle('quiz', quiz);
-  $('#item').classList.toggle('naming', asksDegree(ex));
+  $('#item').classList.toggle('naming', asksDegree(ex) && !hearsDegree(ex));
+  $('#item').classList.toggle('hearing', hearsDegree(ex));
+  $('#scale').hidden = !hearsDegree(ex);
   $('#item').classList.toggle('pitch', isPitch(ex));
   $('#item').classList.toggle('hands', hands);
   $('#singHear').hidden = $('#singNext').hidden = $('#singDo').hidden = true;      // (drawSing shows them)
@@ -621,7 +623,8 @@ $('#sax').addEventListener('pointerdown', e => {
 // "Which degree" (boss, 2026-12-22: "X on chord Y is …", 3 5 or 7): three
 // buttons where the notes are, and the notes once it's told — the chord in
 // its colours, the note asked filled in its own.
-// "Hear the degree" is the same, the note only heard.
+// "Hear the degree" is the same, the note only heard, with the scale for a
+// picture (drawScale) in place of the notes.
 const hearsDegree = ex => ex?.asks === 'heard';
 const asksDegree = ex => ex?.asks === 'degree' || hearsDegree(ex);
 // The buttons in the notes' place: degrees, or Absolute pitch's "G" and "Not
@@ -644,7 +647,24 @@ function heardHome(q, chordAt, noteAt, end) {
   const { offset } = HORNS[horn()], [from, ...steps] = walkHome(q.quality, q.degree);
   playChordOnBass(concertPc(q.root, offset), q.quality, end - chordAt, chordAt);
   const at = [noteAt, ...steps.map((_, i) => noteAt + ON_IT_S + i * STEP_S), end];
+  stepsHome(q.degree).forEach((step, i) => lightAt(at[i], step));
   [from, ...steps].forEach((semi, i) => playNoteOver(concertPc(q.target, offset), at[i + 1] - at[i], at[i], semi - from));
+}
+// The box of the scale that's lit: the answer's, then the notes' as they sound.
+// `said`: what he'd said, in red. Gone with the next question, or Stop.
+let lit = null, lights = [];
+const lightAt = (s, step, said = false) => lights.push(setTimeout(() => { lit = { step, said }; drawQuiz(); }, s * 1000));
+function drawScale(ex, a) {
+  const html = scaleHTML(ex.pad);
+  if (drawScale.is !== html) { $('#scale').innerHTML = html; drawScale.is = html; }
+  if (!a) { lights.forEach(clearTimeout); lights = []; lit = null; }
+  $('#scale').classList.toggle('told', !!a);
+  const answer = a && stepOf(a.degree), on = a && (lit ?? { step: answer });
+  $$('#scale span').forEach(b => {
+    b.classList.toggle('answer', b.dataset.s === answer);
+    b.classList.toggle('lit', !!on && b.dataset.s === on.step);
+    b.classList.toggle('said', !!on?.said && b.dataset.s === on.step);
+  });
 }
 const heardBoth = q => { heardChord(q); heardNote(q, NOTE_AFTER_S); };
 // Compare (a checkbox, off till he ticks it; this device), on a wrong tap
@@ -669,6 +689,7 @@ function heardMiss(quiz) {
   if (said === null) return heardHome(q, 0, NOTE_AFTER_S, NOTE_AFTER_S + HELD_S);
   [q.target, said].forEach((note, i) => {
     const [chord, at, end] = COMPARED[i];
+    lightAt(at, stepOf(i ? quiz.answer.playedDegree : q.degree), !!i);
     playChordOnBass(concertPc(q.root, offset), q.quality, end - chord - 0.1, chord);
     playNoteOver(concertPc(note, offset), end - at - 0.1, at);
   });
@@ -681,12 +702,13 @@ function drawQuiz() {
   $$('#sax .off').forEach(g => g.classList.remove('off'));
   const ex = cueOf(current()), naming = asksDegree(ex), hears = hearsDegree(ex);
   const quiz = run?.quiz, q = quiz?.q, a = quiz?.told ? quiz.answer : null;
-  if (naming) setPad(padHTML(ex.pad));
+  if (naming) setPad(padHTML(ex.pad, hears));
   const wrong = quiz?.answer && !quiz.told ? quiz.answer.playedDegree ?? quiz.answer.playedWritten : null;
-  $('#degPad').hidden = !naming || !!a;
-  $('#sax').hidden = naming && !a;
+  if (hears) drawScale(ex, a);
+  $('#degPad').hidden = !naming || (hears ? !quiz : !!a);
+  $('#sax').hidden = hears || (naming && !a);
   $('#hearAgain').disabled = !quiz || quiz.paused || quiz.waiting;
-  $$('#degPad button').forEach(b => { b.disabled = !quiz || quiz.paused || quiz.waiting; b.classList.toggle('wrong', b.dataset.d === wrong); });
+  $$('#degPad button').forEach(b => { b.disabled = !quiz || quiz.paused || quiz.waiting || !!a; b.classList.toggle('wrong', b.dataset.d === wrong); b.classList.toggle('right', !!a && b.dataset.d === a.degree); });
   for (const id of ['#nextKey', '#cueCount', '#showNext', '#droneSel', '#hintBtn']) $(id).hidden = true;
   drawBoard();
   $('#itOpts').hidden = $('#cue').hidden = false;
@@ -711,8 +733,8 @@ function drawQuiz() {
     $('#qTold').innerHTML = $('#qBar').innerHTML = '';
     return;
   }
-  $('#cue').innerHTML = hears ? hearingHTML(q, !!a) : naming ? namingHTML(q, !!a) : questionHTML(q);
-  $('#qTold').innerHTML = a ? toldHTML(a) : '';
+  $('#cue').innerHTML = hears ? hearingHTML(q) : naming ? namingHTML(q, !!a) : questionHTML(q);
+  $('#qTold').innerHTML = !a ? '' : hears ? heardHTML(a) : toldHTML(a);
   drawTimeLeft(quiz);
 }
 // The time left, draining: started once per question, held by a pause.

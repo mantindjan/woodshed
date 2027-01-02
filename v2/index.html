@@ -175,6 +175,28 @@
   .cue-note { font-size: clamp(44px, 13vmin, 84px); line-height: 1; white-space: nowrap; }
   .cue-note i { font: 300 .7em system-ui, sans-serif; color: var(--dim); margin: 0 .12em; }
   .cue-deg.open { background: none; box-shadow: inset 0 0 0 2px var(--dim); color: var(--dim); }
+  /* Hear the degree: the scale across the top, the chord, its answers under it. */
+  .item.quiz.hearing { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto auto; }
+  .item.quiz.hearing > * { grid-column: 1 / -1; }
+  .quizrun .item.quiz.hearing { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto; }
+  .quizrun .item.quiz.hearing > .verdict, .quizrun .item.quiz.hearing > .hist { display: none; }      /* going, its room is the question's, on every screen */
+  .item.quiz.hearing > .top { grid-row: 1; } .item.quiz.hearing > .notes { grid-row: 2; } .item.quiz.hearing > #scale { grid-row: 3; }
+  .item.quiz.hearing > .stage { grid-row: 4; } .item.quiz.hearing > #degPad { grid-row: 5; grid-column: 1 / -1; } .item.quiz.hearing > .cuefoot { grid-row: 6; }
+  .item.quiz.hearing > .strip { grid-row: 7; } .item.quiz.hearing > .verdict { grid-row: 8; } .item.quiz.hearing > .hist { grid-row: 9; }
+  #scale { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; height: 48px; user-select: none; -webkit-user-select: none; }
+  #scale[hidden] { display: none; }
+  #scale span { box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px solid #4a4a4a; border-radius: 10px; background: #1e1e1e; color: #bbb; font: 800 24px/1 system-ui, sans-serif; }
+  #scale span[data-d="1"] { border-color: var(--deg); color: var(--deg); }
+  #scale:has(.alt) span:not(.alt) { align-items: flex-end; padding-bottom: 5px; }
+  #scale .alt { position: absolute; top: 0; height: 46%; width: 8.4%; transform: translateX(-50%); background: #0c0c0c; color: var(--brass); font-size: 13px; border-radius: 8px; }
+  #scale.told [data-d="3"], #scale.told [data-d="5"], #scale.told [data-d="7"] { border-color: var(--deg); color: var(--deg); }
+  #scale.told .answer { border-color: var(--deg, #f0b43c); color: var(--deg, #f0b43c); background: color-mix(in srgb, var(--deg, #f0b43c) 28%, #1e1e1e); }
+  #scale.told .lit { background: var(--deg, #f0b43c); border-color: var(--deg, #f0b43c); color: #111; }
+  #scale.told .said { background: #b33c3c; border-color: #ff8a8a; color: #fff; }
+  .hearing #degPad { flex-direction: column; } .hearing #degPad div { flex-direction: row; }      /* 3 5 7 along, a row for each kind */
+  .hearing #degPad button, .hearing #degPad:has(div + div) button { height: 52px; font-size: 26px; padding: 0; }
+  .hearing #degPad .right { opacity: 1; }
+  .item.hearing #qTold { height: 24px; margin-top: 4px; line-height: 24px; } .item.hearing #qTold b { display: inline; font-size: 20px; margin-right: 8px; } .item.hearing #qTold small { font-size: 15px; color: var(--ink); }
   /* Hint: the 1 3 5 7 in their colours, black letters; the rest a pale
      outline — a scale's other notes clear, those outside it faint. */
   #hintSax { position: absolute; top: 0; bottom: 0; right: 0; }
@@ -611,6 +633,13 @@
     .cue-pair { flex-direction: row; gap: 14px; } .cue-note { font-size: 52px; }
     .quizrun .naming #qTold { left: calc(50% + 38px); right: auto; top: auto; bottom: 0; height: 52px; transform: none; width: auto; display: flex; align-items: center; gap: 8px; }
     .item.quiz .verdict { grid-template-columns: minmax(0, .55fr) 1fr 1fr; gap: 6px; }
+    /* Hear the degree going: every answer in one row, Pause and Stop beside the options. */
+    .hearing #degPad { flex-direction: row; } .hearing #degPad div { display: contents; }
+    .quizrun .item.quiz.hearing { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }      /* (an empty row would still cost a gap) */
+    .quizrun .item.quiz.hearing > .top { grid-column: 1 / -1; }
+    .quizrun .item.quiz.hearing > .cuefoot { grid-column: 1; } .quizrun .item.quiz.hearing > .strip { grid-column: 2; grid-row: 6; }
+    .quizrun .hearing #scale { height: 66px; } .quizrun .hearing .cue-big { font-size: 48px; }
+    .quizrun .hearing #qTold { left: calc(50% + 90px); right: 0; width: auto; margin: 0; text-align: left; }
     /* Absolute pitch, stopped: the next test's time must show; the rest of the words give way. */
     body:not(.quizrun) .pitch #clock { display: none; }      /* its place is the octaves' */
     .pitch .cue .long { display: none; } .pitch .strip { padding: 4px; } .pitch .strip #go { padding: 9px 0; } .item.quiz.pitch .verdict button { padding: 9px 2px; }
@@ -621,6 +650,7 @@
     .q-idle .mic { display: none; } .dial { width: auto; height: 140px; } .sing p { margin: 0; font-size: 15px; line-height: 1.2; } }
   @media (orientation: landscape) and (max-height: 370px) {
     .dial { height: 108px; }
+    .quizrun .hearing #scale { height: 52px; } .quizrun .hearing .cue-big { font-size: 40px; } .hearing #degPad button, .hearing #degPad:has(div + div) button { height: 48px; }
     .cue-note { font-size: 44px; } .quizrun .cue-big { font-size: 64px; } .quizrun .cue-deg { width: 44px; font-size: 27px; } .quizrun .cue-deg.long { font-size: 20px; }
   }
 
@@ -631,6 +661,7 @@
     .item.quiz { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 8px; }
     .quiz > #sax, .quiz > #degPad { grid-row: 3; }
     .quiz .cue-big { font-size: clamp(60px, 19vmin, 150px); }
+    .quiz.hearing .cue-big { font-size: clamp(56px, 16vmin, 130px); } .hearing #scale { height: 76px; gap: 4px; } .hearing #scale .alt { width: 10.6%; }
     .quiz .cue-deg { width: clamp(56px, 16vmin, 100px); font-size: clamp(32px, 10vmin, 60px); } .quiz .cue-deg.long { font-size: clamp(22px, 6.6vmin, 40px); }
     #qTold { height: 60px; margin-top: 6px; } #qTold b { font-size: 32px; } #qTold small { font-size: 14px; }
     #ansSel, #qShow, #hearAgain, #hearNotes { font-size: 14px; } #qShow, #hearAgain, #hearNotes { padding: 7px 14px; }
@@ -725,6 +756,8 @@
       <div class="notes" id="itNotes"></div>
       <!-- Degrees (quiz.js): the 12 notes as on the horn, to tap. -->
       <div id="sax" hidden></div>
+      <!-- Hear the degree: the chord's scale, 1 to 1 (quiz.js scaleHTML). -->
+      <div id="scale" hidden></div>
       <!-- Which degree: its answers, in the same place. -->
       <div id="degPad" hidden></div>
       <div class="stage" id="itStage">

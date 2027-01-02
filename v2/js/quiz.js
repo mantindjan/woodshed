@@ -82,10 +82,11 @@ export function nameNotes(svg, names) {
 // asks nothing (boss, 2026-12-22: "we don't need 1").
 export const NAMED = ['3', '5', '7'];
 // The answers, stacked as the horn's notes are: up the screen is up. More
-// than the chord's own (Hear the degree): a column for each kind.
+// than the chord's own (Hear the degree): a group for each kind, and `along` the
+// screen, low to high as its scale is.
 const KINDS = [['3', '5', '7'], ['9', '11', '13'], ['b9', '#9', '#11']];
-export const padHTML = (degrees = NAMED) => KINDS.map(kind => kind.filter(d => degrees.includes(d))).filter(kind => kind.length)
-  .map(kind => `<div>${kind.reverse().map(d => `<button type="button" data-d="${d}">${degreeLabel(d)}</button>`).join('')}</div>`).join('');
+export const padHTML = (degrees = NAMED, along = false) => KINDS.map(kind => kind.filter(d => degrees.includes(d))).filter(kind => kind.length)
+  .map(kind => `<div>${(along ? kind : kind.reverse()).map(d => `<button type="button" data-d="${d}">${degreeLabel(d)}</button>`).join('')}</div>`).join('');
 
 // The chord's own notes, lit with the answer so he sees where they lie:
 // a Map of the note to its degree.
@@ -100,6 +101,18 @@ export const questionNames = q => new Map([...['1', '3', '5', '7'], q.degree].ma
 // semitones above the low 1, that degree first; '8': the high 1.
 const HOME = { 9: ['1'], b9: ['1'], '#9': ['b9', '1'], 3: ['9', '1'], 11: ['3', '9', '1'], '#11': ['3', '9', '1'], 5: ['13', '7', '8'], 13: ['7', '8'], 7: ['8'] };
 export const walkHome = (quality, degree) => [degree, ...HOME[degree]].map(d => (d === '8' ? 12 : DEG_SEMI[quality][d]));
+export const stepsHome = degree => [degree, ...HOME[degree]].map(stepOf);
+
+// Its picture: the chord's scale, 1 to 1, the same eight boxes for every chord
+// (boss, 2027-01-02: on the sax "my attention is on what the note is, then what
+// the degree is, then what graphically it is"; "just put 1 2 3"). A minor's 3
+// is the 3. The alterations the exercise asks sit small between two boxes, where
+// they fall. data-s: the step, '8' the high 1.
+const STEP_OF = { 9: '2', 11: '4', 13: '6' };
+export const stepOf = degree => STEP_OF[degree] ?? degree;
+const BETWEEN = { b9: 1, '#9': 2, '#11': 4 };          // after that many boxes
+export const scaleHTML = degrees => ['1', '2', '3', '4', '5', '6', '7', '8'].map(s => `<span data-s="${s}" data-d="${s === '8' ? 1 : s}">${s === '8' ? 1 : s}</span>`).join('') +
+  degrees.filter(d => BETWEEN[d]).map(d => `<span class="alt" data-s="${d}" style="left:${BETWEEN[d] * 12.5}%">${degreeLabel(d)}</span>`).join('');
 // A note's degree, for its colour (index.html [data-d]); none without one.
 export function markDegree(g, degree) { if (degree) g.dataset.d = degree; else delete g.dataset.d; }
 
@@ -190,9 +203,10 @@ export const namingHTML = (q, told) => `<div class="cue-pair"><div class="cue-no
   `<span>on</span><div class="cue-big">${chordHTML(q.root, q.quality)}</div></div>` +
   (told ? `<div class="cue-deg" data-d="${q.degree}">${q.degree}</div>` : '<div class="cue-deg open">?</div>');
 
-// "Hear the degree": the chord, and a disc for the answer.
-export const hearingHTML = (q, told) => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>` +
-  (told ? `<div class="cue-deg${q.degree.length > 2 ? ' long' : ''}" data-d="${q.degree}">${degreeLabel(q.degree)}</div>` : '<div class="cue-deg open">?</div>');
+// "Hear the degree": the chord alone; the answer is on the scale and the buttons.
+export const hearingHTML = q => `<div class="cue-big">${chordHTML(q.root, q.quality)}</div>`;
+export const heardHTML = a => (a.ok ? `<b>${degreeLabel(a.degree)} ✓</b><small>${secsText(a.ms)}</small>`
+  : `<small>${a.ok === null ? '' : `you said ${degreeLabel(a.playedDegree)}, `}it was the ${degreeLabel(a.degree)}</small>`);
 
 const secsText = ms => `${(ms / 1000).toFixed(1)} s`;
 
